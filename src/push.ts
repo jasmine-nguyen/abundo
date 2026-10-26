@@ -93,7 +93,7 @@ export async function registerForPushNotificationsAsync(): Promise<void> {
 
 /**
  * Re-register the device's Expo push token whenever the push service rotates it
- * mid-session (WHIT-145). Registration otherwise runs once per launch, so a rotation
+ * mid-session (WHIT-145). Registration otherwise runs on each sign-in, so a rotation
  * would leave the server holding a stale token until the next sign-in.
  *
  * The listener receives the RAW DEVICE token ({ type, data } — an FCM/APNs value),
