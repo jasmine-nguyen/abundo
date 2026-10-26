@@ -35,9 +35,9 @@ jest.mock('expo-router', () => {
   };
 });
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
-jest.mock('../AuthGate', () => ({ AuthGate: ({ children }: { children?: React.ReactNode }) => children }));
-jest.mock('../chat/ChatContext', () => ({ ChatProvider: ({ children }: { children?: React.ReactNode }) => children }));
-jest.mock('../chat/ChatSheet', () => ({ ChatSheet: () => null }));
+jest.mock('../AuthGate', () => require('./support/rootLayoutMock').authGateMock());
+jest.mock('../chat/ChatContext', () => require('./support/rootLayoutMock').chatProviderMock());
+jest.mock('../chat/ChatSheet', () => require('./support/rootLayoutMock').chatSheetMock());
 jest.mock('../context', () => require('./support/rootLayoutMock').appProviderMock());
 jest.mock('../components/Overlays', () => require('./support/rootLayoutMock').overlaysMock());
 jest.mock('../components/NotificationRouter', () => require('./support/rootLayoutMock').notificationRouterMock());
@@ -67,6 +67,17 @@ it('does not register while logged out, registers once on login, and font loadin
 
 it('registers once at mount when the session is already signed in (silent restore)', async () => {
   await render(<RootLayout />);
+  expect(mockRegister).toHaveBeenCalledTimes(1);
+});
+
+// [A1] A cold launch mounts in 'loading' (restore in flight) or 'locked' (Face ID pending):
+// no token yet, so nothing registers until the gate reaches 'authed'.
+it.each(['loading', 'locked'] as const)('waits while %s at mount, then registers once on authed', async (start) => {
+  setAuthStatusQuietly(start);
+  await render(<RootLayout />);
+  expect(mockRegister).not.toHaveBeenCalled();
+
+  await act(() => setAuthStatus('authed'));
   expect(mockRegister).toHaveBeenCalledTimes(1);
 });
 
