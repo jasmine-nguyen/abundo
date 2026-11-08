@@ -41,7 +41,7 @@ function RowHeader({ b }: { b: BudgetView }) {
       icon={b.icon} color={b.color} chipBg={b.chipBg}
       name={<Text style={rowTextStyles.name} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{b.name}</Text>}
       sub={<Text style={rowTextStyles.sub} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{b.spentLabel}</Text>}
-      right={(
+      right={b.untargeted ? null : (
         <>
           <Text style={[styles.rowRemain, { color: b.remainColor }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{b.remainAmount}</Text>
           <Text style={styles.rowRemainLabel} numberOfLines={1} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{b.remainLabel}</Text>
@@ -51,10 +51,10 @@ function RowHeader({ b }: { b: BudgetView }) {
   );
 }
 
-function BudgetRow({ b, selected, onOpen }: { b: BudgetView; selected: boolean; onOpen: (id: string) => void }) {
+function BudgetRow({ b, selected, onOpen }: { b: BudgetView; selected: boolean; onOpen: (b: BudgetView) => void }) {
   const note = b.note ? <Text testID={`budget-row-note-${b.id}`} style={styles.note} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{b.note}</Text> : null;
   return (
-    <Pressable testID={`budget-row-${b.id}`} accessibilityState={{ selected }} onPress={() => onOpen(b.id)} style={({ pressed }) => [styles.row, selected && styles.rowSelected, b.depth > 0 && { marginLeft: b.depth * 18, borderLeftWidth: 2, borderLeftColor: b.color }, pressed && PRESSED]}>
+    <Pressable testID={`budget-row-${b.id}`} accessibilityState={{ selected }} onPress={() => onOpen(b)} style={({ pressed }) => [styles.row, selected && styles.rowSelected, b.depth > 0 && { marginLeft: b.depth * 18, borderLeftWidth: 2, borderLeftColor: b.color }, pressed && PRESSED]}>
       <RowHeader b={b} />
       {/* WHIT-730: nothing spent yet → a slim row with no bar or pace line, so active budgets stand out. */}
       {b.unspent ? (
@@ -124,15 +124,20 @@ export default function Budgets() {
   // instead of the eager global store. A transient 5xx retries with backoff (no stuck
   // banner); the inline error/retry below is the local fallback for a sustained failure.
   const {
-    budgets, category, cycleLen, daysLeft, nextPayday, isLoading, isError, payCycleError, payCycleReady, error, refreshError, updatedAt, refetch, refetchStale,
+    budgets, category, categories, breakdown, cycleLen, daysLeft, nextPayday, isLoading, isError, payCycleError, payCycleReady, error, refreshError, updatedAt, refetch, refetchStale,
   } = useBudgetsScreenData();
+  // ABU-122: a sub-category with no target has no budget detail, so it opens its transactions for this pay cycle.
+  const onOpen = (b: BudgetView) => {
+    if (b.untargeted) router.push(`/category/${encodeURIComponent(b.id)}?cycle=0`);
+    else pane.open(b.id);
+  };
 
   // Load-on-focus: refresh when the tab regains focus, but only if the data has gone
   // stale (the window rolls over on payday; a save/categorise elsewhere moves numbers).
   // Staleness-gated so hopping between tabs doesn't refetch on every tap.
   useFocusEffect(useCallback(() => { refetchStale(); }, [refetchStale]));
 
-  const view = budgetViews({ budgets, category, cycleLen, daysLeft, nextPayday });
+  const view = budgetViews({ budgets, category, cycleLen, daysLeft, nextPayday, categories, breakdown });
   const { totBudget, totSpent, totRemain } = view;
   const rows = urgentFirst(view.rows);
 
@@ -206,7 +211,7 @@ export default function Budgets() {
           return (
             <React.Fragment key={section}>
               <SectionLabel style={{ marginTop: 18 }}>{heading}</SectionLabel>
-              {sectionRows.map((b) => <BudgetRow key={b.id} b={b} selected={b.id === pane.selected} onOpen={pane.open} />)}
+              {sectionRows.map((b) => <BudgetRow key={b.id} b={b} selected={!b.untargeted && b.id === pane.selected} onOpen={onOpen} />)}
             </React.Fragment>
           );
         })}

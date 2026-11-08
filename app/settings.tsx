@@ -147,7 +147,7 @@ export default function Settings() {
   return (
     <TwoPane
       list={list}
-      detail={Page && <Page onClose={pane.close} />}
+      detail={Page && <Page onClose={() => pane.close(pane.selected!)} />}
       empty={<EmptyState icon={<Glyph name="sliders" size={30} color={C.textDim} />} iconBackground={C.neutralWash} title="Choose a setting" sub="It opens here." />}
     />
   );

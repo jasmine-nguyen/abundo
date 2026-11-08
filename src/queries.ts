@@ -522,8 +522,7 @@ interface ScreenQuery {
 function refreshStatus(queries: ScreenQuery[]): { refreshError: unknown; updatedAt: number } {
   const failed = queries.find((q) => q.isRefetchError);
   const loadTimes = queries.map((q) => q.dataUpdatedAt).filter((time) => time > 0);
-  const updatedAt = loadTimes.length > 0 ? Math.min(...loadTimes) : 0;
-  return { refreshError: failed ? failed.error : null, updatedAt };
+  const updatedAt = loadTimes.length > 0 ? Math.min(...loadTimes) : 0;  return { refreshError: failed ? failed.error : null, updatedAt };
 }
 // TanStack results are new objects every render, so focus callbacks read them through a ref
 // to keep a stable identity — otherwise each redraw reruns the focus refetch (WHIT-668).
@@ -546,6 +545,8 @@ function useCombineScreenQueries(queries: ScreenQuery[]): CombinedQueryStatus {
 export interface BudgetsScreenData {
   budgets: Budget[];
   category: (id: string) => Category | undefined;
+  categories: Category[];
+  breakdown: Record<string, CategorySpend> | undefined; // undefined until loaded, so no false $0 sub-rows
   cycleLen: number;
   cycleName: string;
   daysLeft: number;
@@ -580,9 +581,13 @@ export function useBudgetsScreenData(): BudgetsScreenData {
   const nextPaydayDate = nextPayday(payCycle);
 
   const budgetsQuery = useBudgetsQuery(authed);
-  const { categoriesQuery, category } = useCategoryLookup(authed);
+  const { categoriesQuery, categories, category } = useCategoryLookup(authed);
+  // ABU-122: this cycle's per-category spend for the untargeted sub-rows. It refreshes with the
+  // screen but never shows the error card or spinner: a failure just hides those rows.
+  const breakdownQuery = useBreakdownQuery(0, authed);
 
-  const status = useCombineScreenQueries([payCycleQuery, budgetsQuery, categoriesQuery]);
+  const status = useCombineScreenQueries([payCycleQuery, budgetsQuery, categoriesQuery, breakdownQuery]);
+  const core = [payCycleQuery, budgetsQuery, categoriesQuery];
   // WHIT-72: a first-load pay-cycle failure (no cached cycle) → force the error card, else
   // budgets would render against the DEFAULT cycle (wrong days-left/pace).
   const payCycleError = firstLoadError(payCycleQuery);
@@ -596,7 +601,12 @@ export function useBudgetsScreenData(): BudgetsScreenData {
     nextPayday: nextPaydayDate,
     payCycleError,
     payCycleReady,
+    categories,
+    breakdown: breakdownQuery.data,
     ...status,
+    isLoading: core.some((q) => q.isLoading),
+    isError: core.some((q) => q.isError),
+    error: core.find((q) => q.isError)?.error ?? null,
   };
 }
 
