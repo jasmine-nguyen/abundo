@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useMemo, useRef, useState, useCallback, useEffect } from 'react';
-import { C, tint, fmt, fmt2, fmtExact, fmtSignedExact, fmtBalance, MINUS, ADJUSTMENT_ROW, RECONCILE_EPSILON } from './theme';
+import { C, tint, fmt, fmt2, fmtExact, fmtSignedExact, MINUS, ADJUSTMENT_ROW, RECONCILE_EPSILON } from './theme';
 import { writeFailureMessage } from './apiError';
 import { formatDayMonth, formatMonthYear, formatWeekdayShort, isoToUtcDayMs, dateToUtcDayMs, wholeDaysBetween, toISODate } from './dateutil';
 import { createCategory, updateCategory, deleteCategory as apiDeleteCategory, setBudget as apiSetBudget, deleteBudget as apiDeleteBudget, setTransactionCategory as apiSetTransactionCategory, setTransactionCategories as apiSetTransactionCategories, setTransactionFields as apiSetTransactionFields, deleteTransaction as apiDeleteTransaction, setPayCycle as apiSetPayCycle, setLoanFacts as apiSetLoanFacts, saveGoal as apiSaveGoal, deleteGoal as apiDeleteGoal, setMilestones as apiSetMilestones, GoalRecord, GoalWriteBody, LoanFacts, LoanFactsInput, MilestoneRecord, Repayment, BudgetRollup, CategorySpend, BreakdownRollup, createRule, updateRule as apiUpdateRule, deleteRule as apiDeleteRule, RuleRecord, RuleCondition, RuleLogic, AiGoalSignal, ApplyRulesJob, CreatedRule, UncategorizedMerchantGroup, type BatchCategoryUpdate, type PayCycle } from './api';
@@ -1984,18 +1984,18 @@ export function budgetViews(s: BudgetViewsInput): { rows: BudgetView[]; totBudge
       const { nearest: parentId, depth } = walkBudgetedAncestors(c);
       viewById.set(c.id, {
         id: c.id, name: c.name, color: c.color, icon: c.icon, chipBg: tint(c.color, 0.15),
-        spentLabel: `${fmtBalance(spent)} spent`, remainAmount: '', remainLabel: '', remainColor: C.textDim,
+        spentLabel: `${fmtExact(spent)} spent`, remainAmount: '', remainLabel: '', remainColor: C.textDim,
         postedPct: 0, pendingPct: 0, targetPct: 0, postedColor: BAR_FILL,
         pendingTint: tint(BAR_FILL, 0.45), over: false,
         note: '', depth, parentId,
-        section: 'spending', showTarget: false, unspent: true, untargeted: true,
+        section: 'spending', showTarget: false, unspent: spent < 0.005, untargeted: true,
       });
       group(parentId, c.id);
     }
   }
 
   // Pass 3: emit depth-first — each row immediately followed by its budgeted
-  // descendants — preserving the incoming sibling order within each group. `emitted`
+  // descendants and untargeted sub-rows — preserving the incoming sibling order within each group. `emitted`
   // guards against a corrupt parent cycle re-emitting a row; the trailing sweep emits
   // any row left unreachable from the top level so no budget is ever dropped.
   const rows: BudgetView[] = [];

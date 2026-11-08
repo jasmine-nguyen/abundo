@@ -288,8 +288,8 @@ it('lists the untargeted sub-categories under their budgeted parent and opens th
 
   const travel = await screen.findByTestId('budget-row-travel');
   const gifts = screen.getByTestId('budget-row-gifts');
-  expect(within(travel).getByText('$24.00 spent')).toBeTruthy();
-  expect(within(gifts).getByText('$0.00 spent')).toBeTruthy();
+  expect(within(travel).getByText('$24 spent')).toBeTruthy();
+  expect(within(gifts).getByText('$0 spent')).toBeTruthy();
   for (const row of [travel, gifts]) {
     expect(within(row).queryByText(/left/i)).toBeNull();
     expect(within(row).queryByTestId('budget-bar')).toBeNull();
@@ -311,7 +311,7 @@ it('shows the sub-rows only once their spend has loaded, never a false $0', asyn
   expect(screen.queryByTestId('budget-row-travel')).toBeNull();
   expect(screen.queryByTestId('budget-row-gifts')).toBeNull();
   await act(async () => { held.release(); });
-  expect(within(await screen.findByTestId('budget-row-travel')).getByText('$24.00 spent')).toBeTruthy();
+  expect(within(await screen.findByTestId('budget-row-travel')).getByText('$24 spent')).toBeTruthy();
   expect(screen.getByTestId('budget-row-gifts')).toBeTruthy();
 });
 
@@ -319,8 +319,8 @@ it('shows the sub-rows only once their spend has loaded, never a false $0', asyn
 it("a pull-to-refresh updates a sub-row's spend", async () => {
   seedOneOffs();
   await renderBudgets();
-  expect(within(await screen.findByTestId('budget-row-gifts')).getByText('$0.00 spent')).toBeTruthy();
+  expect(within(await screen.findByTestId('budget-row-gifts')).getByText('$0 spent')).toBeTruthy();
   server.seed('/breakdown', { travel: { posted: 20, pending: 4 }, gifts: { posted: 15, pending: 0 } });
   await pullAndSettle();
-  expect(within(screen.getByTestId('budget-row-gifts')).getByText('$15.00 spent')).toBeTruthy();
+  expect(within(screen.getByTestId('budget-row-gifts')).getByText('$15 spent')).toBeTruthy();
 });

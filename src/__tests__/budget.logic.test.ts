@@ -133,7 +133,6 @@ describe('budgetViews', () => {
   });
 });
 
-// Halfway through a 14-day cycle, so a $100 budget's pace target is $50.
 describe('budgetViews — untargeted sub-categories (ABU-122)', () => {
   const sub = (id: string, name: string, parent: string, over: Partial<ReturnType<typeof cat>> = {}) =>
     cat({ id, name, parent, bucket: 'Lifestyle', ...over });
@@ -183,14 +182,14 @@ describe('budgetViews — untargeted sub-categories (ABU-122)', () => {
     const row = (id: string) => rows.find((r) => r.id === id)!;
     expect(row('parking').untargeted).toBe(false);
     expect(row('oneoffs').untargeted).toBe(false);
-    expect(row('fuel')).toMatchObject({ depth: 1, parentId: 'car', untargeted: true, spentLabel: '$0.00 spent' });
+    expect(row('fuel')).toMatchObject({ depth: 1, parentId: 'car', untargeted: true, spentLabel: '$0 spent' });
     // Travel is itself a parent: its row shows its subtree (Flights included), from __rollup__.nodes.
     expect(row('travel')).toMatchObject({
-      depth: 1, parentId: 'oneoffs', untargeted: true, spentLabel: '$34.00 spent',
+      depth: 1, parentId: 'oneoffs', untargeted: true, spentLabel: '$34 spent',
       remainAmount: '', remainLabel: '', over: false, showTarget: false, section: 'spending',
     });
-    expect(row('entertainment')).toMatchObject({ parentId: 'oneoffs', spentLabel: '$5.00 spent' });
-    expect(row('gifts')).toMatchObject({ depth: 1, parentId: 'oneoffs', untargeted: true, spentLabel: '$0.00 spent', remainAmount: '', unspent: true });
+    expect(row('entertainment')).toMatchObject({ parentId: 'oneoffs', spentLabel: '$5 spent' });
+    expect(row('gifts')).toMatchObject({ depth: 1, parentId: 'oneoffs', untargeted: true, spentLabel: '$0 spent', remainAmount: '', unspent: true });
 
     // The hero totals are the same as without the new inputs (parent rollups already cover subs).
     const { categories: _c, breakdown: _b, ...bare } = state;
@@ -215,17 +214,17 @@ describe('budgetViews — untargeted sub-categories (ABU-122)', () => {
     expect(rows.map((r) => [r.id, r.depth, r.parentId])).toEqual([
       ['car', 0, null], ['parking', 1, 'car'], ['street', 2, 'parking'], ['fuel', 1, 'car'],
     ]);
-    expect(rows[2].spentLabel).toBe('$7.00 spent');
+    expect(rows[2].spentLabel).toBe('$7 spent');
   });
 
-  // [A2] While the spend read hasn't loaded (breakdown undefined) no sub-row shows, so never a false "$0.00 spent".
+  // [A2] While the spend read hasn't loaded (breakdown undefined) no sub-row shows, so never a false "$0 spent".
   it('categories without a loaded breakdown → no untargeted rows', () => {
-    const { breakdown: _b, ...loading } = state;
-    expect(budgetViews({ ...loading, breakdown: undefined }).rows.map((r) => r.id))
+    expect(budgetViews({ ...state, breakdown: undefined }).rows.map((r) => r.id))
       .toEqual(['car', 'parking', 'oneoffs', 'salary']);
   });
 });
 
+// Halfway through a 14-day cycle, so a $100 budget's pace target is $50.
 describe('budget rows and detail — today tick and slim rows', () => {
   it('$0 rows are unspent; rows with spending are not', () => {
     expect(budgetRowFor({ budget: 100, posted: 85, pending: 0 }).unspent).toBe(false);

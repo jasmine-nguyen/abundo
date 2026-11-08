@@ -56,8 +56,9 @@ function BudgetRow({ b, selected, onOpen }: { b: BudgetView; selected: boolean; 
   return (
     <Pressable testID={`budget-row-${b.id}`} accessibilityState={{ selected }} onPress={() => onOpen(b)} style={({ pressed }) => [styles.row, selected && styles.rowSelected, b.depth > 0 && { marginLeft: b.depth * 18, borderLeftWidth: 2, borderLeftColor: b.color }, pressed && PRESSED]}>
       <RowHeader b={b} />
-      {/* WHIT-730: nothing spent yet → a slim row with no bar or pace line, so active budgets stand out. */}
-      {b.unspent ? (
+      {/* WHIT-730: nothing spent yet → a slim row with no bar or pace line, so active budgets stand out.
+          ABU-122: an untargeted sub-row has no target to draw a bar against, so it's always slim. */}
+      {b.unspent || b.untargeted ? (
         note && <View style={styles.slimNote}>{note}</View>
       ) : (
         <View style={{ marginTop: 15 }}>
