@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Animated, LayoutChangeEvent } from 'react-native';
 import { Tabs } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, FONT, PRESSED } from '../../src/theme';
 import { Glyph } from '../../src/icons';
 import { countUncategorized } from '../../src/context';
@@ -10,10 +9,16 @@ import { useRecentTransactionsScreenData, useKeepTransactionsFeedWarm, useUncate
 import { NavBarsProvider, useNavBars } from '../../src/motion/NavBarsContext';
 import { NavBarsRouteReset } from '../../src/motion/NavBarsRouteReset';
 import { useReduceMotion } from '../../src/motion/useReduceMotion';
+import { HEADER_TOP_GAP } from '../../src/motion/ScrollChromeHeader';
 import { AskButton, ASK_BUTTON_EDGE, ASK_BUTTON_SIZE } from '../../src/chat/AskButton';
 
-// On home-indicator phones the inset itself is the gap, as in Apple's tab bar; the floor is for home-button phones.
-const TAB_BAR_MIN_BOTTOM_GAP = 12;
+// The visible space above the tab icons and below the labels matches the header's top gap, so all three
+// look even. Each padding gives back the empty space the icon (top of its 24pt box) and the label (under
+// its letters) already leave. The bottom ignores the home-indicator inset on purpose: a shorter bar shows more content.
+const ICON_TOP_SPACE = 2;
+const LABEL_BOTTOM_SPACE = 3;
+const TAB_BAR_TOP_PADDING = HEADER_TOP_GAP - ICON_TOP_SPACE;
+const TAB_BAR_BOTTOM_PADDING = HEADER_TOP_GAP - LABEL_BOTTOM_SPACE;
 
 const TABS = [
   { name: 'budgets', label: 'Budgets', icon: 'navBudgets' },
@@ -24,7 +29,6 @@ const TABS = [
 ] as const;
 
 export function TabBar({ state, emitter, navigateToTab }: Pick<BottomTabBarProps, 'state' | 'emitter' | 'navigateToTab'>) {
-  const insets = useSafeAreaInsets();
   // WHIT-203: the tab bar is always mounted, so it owns its OWN transactions+categories
   // query for the uncategorized dot (the same keys the Transactions tab uses, so they
   // dedup — and this keeps them warm for the Picker/Confirm sheets too). Once the eager
@@ -54,7 +58,7 @@ export function TabBar({ state, emitter, navigateToTab }: Pick<BottomTabBarProps
 
   return (
     <>
-      <Animated.View testID="tab-bar" onLayout={onLayout} style={[styles.bar, { paddingBottom: Math.max(insets.bottom, TAB_BAR_MIN_BOTTOM_GAP), transform: [{ translateY }] }]}>
+      <Animated.View testID="tab-bar" onLayout={onLayout} style={[styles.bar, { paddingTop: TAB_BAR_TOP_PADDING, paddingBottom: TAB_BAR_BOTTOM_PADDING, transform: [{ translateY }] }]}>
         {state.routes.map((route, idx) => {
           const meta = TABS.find((t) => t.name === route.name);
           if (!meta) return null;
@@ -135,7 +139,7 @@ export default function TabsLayout() {
 
 const styles = StyleSheet.create({
   // Floats over the scene (absolute) so the list reclaims the space when the bar hides.
-  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', paddingTop: 6, paddingHorizontal: 8, backgroundColor: C.bg, borderTopWidth: 1, borderTopColor: C.hairline },
+  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', paddingHorizontal: 8, backgroundColor: C.bg, borderTopWidth: 1, borderTopColor: C.hairline },
   // flex:1 (not a fixed width) so the five items share the row evenly (WHIT-495 dropped
   // Settings to a header gear); a fixed width overflowed narrow phones at six.
   item: { flex: 1, minWidth: 0, alignItems: 'center', gap: 3 },
