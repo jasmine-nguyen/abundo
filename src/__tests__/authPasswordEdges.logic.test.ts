@@ -7,7 +7,18 @@
 // the defensive unsupported-challenge + synchronous-throw handling, and the un-hit
 // mapCognitoError branches. SDK / SecureStore / fetch mocked.
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
-import { REFRESH_KEY, METHOD_KEY, clearCognitoEnv, fakeSession, loadAuth, nowSec, setCognitoEnv, stubFetch } from './support/authModule';
+import {
+  REFRESH_KEY,
+  METHOD_KEY,
+  clearCognitoEnv,
+  fakeSession,
+  keychainSpies,
+  loadAuth,
+  nowSec,
+  resetAuthSpies,
+  setCognitoEnv,
+  stubFetch,
+} from './support/authModule';
 
 const mockAuthenticateUser =
   jest.fn<(details: unknown, callbacks: Record<string, (arg?: unknown) => void>) => void>();
@@ -16,12 +27,9 @@ jest.mock('amazon-cognito-identity-js', () =>
   require('./support/authModule').cognitoMock({ authenticateUser: mockAuthenticateUser, onAuthDetails: mockAuthDetails }),
 );
 
-const mockGetItem = jest.fn<(key: string, opts?: unknown) => Promise<string | null>>();
-const mockSetItem = jest.fn<(key: string, val: string, opts?: unknown) => Promise<void>>(async () => {});
-const mockDeleteItem = jest.fn<(key: string) => Promise<void>>(async () => {});
-jest.mock('expo-secure-store', () =>
-  require('./support/authModule').secureStoreMock({ getItem: mockGetItem, setItem: mockSetItem, deleteItem: mockDeleteItem }),
-);
+const mockKeychain = keychainSpies();
+const { getItem: mockGetItem, setItem: mockSetItem, deleteItem: mockDeleteItem } = mockKeychain;
+jest.mock('expo-secure-store', () => require('./support/authModule').secureStoreMock(mockKeychain));
 
 const mockRefreshAsync = jest.fn<(...a: unknown[]) => Promise<unknown>>();
 jest.mock('expo-auth-session', () =>
@@ -35,12 +43,7 @@ const expiredClaims = () => ({ iat: nowSec() - 4000, exp: nowSec() - 400 });
 
 beforeEach(() => {
   jest.resetModules();
-  mockAuthenticateUser.mockReset();
-  mockAuthDetails.mockReset();
-  mockGetItem.mockReset().mockResolvedValue(null);
-  mockSetItem.mockReset().mockResolvedValue(undefined);
-  mockDeleteItem.mockReset().mockResolvedValue(undefined);
-  mockRefreshAsync.mockReset();
+  resetAuthSpies(mockKeychain, { mockAuthenticateUser, mockAuthDetails, mockRefreshAsync });
   mockFetch = stubFetch();
   setCognitoEnv({ hostedUi: true, userPool: true });
 });

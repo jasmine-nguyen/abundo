@@ -6,7 +6,7 @@
   "maxLines": 10000,
   "maxSize": "1mb",
   "ignorePattern": ["(^|\\n)import [^;]*;", "jest\\.mock\\([^\\n]*"],
-  "ignore": ["src/__tests__/**"],
+  "ignore": ["src/__tests__/**/*.screen.test.tsx", "src/__tests__/**/*.screen.test.ts"],
   "reporters": ["console"],
   "exitCode": 1,
   "gitignore": true,

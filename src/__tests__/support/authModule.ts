@@ -3,9 +3,9 @@
 // mocks (keychain, Hosted UI, Cognito SDK), plus the Cognito env vars and a fake global fetch
 // (setCognitoEnv / clearCognitoEnv / stubFetch). Usage in a suite:
 //
-//   const mockGetItem = jest.fn<(key: string, opts?: unknown) => Promise<string | null>>();
-//   jest.mock('expo-secure-store', () => require('./support/authModule').secureStoreMock({ getItem: mockGetItem }));
-//   import { REFRESH_KEY, loadAuth, nowSec } from './support/authModule';
+//   const mockKeychain = keychainSpies();
+//   jest.mock('expo-secure-store', () => require('./support/authModule').secureStoreMock(mockKeychain));
+//   import { REFRESH_KEY, keychainSpies, loadAuth, nowSec } from './support/authModule';
 //
 // Stateless on purpose: these suites call jest.resetModules() before each test, which reloads
 // this file too, so every spy lives as a top-level `mock*` jest.fn in the suite and is passed in.
@@ -76,6 +76,42 @@ export function secureStoreMock({
     canUseBiometricAuthentication: canUseBiometric,
     WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY',
   };
+}
+
+/** Keychain spies with secureStoreMock's defaults. Hold the result in a top-level `mock*` const. */
+export function keychainSpies() {
+  return {
+    getItem: jest.fn<(key: string, opts?: unknown) => Promise<string | null>>(async () => null),
+    setItem: jest.fn<(key: string, value: string, opts?: unknown) => Promise<void>>(async () => {}),
+    deleteItem: jest.fn<(key: string, opts?: unknown) => Promise<void>>(async () => {}),
+    canUseBiometric: jest.fn<() => boolean>(() => false),
+  };
+}
+
+/** The Hosted UI's sign-in prompt, code exchange and token refresh, for authSessionMock. */
+export function hostedUiSpies() {
+  return {
+    promptAsync: jest.fn<() => Promise<unknown>>(),
+    exchange: jest.fn<(...a: unknown[]) => Promise<unknown>>(),
+    refresh: jest.fn<(...a: unknown[]) => Promise<unknown>>(),
+  };
+}
+
+/** Resets the keychain spies to their defaults and wipes every other spy set passed in. */
+export function resetAuthSpies(
+  keychain: ReturnType<typeof keychainSpies>,
+  ...others: Record<string, ReturnType<typeof jest.fn>>[]
+) {
+  keychain.getItem.mockReset().mockResolvedValue(null);
+  keychain.setItem.mockReset().mockResolvedValue(undefined);
+  keychain.deleteItem.mockReset().mockResolvedValue(undefined);
+  keychain.canUseBiometric.mockReset().mockReturnValue(false);
+  for (const spies of others) for (const spy of Object.values(spies)) spy.mockReset();
+}
+
+/** The calls a keychain spy received for one key. */
+export function callsFor<A extends [string, ...unknown[]]>(spy: { mock: { calls: A[] } }, key: string): A[] {
+  return spy.mock.calls.filter((c) => c[0] === key);
 }
 
 /** A keychain backed by the suite's own Map, so tests can seed and inspect it directly. */

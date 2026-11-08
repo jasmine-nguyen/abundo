@@ -6,7 +6,7 @@
 //  (2) proof the token is read PER CALL (getAuthToken invoked each time), not frozen.
 // '../auth' and fetch are mocked; no network.
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import { stubFetch } from './support/fetchStub';
+import { okJson, stubFetch } from './support/fetchStub';
 
 jest.mock('../auth', () => require('./support/authMock').authTokenSpyModule());
 
@@ -20,10 +20,6 @@ import {
 } from '../api';
 
 const mockGetAuthToken = getAuthToken as jest.MockedFunction<typeof getAuthToken>;
-
-function okJson(body: unknown) {
-  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
-}
 
 let fetchMock: ReturnType<typeof stubFetch>;
 

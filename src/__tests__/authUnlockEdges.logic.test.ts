@@ -8,22 +8,28 @@
 // Same mock harness as authUnlock.logic.test.ts so nothing native/networked loads.
 // Also holds the WHIT-267 / WHIT-270 / WHIT-274 Face ID bug repros (folded in by WHIT-459).
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
-import { REFRESH_KEY, SENTINEL_KEY, METHOD_KEY, clearCognitoEnv, loadAuth, nowSec, setCognitoEnv } from './support/authModule';
+import {
+  REFRESH_KEY,
+  SENTINEL_KEY,
+  METHOD_KEY,
+  callsFor,
+  clearCognitoEnv,
+  hostedUiSpies,
+  keychainSpies,
+  loadAuth,
+  nowSec,
+  resetAuthSpies,
+  setCognitoEnv,
+} from './support/authModule';
 
-const mockPromptAsync = jest.fn<() => Promise<unknown>>();
-const mockExchange = jest.fn<(...a: unknown[]) => Promise<unknown>>();
-const mockRefresh = jest.fn<(...a: unknown[]) => Promise<unknown>>();
-jest.mock('expo-auth-session', () =>
-  require('./support/authModule').authSessionMock({ promptAsync: mockPromptAsync, exchange: mockExchange, refresh: mockRefresh }),
-);
+const mockHostedUi = hostedUiSpies();
+const { promptAsync: mockPromptAsync, exchange: mockExchange, refresh: mockRefresh } = mockHostedUi;
+jest.mock('expo-auth-session', () => require('./support/authModule').authSessionMock(mockHostedUi));
 
-const mockGetItem = jest.fn<(key: string, opts?: unknown) => Promise<string | null>>();
-const mockSetItem = jest.fn<(key: string, val: string, opts?: unknown) => Promise<void>>(async () => {});
-const mockDeleteItem = jest.fn<(key: string) => Promise<void>>(async () => {});
-const mockCanUseBiometric = jest.fn<() => boolean>(() => false);
-jest.mock('expo-secure-store', () =>
-  require('./support/authModule').secureStoreMock({ getItem: mockGetItem, setItem: mockSetItem, deleteItem: mockDeleteItem, canUseBiometric: mockCanUseBiometric }),
-);
+const mockKeychain = keychainSpies();
+const { getItem: mockGetItem, setItem: mockSetItem, deleteItem: mockDeleteItem, canUseBiometric: mockCanUseBiometric } =
+  mockKeychain;
+jest.mock('expo-secure-store', () => require('./support/authModule').secureStoreMock(mockKeychain));
 
 // WHIT-267: auth.ts gates the unlock-time guarded re-store on Platform.OS === 'ios'
 // (via a tolerant lazy require — see isIOS). This node-env suite must mock react-native
@@ -31,10 +37,10 @@ jest.mock('expo-secure-store', () =>
 jest.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 
 function refreshReads() {
-  return mockGetItem.mock.calls.filter((c) => c[0] === REFRESH_KEY);
+  return callsFor(mockGetItem, REFRESH_KEY);
 }
 function refreshWrites() {
-  return mockSetItem.mock.calls.filter((c) => c[0] === REFRESH_KEY);
+  return callsFor(mockSetItem, REFRESH_KEY);
 }
 function unguardedRefreshWrites() {
   return refreshWrites().filter(
@@ -42,18 +48,12 @@ function unguardedRefreshWrites() {
   );
 }
 function deletesOf(key: string) {
-  return mockDeleteItem.mock.calls.filter((c) => c[0] === key);
+  return callsFor(mockDeleteItem, key);
 }
 
 beforeEach(() => {
   jest.resetModules();
-  mockPromptAsync.mockReset();
-  mockExchange.mockReset();
-  mockRefresh.mockReset();
-  mockGetItem.mockReset().mockResolvedValue(null);
-  mockSetItem.mockReset().mockResolvedValue(undefined);
-  mockDeleteItem.mockReset().mockResolvedValue(undefined);
-  mockCanUseBiometric.mockReset().mockReturnValue(false);
+  resetAuthSpies(mockKeychain, mockHostedUi);
   setCognitoEnv({ hostedUi: true });
 });
 afterEach(() => {

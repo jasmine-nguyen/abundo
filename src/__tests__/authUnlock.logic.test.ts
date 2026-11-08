@@ -4,37 +4,36 @@
 // written/read in lockstep; unlock success/cancel/invalidated; the ONE-TIME unlock
 // (no re-read on the next refresh); lock(); canBiometricLock; unlockOrRestore routing.
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
-import { REFRESH_KEY, SENTINEL_KEY, clearCognitoEnv, loadAuth, nowSec, setCognitoEnv } from './support/authModule';
+import {
+  REFRESH_KEY,
+  SENTINEL_KEY,
+  callsFor,
+  clearCognitoEnv,
+  hostedUiSpies,
+  keychainSpies,
+  loadAuth,
+  nowSec,
+  resetAuthSpies,
+  setCognitoEnv,
+} from './support/authModule';
 
-const mockPromptAsync = jest.fn<() => Promise<unknown>>();
-const mockExchange = jest.fn<(...a: unknown[]) => Promise<unknown>>();
-const mockRefresh = jest.fn<(...a: unknown[]) => Promise<unknown>>();
-jest.mock('expo-auth-session', () =>
-  require('./support/authModule').authSessionMock({ promptAsync: mockPromptAsync, exchange: mockExchange, refresh: mockRefresh }),
-);
+const mockHostedUi = hostedUiSpies();
+const { promptAsync: mockPromptAsync, exchange: mockExchange, refresh: mockRefresh } = mockHostedUi;
+jest.mock('expo-auth-session', () => require('./support/authModule').authSessionMock(mockHostedUi));
 
-const mockGetItem = jest.fn<(key: string, opts?: unknown) => Promise<string | null>>();
-const mockSetItem = jest.fn<(key: string, val: string, opts?: unknown) => Promise<void>>(async () => {});
-const mockDeleteItem = jest.fn<(key: string) => Promise<void>>(async () => {});
-const mockCanUseBiometric = jest.fn<() => boolean>(() => false);
-jest.mock('expo-secure-store', () =>
-  require('./support/authModule').secureStoreMock({ getItem: mockGetItem, setItem: mockSetItem, deleteItem: mockDeleteItem, canUseBiometric: mockCanUseBiometric }),
-);
+const mockKeychain = keychainSpies();
+const { getItem: mockGetItem, setItem: mockSetItem, deleteItem: mockDeleteItem, canUseBiometric: mockCanUseBiometric } =
+  mockKeychain;
+jest.mock('expo-secure-store', () => require('./support/authModule').secureStoreMock(mockKeychain));
 
 /** getItemAsync calls made against the guarded refresh-token key. */
 function refreshReads() {
-  return mockGetItem.mock.calls.filter((c) => c[0] === REFRESH_KEY);
+  return callsFor(mockGetItem, REFRESH_KEY);
 }
 
 beforeEach(() => {
   jest.resetModules();
-  mockPromptAsync.mockReset();
-  mockExchange.mockReset();
-  mockRefresh.mockReset();
-  mockGetItem.mockReset().mockResolvedValue(null);
-  mockSetItem.mockClear();
-  mockDeleteItem.mockClear();
-  mockCanUseBiometric.mockReset().mockReturnValue(false);
+  resetAuthSpies(mockKeychain, mockHostedUi);
   setCognitoEnv({ hostedUi: true });
 });
 afterEach(() => {

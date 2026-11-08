@@ -12,15 +12,44 @@ const CAR_TREE = [
   cat({ id: 'tolls', name: 'Tolls', bucket: 'Living', parent: 'car' }),
 ];
 
+// car > {petrol +60, tolls refunded -30}: car's netted node is 30.
+function carWithTollsRefund() {
+  return makeState({
+    categories: CAR_TREE,
+    breakdown: withRollup(
+      { petrol: spend({ posted: 60, pending: 0 }), tolls: spend({ posted: 0, pending: 0 }) },
+      { nodes: { car: { posted: 30, pending: 0 } }, refunds: { car: [{ id: 'tolls', amount: -30 }] } },
+    ),
+  });
+}
+
+// car > {petrol +60, travel}; travel > {taxi +40, tolls refunded -30}: travel node 10, car node 70.
+function carTravelTollsRefund() {
+  return makeState({
+    categories: [
+      cat({ id: 'car', name: 'Car', bucket: 'Living', parent: null }),
+      cat({ id: 'petrol', name: 'Petrol', bucket: 'Living', parent: 'car' }),
+      cat({ id: 'travel', name: 'Travel', bucket: 'Living', parent: 'car' }),
+      cat({ id: 'taxi', name: 'Taxi', bucket: 'Living', parent: 'travel' }),
+      cat({ id: 'tolls', name: 'Tolls', bucket: 'Living', parent: 'travel' }),
+    ],
+    breakdown: withRollup(
+      {
+        petrol: spend({ posted: 60, pending: 0 }),
+        taxi: spend({ posted: 40, pending: 0 }),     // surviving flat child -> travel reads as a parent
+        tolls: spend({ posted: 0, pending: 0 }),
+      },
+      {
+        nodes: { car: { posted: 70, pending: 0 }, travel: { posted: 10, pending: 0 } },
+        refunds: { travel: [{ id: 'tolls', amount: -30 }] },
+      },
+    ),
+  });
+}
+
 describe('categoryBreakdown — server __rollup__ (WHIT-349)', () => {
   it('emits a refund line so an expanded parent still reconciles to its netted node', () => {
-    const s = makeState({
-      categories: CAR_TREE,
-      breakdown: withRollup(
-        { petrol: spend({ posted: 60, pending: 0 }), tolls: spend({ posted: 0, pending: 0 }) },
-        { nodes: { car: { posted: 30, pending: 0 } }, refunds: { car: [{ id: 'tolls', amount: -30 }] } },
-      ),
-    });
+    const s = carWithTollsRefund();
     const byId = Object.fromEntries(categoryBreakdown(s).rows.map((r) => [r.id, r]));
     const refund = byId['tolls__refund'];
     expect(refund).toMatchObject({ isRefund: true, spent: -30, parentId: 'car', depth: 1, drillId: 'tolls', hasChildren: false });
@@ -58,13 +87,7 @@ describe('categoryBreakdown — server __rollup__ (WHIT-349)', () => {
   });
 
   it('the refund line is excluded from the hero total and never a top-level row', () => {
-    const s = makeState({
-      categories: CAR_TREE,
-      breakdown: withRollup(
-        { petrol: spend({ posted: 60, pending: 0 }), tolls: spend({ posted: 0, pending: 0 }) },
-        { nodes: { car: { posted: 30, pending: 0 } }, refunds: { car: [{ id: 'tolls', amount: -30 }] } },
-      ),
-    });
+    const s = carWithTollsRefund();
     const { rows, total } = categoryBreakdown(s);
     expect(total).toBe(30);   // the -30 refund line is NOT subtracted again from the netted total
     expect(rows.filter((r) => r.depth === 0 && r.isRefund)).toEqual([]);   // never top-level
@@ -167,26 +190,7 @@ describe('categoryBreakdown — WHIT-349 refund GAPs', () => {
     // The [G4]-shaped tree already sums at every level (taxi 40 + refund -30 == travel 10; petrol
     // 60 + travel 10 == car 70), so abs(remainder) < epsilon everywhere and no synthetic row is
     // emitted. Proves the fix is inert on the happy path — it only fires on a real gap.
-    const s = makeState({
-      categories: [
-        cat({ id: 'car', name: 'Car', bucket: 'Living', parent: null }),
-        cat({ id: 'petrol', name: 'Petrol', bucket: 'Living', parent: 'car' }),
-        cat({ id: 'travel', name: 'Travel', bucket: 'Living', parent: 'car' }),
-        cat({ id: 'taxi', name: 'Taxi', bucket: 'Living', parent: 'travel' }),
-        cat({ id: 'tolls', name: 'Tolls', bucket: 'Living', parent: 'travel' }),
-      ],
-      breakdown: withRollup(
-        {
-          petrol: spend({ posted: 60, pending: 0 }),
-          taxi: spend({ posted: 40, pending: 0 }),
-          tolls: spend({ posted: 0, pending: 0 }),
-        },
-        {
-          nodes: { car: { posted: 70, pending: 0 }, travel: { posted: 10, pending: 0 } },
-          refunds: { travel: [{ id: 'tolls', amount: -30 }] },
-        },
-      ),
-    });
+    const s = carTravelTollsRefund();
     const { rows, total } = categoryBreakdown(s);
     expect(rows.some((r) => r.isRemainder)).toBe(false);   // no plug anywhere
     expect(total).toBe(70);                                // hero unchanged by the (absent) plug
@@ -245,26 +249,7 @@ describe('categoryBreakdown — WHIT-349 refund GAPs', () => {
     // attaches to travel: taxi 40 + refund -30 == travel node 10; petrol 60 + travel 10 == car
     // node 70. Reconciles at BOTH levels. (The mid-parent WITHOUT a surviving child is a real
     // bug — see [G7].)
-    const s = makeState({
-      categories: [
-        cat({ id: 'car', name: 'Car', bucket: 'Living', parent: null }),
-        cat({ id: 'petrol', name: 'Petrol', bucket: 'Living', parent: 'car' }),
-        cat({ id: 'travel', name: 'Travel', bucket: 'Living', parent: 'car' }),
-        cat({ id: 'taxi', name: 'Taxi', bucket: 'Living', parent: 'travel' }),
-        cat({ id: 'tolls', name: 'Tolls', bucket: 'Living', parent: 'travel' }),
-      ],
-      breakdown: withRollup(
-        {
-          petrol: spend({ posted: 60, pending: 0 }),
-          taxi: spend({ posted: 40, pending: 0 }),     // surviving flat child -> travel reads as a parent
-          tolls: spend({ posted: 0, pending: 0 }),
-        },
-        {
-          nodes: { car: { posted: 70, pending: 0 }, travel: { posted: 10, pending: 0 } },
-          refunds: { travel: [{ id: 'tolls', amount: -30 }] },
-        },
-      ),
-    });
+    const s = carTravelTollsRefund();
     const { rows, total } = categoryBreakdown(s);
     const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
     const refund = byId['tolls__refund'];

@@ -2,7 +2,7 @@
 // endpoint, the method / path / time limit / body the old hand-written fetches sent, so a change to
 // `request()` or to one endpoint's declaration can't quietly move them.
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
-import { stubFetch } from './support/fetchStub';
+import { API_BASE as BASE, stubFetch } from './support/fetchStub';
 
 jest.mock('../auth', () => require('./support/authMock').authTokenSpyModule());
 
@@ -11,7 +11,6 @@ import * as api from '../api';
 import { REASON_ENDPOINTS, WIRE } from './support/apiWire';
 
 const mockGetAuthToken = getAuthToken as jest.MockedFunction<typeof getAuthToken>;
-const BASE = 'https://xlja6cpdbf.execute-api.ap-southeast-2.amazonaws.com';
 let fetchMock: ReturnType<typeof stubFetch>;
 let timers: number[];
 const realSetTimeout = global.setTimeout;
