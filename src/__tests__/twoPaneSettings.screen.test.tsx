@@ -34,8 +34,8 @@ const SELECTED_WASH = tint(C.accentAlt, 0.1);
 
 const pushed = () => routerSpies.push.mock.calls.map(([href]) => href);
 
-async function drawAndOpen(row: string) {
-  const view = await renderWithApp(<Settings />);
+async function drawAndOpen(row: string, insets?: Parameters<typeof withInsets>[0]) {
+  const view = await renderWithApp(insets ? withInsets(insets, <Settings />) : <Settings />);
   await fireEvent.press(screen.getByText(row));
   return view;
 }
@@ -102,8 +102,7 @@ describe('wide screen', () => {
     ['Loan details', LOAN_SHOWN],
   ])('the %s header row starts level with the settings header row', async (row, shown) => {
     const top = 47;
-    await renderWithApp(withInsets({ top }, <Settings />));
-    await fireEvent.press(screen.getByText(row));
+    await drawAndOpen(row, { top });
     await screen.findByText(shown);
 
     const headerRows = screen.getAllByTestId('header-wrap').map(topPaddingAbove);
