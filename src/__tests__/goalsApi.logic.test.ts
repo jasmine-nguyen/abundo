@@ -2,7 +2,7 @@
 // Bearer token and not-OK throw are covered by the shared API contract tests. fetch +
 // getAuthToken mocked; no network.
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import { stubFetch } from './support/fetchStub';
+import { API_BASE as API, okJson, stubFetch } from './support/fetchStub';
 import { saveGoal, deleteGoal } from '../api';
 import type { GoalWriteBody } from '../api';
 
@@ -10,12 +10,6 @@ jest.mock('../auth', () => require('./support/authMock').authTokenSpyModule());
 import { getAuthToken } from '../auth';
 
 const mockGetAuthToken = getAuthToken as jest.MockedFunction<typeof getAuthToken>;
-const API = 'https://xlja6cpdbf.execute-api.ap-southeast-2.amazonaws.com';
-
-function okJson(body: unknown) {
-  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
-}
-
 let fetchMock: ReturnType<typeof stubFetch>;
 
 beforeEach(() => {

@@ -12,6 +12,10 @@ function recorder() {
   let sameSession = true;
   return {
     events,
+    apply: () => {
+      events.push('apply');
+      return () => events.push('undo');
+    },
     signOut: () => {
       sameSession = false;
     },
@@ -24,10 +28,7 @@ describe('runOptimisticSave', () => {
     const r = recorder();
 
     const outcome = await runOptimisticSave(r.isSameSession, {
-      apply: () => {
-        r.events.push('apply');
-        return () => r.events.push('undo');
-      },
+      apply: r.apply,
       send: async () => {
         r.events.push('send');
         return { id: 'saved-1' };
@@ -52,10 +53,7 @@ describe('runOptimisticSave', () => {
     const boom = new Error('boom');
 
     const outcome = await runOptimisticSave(r.isSameSession, {
-      apply: () => {
-        r.events.push('apply');
-        return () => r.events.push('undo');
-      },
+      apply: r.apply,
       send: async () => {
         throw boom;
       },
@@ -91,10 +89,7 @@ describe('runOptimisticSave', () => {
     const r = recorder();
 
     const outcome = await runOptimisticSave(r.isSameSession, {
-      apply: () => {
-        r.events.push('apply');
-        return () => r.events.push('undo');
-      },
+      apply: r.apply,
       send: async () => {
         r.signOut();
         return 'ok';
@@ -118,10 +113,7 @@ describe('runOptimisticSave', () => {
     const r = recorder();
 
     const outcome = await runOptimisticSave(r.isSameSession, {
-      apply: () => {
-        r.events.push('apply');
-        return () => r.events.push('undo');
-      },
+      apply: r.apply,
       send: async () => {
         r.signOut();
         throw new Error('boom');

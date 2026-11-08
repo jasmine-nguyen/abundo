@@ -17,8 +17,7 @@
 import { beforeEach, afterEach } from '@jest/globals';
 import { applyRulesReport } from './applyRulesReport';
 import { apiContract, UPDATED } from './apiContract';
-
-const API_BASE = 'https://xlja6cpdbf.execute-api.ap-southeast-2.amazonaws.com';
+import { API_BASE } from './fetchStub';
 
 export interface LoggedRequest {
   method: string;

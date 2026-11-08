@@ -3,19 +3,13 @@
 // shaping (encodeURIComponent, optional query strings). fetch is mocked; no network.
 // (WHIT-52, WHIT-162)
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import { stubFetch } from './support/fetchStub';
+import { API_BASE as API, okJson, stubFetch } from './support/fetchStub';
 import { listRules, createRule, generateAiInsights, fetchCategoryTransactions, fetchTransactionsFeed, setBudget } from '../api';
 
 jest.mock('../auth', () => require('./support/authMock').authTokenSpyModule());
 import { getAuthToken } from '../auth';
 
 const mockGetAuthToken = getAuthToken as jest.MockedFunction<typeof getAuthToken>;
-const API = 'https://xlja6cpdbf.execute-api.ap-southeast-2.amazonaws.com';
-
-function okJson(body: unknown) {
-  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
-}
-
 let fetchMock: ReturnType<typeof stubFetch>;
 
 beforeEach(() => {

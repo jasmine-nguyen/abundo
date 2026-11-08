@@ -5,7 +5,17 @@
 // seats an OAuth session (so it refreshes via /oauth2/token, not InitiateAuth).
 // expo-auth-session + expo-secure-store mocked.
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
-import { REFRESH_KEY, SENTINEL_KEY, METHOD_KEY, clearCognitoEnv, loadAuth, nowSec, setCognitoEnv } from './support/authModule';
+import {
+  REFRESH_KEY,
+  SENTINEL_KEY,
+  METHOD_KEY,
+  clearCognitoEnv,
+  keychainSpies,
+  loadAuth,
+  nowSec,
+  resetAuthSpies,
+  setCognitoEnv,
+} from './support/authModule';
 
 const mockPromptAsync = jest.fn<() => Promise<unknown>>();
 const mockExchange = jest.fn<(...a: unknown[]) => Promise<unknown>>();
@@ -14,12 +24,9 @@ jest.mock('expo-auth-session', () =>
   require('./support/authModule').authSessionMock({ promptAsync: mockPromptAsync, exchange: mockExchange, onAuthRequest: mockAuthRequestCfg }),
 );
 
-const mockGetItem = jest.fn<(key: string, opts?: unknown) => Promise<string | null>>();
-const mockSetItem = jest.fn<(key: string, val: string, opts?: unknown) => Promise<void>>(async () => {});
-const mockDeleteItem = jest.fn<(key: string) => Promise<void>>(async () => {});
-jest.mock('expo-secure-store', () =>
-  require('./support/authModule').secureStoreMock({ getItem: mockGetItem, setItem: mockSetItem, deleteItem: mockDeleteItem }),
-);
+const mockKeychain = keychainSpies();
+const { getItem: mockGetItem, setItem: mockSetItem, deleteItem: mockDeleteItem } = mockKeychain;
+jest.mock('expo-secure-store', () => require('./support/authModule').secureStoreMock(mockKeychain));
 
 const GENERIC = "Couldn't complete Google sign-in. Please try again.";
 
@@ -30,12 +37,7 @@ function promptOkExchangeOk() {
 
 beforeEach(() => {
   jest.resetModules();
-  mockPromptAsync.mockReset();
-  mockExchange.mockReset();
-  mockAuthRequestCfg.mockReset();
-  mockGetItem.mockReset().mockResolvedValue(null);
-  mockSetItem.mockReset().mockResolvedValue(undefined);
-  mockDeleteItem.mockReset().mockResolvedValue(undefined);
+  resetAuthSpies(mockKeychain, { mockPromptAsync, mockExchange, mockAuthRequestCfg });
   setCognitoEnv({ hostedUi: true });
 });
 afterEach(() => {

@@ -375,28 +375,26 @@ describe('token swap outcomes (ABU-84)', () => {
   });
 
   describe('a swap that never answers', () => {
+    async function expectOfflineAfter15s(auth: typeof import('../auth')) {
+      const settled = auth.getAuthToken().then(() => 'resolved', (err: unknown) => err);
+      await jest.advanceTimersByTimeAsync(15_000);
+      expect(loadIsOffline()(await settled)).toBe(true);
+    }
+
     // Fail-on-revert: without a time limit around the whole swap the promise never settles and
     // the 3s test cap trips.
     it('OAuth: getAuthToken rejects as offline after 15s', async () => {
       mockStore.set(REFRESH_KEY, 'R');
       mockRefresh.mockReturnValue(new Promise(() => {}));
-      const auth = loadAuth();
 
-      const settled = auth.getAuthToken().then(() => 'resolved', (err: unknown) => err);
-      await jest.advanceTimersByTimeAsync(15_000);
-
-      expect(loadIsOffline()(await settled)).toBe(true);
+      await expectOfflineAfter15s(loadAuth());
     }, 3000);
 
     it('InitiateAuth: getAuthToken rejects as offline after 15s when fetch never connects', async () => {
       mockStore.set(REFRESH_KEY, 'R');
       useSrpRefresh(() => new Promise(() => {}));
-      const auth = loadAuth();
 
-      const settled = auth.getAuthToken().then(() => 'resolved', (err: unknown) => err);
-      await jest.advanceTimersByTimeAsync(15_000);
-
-      expect(loadIsOffline()(await settled)).toBe(true);
+      await expectOfflineAfter15s(loadAuth());
     }, 3000);
 
     it('unlock() gives up after 15s and stays locked, and a second Unlock then works', async () => {
@@ -480,12 +478,19 @@ describe('token swap outcomes (ABU-84)', () => {
   });
 
   describe('a swap that finishes after lock()', () => {
-    it('a successful late swap leaves the Face ID cover up', async () => {
+    // Signed in near expiry, with the next token swap started and held open until the test settles it.
+    async function startHeldSwap() {
       const auth = await signedInNearExpiry();
-      let finishSwap: (v: unknown) => void = () => {};
-      mockRefresh.mockReturnValueOnce(new Promise((r) => { finishSwap = r; }));
+      let finish: (v: unknown) => void = () => {};
+      let fail: (e: unknown) => void = () => {};
+      mockRefresh.mockReturnValueOnce(new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
       const pending = auth.getAuthToken().catch(() => undefined);
       await jest.advanceTimersByTimeAsync(0);
+      return { auth, pending, finish, fail };
+    }
+
+    it('a successful late swap leaves the Face ID cover up', async () => {
+      const { auth, pending, finish: finishSwap } = await startHeldSwap();
 
       auth.lock();
       const afterLock = recordStatuses(auth);
@@ -497,11 +502,7 @@ describe('token swap outcomes (ABU-84)', () => {
     });
 
     it('a refused late swap does not sign the user out from the lock screen', async () => {
-      const auth = await signedInNearExpiry();
-      let failSwap: (e: unknown) => void = () => {};
-      mockRefresh.mockReturnValueOnce(new Promise((_, reject) => { failSwap = reject; }));
-      const pending = auth.getAuthToken().catch(() => undefined);
-      await jest.advanceTimersByTimeAsync(0);
+      const { auth, pending, fail: failSwap } = await startHeldSwap();
 
       auth.lock();
       const afterLock = recordStatuses(auth);
@@ -513,11 +514,7 @@ describe('token swap outcomes (ABU-84)', () => {
     });
 
     it('a swap that finishes after sign-out does not write its rotated token back to the keychain', async () => {
-      const auth = await signedInNearExpiry();
-      let finishSwap: (v: unknown) => void = () => {};
-      mockRefresh.mockReturnValueOnce(new Promise((r) => { finishSwap = r; }));
-      const pending = auth.getAuthToken().catch(() => undefined);
-      await jest.advanceTimersByTimeAsync(0);
+      const { auth, pending, finish: finishSwap } = await startHeldSwap();
 
       await auth.signOut();
       finishSwap(okToken('LATE', { refreshToken: 'ROTATED' }));
@@ -529,11 +526,7 @@ describe('token swap outcomes (ABU-84)', () => {
 
     // [A1] The next Face ID unlock needs the rotated token, so a late swap after a lock still saves it.
     it('a late swap after lock() still saves its rotated token for the next unlock', async () => {
-      const auth = await signedInNearExpiry();
-      let finishSwap: (v: unknown) => void = () => {};
-      mockRefresh.mockReturnValueOnce(new Promise((r) => { finishSwap = r; }));
-      const pending = auth.getAuthToken().catch(() => undefined);
-      await jest.advanceTimersByTimeAsync(0);
+      const { auth, pending, finish: finishSwap } = await startHeldSwap();
 
       auth.lock();
       finishSwap(okToken('LATE', { refreshToken: 'ROTATED' }));

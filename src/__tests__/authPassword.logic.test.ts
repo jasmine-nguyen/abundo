@@ -16,8 +16,10 @@ import {
   SRP_METHOD,
   clearCognitoEnv,
   fakeSession,
+  keychainSpies,
   loadAuth,
   nowSec,
+  resetAuthSpies,
   setCognitoEnv,
   stubFetch,
 } from './support/authModule';
@@ -28,12 +30,9 @@ jest.mock('amazon-cognito-identity-js', () =>
   require('./support/authModule').cognitoMock({ authenticateUser: mockAuthenticateUser }),
 );
 
-const mockGetItem = jest.fn<(key: string, opts?: unknown) => Promise<string | null>>();
-const mockSetItem = jest.fn<(key: string, val: string, opts?: unknown) => Promise<void>>(async () => {});
-const mockDeleteItem = jest.fn<(key: string) => Promise<void>>(async () => {});
-jest.mock('expo-secure-store', () =>
-  require('./support/authModule').secureStoreMock({ getItem: mockGetItem, setItem: mockSetItem, deleteItem: mockDeleteItem }),
-);
+const mockKeychain = keychainSpies();
+const { getItem: mockGetItem, setItem: mockSetItem, deleteItem: mockDeleteItem } = mockKeychain;
+jest.mock('expo-secure-store', () => require('./support/authModule').secureStoreMock(mockKeychain));
 
 // Present so we can assert the OAuth refresh path is NOT taken for an SRP session.
 const mockRefreshAsync = jest.fn<(...a: unknown[]) => Promise<unknown>>();
@@ -45,11 +44,7 @@ let mockFetch: ReturnType<typeof stubFetch>;
 
 beforeEach(() => {
   jest.resetModules();
-  mockAuthenticateUser.mockReset();
-  mockGetItem.mockReset().mockResolvedValue(null);
-  mockSetItem.mockClear();
-  mockDeleteItem.mockClear();
-  mockRefreshAsync.mockReset();
+  resetAuthSpies(mockKeychain, { mockAuthenticateUser, mockRefreshAsync });
   mockFetch = stubFetch();
   setCognitoEnv({ hostedUi: true, userPool: true });
 });
