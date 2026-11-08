@@ -10,7 +10,9 @@ import { renderWithApp, WithApp } from './support/renderWithApp';
 import { resetListTabs } from './support/listTabsScreen';
 import { routerSpies, setFocused } from './support/routerMock';
 import { fillLoanForm, VALID_LOAN_FORM } from './support/loanForm';
-import { styleOf } from './support/layout';
+import { styleOf, topPaddingAbove } from './support/layout';
+import { withInsets } from './support/safeAreaMock';
+import { HEADER_TOP_GAP } from '../motion/ScrollChromeHeader';
 import { GROCERIES_TOP } from './support/categories';
 import { C, tint } from '../theme';
 
@@ -32,8 +34,8 @@ const SELECTED_WASH = tint(C.accentAlt, 0.1);
 
 const pushed = () => routerSpies.push.mock.calls.map(([href]) => href);
 
-async function drawAndOpen(row: string) {
-  const view = await renderWithApp(<Settings />);
+async function drawAndOpen(row: string, insets: Parameters<typeof withInsets>[0] = {}) {
+  const view = await renderWithApp(withInsets(insets, <Settings />));
   await fireEvent.press(screen.getByText(row));
   return view;
 }
@@ -92,13 +94,28 @@ describe('wide screen', () => {
     expect(routerSpies.back).not.toHaveBeenCalled();
   });
 
+  // [A2] each page's header sits level with the settings list header beside it, one shared gap
+  // below the top safe area, so no page wrapper adds the gap a second time.
+  it.each([
+    ['Categories', GROCERIES_TOP.name],
+    ['Automation rules', RULES_SHOWN],
+    ['Loan details', LOAN_SHOWN],
+  ])('the %s header row starts level with the settings header row', async (row, shown) => {
+    const top = 47;
+    await drawAndOpen(row, { top });
+    await screen.findByText(shown);
+
+    const headerRows = screen.getAllByTestId('header-wrap').map(topPaddingAbove);
+    expect(headerRows).toEqual([top + HEADER_TOP_GAP, top + HEADER_TOP_GAP]);
+  });
+
   it('folding to a narrow screen with a page open reopens it full screen', async () => {
     const view = await drawAndOpen('Automation rules');
     await screen.findByText(RULES_SHOWN);
     setFocused(true);
 
     mockWide = false;
-    await refreshInAct(() => view.rerender(<WithApp><Settings /></WithApp>));
+    await refreshInAct(() => view.rerender(<WithApp>{withInsets({}, <Settings />)}</WithApp>));
 
     expect(pushed()).toEqual(['/rules']);
     expect(screen.queryByText(RULES_SHOWN)).toBeNull();

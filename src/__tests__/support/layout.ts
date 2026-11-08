@@ -36,6 +36,14 @@ export function scrollPaddingBottomAround(node: TestInstance) {
   return StyleSheet.flatten(scroller.props.contentContainerStyle).paddingBottom;
 }
 
+// How far `node`'s content starts below the top of the screen: its own top padding plus every
+// ancestor's (e.g. where a header's title row sits).
+export function topPaddingAbove(node: TestInstance) {
+  let top = 0;
+  for (let n: TestInstance | null = node; n; n = n.parent) top += Number(styleOf(n).paddingTop ?? 0);
+  return top;
+}
+
 export function sharedHost(node: TestInstance, other: TestInstance) {
   for (let host = node.parent; host; host = host.parent) {
     if (isWithin(other, host)) return host;

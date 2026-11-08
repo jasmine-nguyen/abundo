@@ -48,7 +48,7 @@ export default function CategoryDetail() {
   if (range) periodLabel = formatDateRange(range.from, range.to);
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1 }}>
       <Header title={detail?.name ?? 'Category'} divider={edge.scrolled} />
       <ScrollView
         {...edge.scrollProps}

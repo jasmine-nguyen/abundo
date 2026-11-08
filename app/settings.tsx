@@ -97,7 +97,7 @@ export default function Settings() {
   const Page = pane.selected && SETTINGS_PAGES[pane.selected];
 
   const list = (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1 }}>
       <Header title="Settings" divider={edge.scrolled} />
       <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 40 }} showsVerticalScrollIndicator={false}>
         {/* profile */}

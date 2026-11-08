@@ -143,7 +143,7 @@ export function RulesView({ onClose }: { onClose?: () => void }) {
   ), [s]);
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1 }}>
       <Header
         title="Automation rules"
         divider={edge.scrolled}

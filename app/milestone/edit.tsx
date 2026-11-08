@@ -110,7 +110,7 @@ export default function MilestoneEdit() {
   const canDelete = rows.length > 1;
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1 }}>
       <Header title="Edit plan" divider={edge.scrolled} />
       <ScrollView
         {...edge.scrollProps}

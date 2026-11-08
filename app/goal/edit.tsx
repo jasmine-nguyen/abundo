@@ -234,7 +234,7 @@ export default function GoalEdit() {
   const grow = direction === 'grow';
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1 }}>
       <Header title={editing ? 'Edit goal' : 'Add a goal'} divider={edge.scrolled} />
       <ScrollView
         {...edge.scrollProps}

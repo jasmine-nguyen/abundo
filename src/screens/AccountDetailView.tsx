@@ -1,7 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet, SectionList, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, FONT, fmt, PRESSED } from '../theme';
 import { availableCredit, balanceDisplay } from '../accountDisplay';
 import { Glyph } from '../icons';
@@ -33,7 +32,6 @@ import type { Transaction } from '../types';
 // ABU-111: `onClose` given = shown in the wide-screen pane beside the Accounts list — no back arrow.
 export function AccountDetailView({ id, onClose }: { id: string; onClose?: () => void }) {
   const embedded = onClose !== undefined;
-  const insets = useSafeAreaInsets();
   const edge = useScrollEdge();
   const pagePadding = usePageSidePadding();
   const paddingBottom = useDetailBottomPadding(embedded);
@@ -113,7 +111,7 @@ export function AccountDetailView({ id, onClose }: { id: string; onClose?: () =>
   );
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1 }}>
       <Header title={title} divider={edge.scrolled} back={!embedded} />
       <SectionList
         {...edge.scrollProps}

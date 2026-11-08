@@ -12,6 +12,9 @@ import { NavBarsRouteReset } from '../../src/motion/NavBarsRouteReset';
 import { useReduceMotion } from '../../src/motion/useReduceMotion';
 import { AskButton, ASK_BUTTON_EDGE, ASK_BUTTON_SIZE } from '../../src/chat/AskButton';
 
+// On home-indicator phones the inset itself is the gap, as in Apple's tab bar; the floor is for home-button phones.
+const TAB_BAR_MIN_BOTTOM_GAP = 12;
+
 const TABS = [
   { name: 'budgets', label: 'Budgets', icon: 'navBudgets' },
   { name: 'transactions', label: 'Transactions', icon: 'navTx' },
@@ -51,7 +54,7 @@ export function TabBar({ state, emitter, navigateToTab }: Pick<BottomTabBarProps
 
   return (
     <>
-      <Animated.View onLayout={onLayout} style={[styles.bar, { paddingBottom: insets.bottom + 14, transform: [{ translateY }] }]}>
+      <Animated.View testID="tab-bar" onLayout={onLayout} style={[styles.bar, { paddingBottom: Math.max(insets.bottom, TAB_BAR_MIN_BOTTOM_GAP), transform: [{ translateY }] }]}>
         {state.routes.map((route, idx) => {
           const meta = TABS.find((t) => t.name === route.name);
           if (!meta) return null;

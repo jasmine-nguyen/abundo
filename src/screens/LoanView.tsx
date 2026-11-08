@@ -19,7 +19,6 @@ import type { LoanFacts, LoanFactsInput } from '../api';
 // ABU-112: `onClose` given = shown in the wide-screen pane beside Settings — no back arrow, and a
 // successful save calls `onClose` instead of going back.
 export function LoanView({ onClose }: { onClose?: () => void }) {
-  const insets = useSafeAreaInsets();
   const edge = useScrollEdge();
   // WHIT-203: the form reads the cached loan-facts query. WHIT-819: it only mounts once the
   // saved facts have loaded, so it can never open blank and overwrite them on save.
@@ -31,7 +30,7 @@ export function LoanView({ onClose }: { onClose?: () => void }) {
   const repaymentPending = repaymentQuery.isLoading && repaymentQuery.failureCount === 0;
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1 }}>
       <Header title="Loan details" divider={edge.scrolled} back={!onClose} />
       <DetailStates
         isLoading={loanFactsQuery.isLoading || repaymentPending}
