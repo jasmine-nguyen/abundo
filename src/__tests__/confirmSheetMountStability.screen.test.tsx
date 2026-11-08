@@ -18,7 +18,7 @@ import { resetAuth } from './support/authMock';
 import { installFakeServer } from './support/fakeServer';
 import { GROCERIES_TOP_RECORD } from './support/categories';
 import { useTestQueryClient } from './support/renderWithQueries';
-import { openOverlays, overlaysTree } from './support/openOverlays';
+import { openPreviewSheet, overlaysTree } from './support/openOverlays';
 import { previewReport as report, filingSheetFns } from './support/applyRulesReport';
 
 const server = installFakeServer();
@@ -42,11 +42,8 @@ beforeEach(() => {
 it('[A43] a context re-render does not re-fire the preview or snap back to the spinner', async () => {
   fns.previewFiling.mockResolvedValue({ status: 'filed', report: report({ matched: 12 }) });
   const sheet = { mode: 'addRuleConfirm', pattern: 'COLES', categoryId: 'groceries' } as const;
-  server.seed('/categories', CATEGORIES);
   // The screens load first and the pop-up opens on the rerender, so that open is its only mount.
-  const state = { sheet, toast: null, ...fns } as unknown as AppContext;
-  const { rerender } = await openOverlays(state, (next) => { mockState = next; });
-  await act(async () => {}); // let the mount-time preview resolve into the preview card
+  const { rerender } = await openPreviewSheet(server, CATEGORIES, sheet, fns, (next) => { mockState = next; });
 
   expect(fns.previewFiling).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId('add-rule-confirm-file')).toBeTruthy();

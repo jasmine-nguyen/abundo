@@ -20,7 +20,7 @@ import { resetAuth, setAuthStatus } from './support/authMock';
 import { installFakeServer } from './support/fakeServer';
 import { GROCERIES_TOP_RECORD } from './support/categories';
 import { useTestQueryClient } from './support/renderWithQueries';
-import { openOverlays, overlaysTree } from './support/openOverlays';
+import { openOverlays, openPreviewSheet, overlaysTree } from './support/openOverlays';
 import { applyRulesReport, filingSheetFns } from './support/applyRulesReport';
 import { startTaps } from './support/tap';
 
@@ -53,9 +53,7 @@ function mount() {
 /** Mount and let the mount-time preview resolve. */
 async function mountWithPreview(preview: ApplyRulesResult | null) {
   fns.previewFiling.mockResolvedValue(preview ? filed(preview) : FAILED);
-  const view = await mount();
-  await act(async () => {});
-  return view;
+  return openPreviewSheet(server, CATEGORIES, { mode: 'applyRules' }, fns, (next) => { mockState = next; });
 }
 
 /** A promise the test resolves itself, so two requests can genuinely overlap. */
