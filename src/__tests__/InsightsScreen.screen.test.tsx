@@ -58,6 +58,8 @@ function seedBreakdown(wire: Parameters<typeof breakdownWire>[0], categories: un
   seedInsights(server, { breakdown: breakdownWire(wire), categories });
 }
 
+const AI_READY = { summary: 'You are pacing well.', suggestions: ['Trim $20 from Coffee'], generated_at: 't', cycle_start: '2026-06-25', cached: false };
+
 const breakdownReads = () => server.sentUnder('GET', '/breakdown').length;
 
 async function showLastCycle() {
@@ -103,9 +105,7 @@ it('caps each row amount to one line at the shared large-text limit', async () =
 
 // ABU-76: the AI card's text stops growing at the row cap, and "Worth a look" wraps inside the card.
 it('caps the AI card text at the shared large-text limit and lets its heading wrap', async () => {
-  setAi({
-    insights: { summary: 'You are pacing well.', suggestions: ['Trim $20 from Coffee'], generated_at: 't', cycle_start: '2026-06-25', cached: false },
-  });
+  setAi({ insights: AI_READY });
   await renderInsights();
   const texts = ['👀', 'Worth a look', 'You are pacing well.', 'Trim $20 from Coffee', /Re-analysing sends/, 'Ask a follow-up →'];
   for (const text of texts) {
@@ -214,7 +214,6 @@ it('renders the hero total', async () => {
 // --- ABU-126: on the Duo's wide inner screen Insights fills the width in two rows of two columns ---
 
 describe('Insights wide layout', () => {
-  const AI_READY = { summary: 'You are pacing well.', suggestions: ['Trim $20 from Coffee'], generated_at: 't', cycle_start: '2026-06-25', cached: false };
   const hero = () => screen.getByTestId('insights-hero-total').parent!;
 
   // The nearest ancestor of `node` laid out as a row, inside the scroll content (null if none).
@@ -248,6 +247,14 @@ describe('Insights wide layout', () => {
     expect(lower).not.toBe(top);
     expectColumns(screen.getByTestId('insights-earned-spent'), screen.getByText('Groceries'));
     expect(styleOf(hero()).flex).toBe(1);
+  });
+
+  // [A1] The two top cards stretch to one height and start level, so nothing may sit above
+  // the hero in its column: a cycle switch there makes "Worth a look" taller by the switch.
+  it('This cycle: the hero and "Worth a look" are the only things in the top row', async () => {
+    await renderInsights();
+    const top = expectColumns(hero(), screen.getByText('Worth a look'));
+    expect(isWithin(screen.getByTestId('insights-cycle-current'), top)).toBe(false);
   });
 
   it('Last cycle: no "Worth a look", so the hero spans the full top row', async () => {
@@ -417,9 +424,7 @@ describe('hero states (no false $0)', () => {
 describe('breakdown and AI fail independently', () => {
   it('breakdown in error (rows gone, hero "—") while AI advice exists → AI card still fully renders', async () => {
     server.fail('/breakdown', 500);
-    setAi({
-      insights: { summary: 'You are pacing well.', suggestions: ['Trim $20 from Coffee'], generated_at: 't', cycle_start: '2026-06-25', cached: false },
-    });
+    setAi({ insights: AI_READY });
     await renderInsights();
     expect(screen.getByTestId('insights-error')).toBeTruthy();
     expect(screen.getByText("Couldn't load")).toBeTruthy();

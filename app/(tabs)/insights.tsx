@@ -184,20 +184,20 @@ export default function Insights() {
       refreshing={pulling && !showSpinner}
       onRefresh={onRefresh}
     >
+      {/* WHIT-68: look back one pay cycle. "This cycle" is spend so far; "Last cycle"
+          is the full prior cycle. Switching only moves the hero + rows (the AI coach
+          below stays about the current cycle). Full width, so the two top cards start level (ABU-126). */}
+      <SegmentedControl
+        value={cycle}
+        onChange={setCycle}
+        options={[
+          { value: 0, label: 'This cycle', testID: 'insights-cycle-current', activeTint: tint(C.accentAlt, 0.16), activeTextColor: C.accentSoft },
+          { value: 1, label: 'Last cycle', testID: 'insights-cycle-prev', activeTint: tint(C.accentAlt, 0.16), activeTextColor: C.accentSoft },
+        ]}
+      />
+
       <SideBySide
         left={<>
-          {/* WHIT-68: look back one pay cycle. "This cycle" is spend so far; "Last cycle"
-              is the full prior cycle. Switching only moves the hero + rows (the AI coach
-              below stays about the current cycle). */}
-          <SegmentedControl
-            value={cycle}
-            onChange={setCycle}
-            options={[
-              { value: 0, label: 'This cycle', testID: 'insights-cycle-current', activeTint: tint(C.accentAlt, 0.16), activeTextColor: C.accentSoft },
-              { value: 1, label: 'Last cycle', testID: 'insights-cycle-prev', activeTint: tint(C.accentAlt, 0.16), activeTextColor: C.accentSoft },
-            ]}
-          />
-
           {/* hero: where the money went in the selected cycle */}
           <View style={[styles.hero, wide && styles.heroWide]}>
             <HeroGradientFill />
