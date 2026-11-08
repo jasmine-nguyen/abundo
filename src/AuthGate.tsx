@@ -94,7 +94,7 @@ function LockScreen(): React.ReactElement {
         testID="lock-logo"
       />
       <Text style={styles.lockTitle}>Abundo is locked</Text>
-      <Text style={styles.lockSubtitle}>Unlock with Face ID to continue.</Text>
+      <Text style={styles.lockSubtitle}>Unlock to continue.</Text>
       <Pressable onPress={() => void unlock()} style={styles.unlockButton}>
         <Text style={styles.unlockText}>Unlock</Text>
       </Pressable>
