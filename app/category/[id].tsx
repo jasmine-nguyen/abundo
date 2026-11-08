@@ -13,7 +13,6 @@ import { EmptyState } from '../../src/components/EmptyState';
 import { formatDateRange } from '../../src/dateutil';
 import type { DateRange } from '../../src/api';
 import { LARGE_TEXT_MAX_SCALE, HERO_BIG_MAX_SCALE } from '../../src/hooks/useLargeText';
-import { HEADER_TOP_GAP } from '../../src/motion/ScrollChromeHeader';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -49,7 +48,7 @@ export default function CategoryDetail() {
   if (range) periodLabel = formatDateRange(range.from, range.to);
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
+    <View style={{ flex: 1 }}>
       <Header title={detail?.name ?? 'Category'} divider={edge.scrolled} />
       <ScrollView
         {...edge.scrollProps}

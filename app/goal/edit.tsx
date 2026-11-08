@@ -20,7 +20,6 @@ import { parseAmount, numText } from '../../src/numutil';
 import { sortCheckpointsForDirection, checkpointsError, checkpointOutOfBoundsRows, CHECKPOINT_MAX_COUNT } from '../../src/checkpoints';
 import type { Direction } from '../../src/checkpoints';
 import type { GoalWriteBody, GoalCheckpoint, GoalCheckpointInput } from '../../src/api';
-import { HEADER_TOP_GAP } from '../../src/motion/ScrollChromeHeader';
 type Source = 'synced' | 'manual';
 
 // A checkpoint row while editing: the amount is raw input text (parsed on save), like the goal's
@@ -235,7 +234,7 @@ export default function GoalEdit() {
   const grow = direction === 'grow';
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
+    <View style={{ flex: 1 }}>
       <Header title={editing ? 'Edit goal' : 'Add a goal'} divider={edge.scrolled} />
       <ScrollView
         {...edge.scrollProps}

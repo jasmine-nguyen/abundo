@@ -15,7 +15,6 @@ import { useInFlightGuard } from '../../src/hooks/useInFlightGuard';
 import { parseAmount, numText } from '../../src/numutil';
 import { MILESTONES, milestonesOrderingError, milestoneOutOfOrderRows } from '../../src/milestones';
 import type { MilestoneRecord } from '../../src/api';
-import { HEADER_TOP_GAP } from '../../src/motion/ScrollChromeHeader';
 
 // The add/edit/delete/reorder milestone editor (WHIT-377). A pushed screen reached from the
 // milestone screen's "Edit plan". Reads and writes the ['milestones'] plan via useMilestonesQuery
@@ -111,7 +110,7 @@ export default function MilestoneEdit() {
   const canDelete = rows.length > 1;
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
+    <View style={{ flex: 1 }}>
       <Header title="Edit plan" divider={edge.scrolled} />
       <ScrollView
         {...edge.scrollProps}

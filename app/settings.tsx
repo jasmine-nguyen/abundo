@@ -17,7 +17,6 @@ import { EmptyState } from '../src/components/EmptyState';
 import { CategoryListView } from '../src/screens/CategoryListView';
 import { RulesView } from '../src/screens/RulesView';
 import { LoanView } from '../src/screens/LoanView';
-import { HEADER_TOP_GAP } from '../src/motion/ScrollChromeHeader';
 
 // WHIT-495: Settings is no longer a bottom-bar tab — it's reached from the header gear on every
 // tab and opens as a root-stack pushed screen. It sits OUTSIDE NavBarsProvider, so it uses the
@@ -95,11 +94,10 @@ export default function Settings() {
   };
 
   const pane = useOpenDetail(settingsHref);
-  const selectedPage = pane.selected;
-  const Page = selectedPage && SETTINGS_PAGES[selectedPage];
+  const Page = pane.selected && SETTINGS_PAGES[pane.selected];
 
   const list = (
-    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
+    <View style={{ flex: 1 }}>
       <Header title="Settings" divider={edge.scrolled} />
       <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 40 }} showsVerticalScrollIndicator={false}>
         {/* profile */}
@@ -149,7 +147,7 @@ export default function Settings() {
   return (
     <TwoPane
       list={list}
-      detail={Page && <Page onClose={() => selectedPage && pane.close(selectedPage)} />}
+      detail={Page && <Page onClose={pane.close} />}
       empty={<EmptyState icon={<Glyph name="sliders" size={30} color={C.textDim} />} iconBackground={C.neutralWash} title="Choose a setting" sub="It opens here." />}
     />
   );

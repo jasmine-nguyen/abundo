@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, FONT, fmt, tint } from '../theme';
 import { Glyph } from '../icons';
 import { balanceGoalView, useAppContext, type BalanceGoalView } from '../context';
@@ -16,7 +15,6 @@ import { SectionLabel } from '../components/ui';
 import { EmptyState } from '../components/EmptyState';
 import { GoalHead, GoalProgress, GoalBalanceRow } from '../components/GoalProgress';
 import type { GoalRecord } from '../api';
-import { HEADER_TOP_GAP } from '../motion/ScrollChromeHeader';
 
 // WHIT-749: a goal's read-only page, reached by tapping its card on the Goals tab. Progress,
 // pace and each milestone (reached or "$X to go"), with Edit in the header. Delete lives only in Edit.
@@ -24,7 +22,6 @@ import { HEADER_TOP_GAP } from '../motion/ScrollChromeHeader';
 export function GoalDetailView({ id, onClose }: { id: string; onClose?: () => void }) {
   const embedded = onClose !== undefined;
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const edge = useScrollEdge();
   const pagePadding = usePageSidePadding();
   const d = useGoalsScreenData(); // same warm cache as the Goals tab
@@ -44,7 +41,7 @@ export function GoalDetailView({ id, onClose }: { id: string; onClose?: () => vo
   if (gone) return null;
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
+    <View style={{ flex: 1 }}>
       <Header
         title="Goal"
         divider={edge.scrolled}

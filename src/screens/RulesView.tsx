@@ -15,7 +15,6 @@ import { usePageSidePadding } from '../hooks/useHeaderSidePadding';
 import { SearchField } from '../components/SearchField';
 import { RetryButton, HeaderIconButton } from '../components/ui';
 import { confirmDelete } from '../confirmDelete';
-import { HEADER_TOP_GAP } from '../motion/ScrollChromeHeader';
 
 // How long typing must settle before the filter recomputes. The text box stays instant;
 // only the (potentially large) grouping recompute waits, so fast typing never stutters.
@@ -144,7 +143,7 @@ export function RulesView({ onClose }: { onClose?: () => void }) {
   ), [s]);
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
+    <View style={{ flex: 1 }}>
       <Header
         title="Automation rules"
         divider={edge.scrolled}

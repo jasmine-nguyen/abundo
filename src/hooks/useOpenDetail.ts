@@ -22,8 +22,9 @@ export function useOpenDetail<T>(hrefFor: (item: T) => string) {
     setSelected(item);
   }, [wide, hrefFor, router]);
 
-  // Closes only `item`'s pane: a late close (e.g. a delete finishing) must not shut a newer pick.
-  const close = useCallback((item: T) => setSelected((current) => (current === item ? undefined : current)), []);
+  // Closes only the item open when this was handed out: a late close (e.g. a delete finishing)
+  // must not shut a newer pick.
+  const close = useCallback(() => setSelected((current) => (current === selected ? undefined : current)), [selected]);
 
   return { selected, open, close };
 }

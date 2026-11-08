@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, FONT, tint, PRESSED } from '../theme';
 import { transactionView, useAppContext, ruleFiledLabel, RULE_FILED_FALLBACK } from '../context';
 import type { Transaction } from '../types';
@@ -17,7 +16,6 @@ import { LARGE_TEXT_MAX_SCALE } from '../hooks/useLargeText';
 import { useScrollEdge } from '../hooks/useScrollEdge';
 import { usePageSidePadding } from '../hooks/useHeaderSidePadding';
 import { useDetailBottomPadding } from '../hooks/useDetailBottomPadding';
-import { HEADER_TOP_GAP } from '../motion/ScrollChromeHeader';
 
 // WHIT-272 / WHIT-275: the per-transaction detail screen. Reached by tapping a TransactionRow
 // or its chevron; the id in the route is the transaction_id. The transaction comes from the
@@ -38,7 +36,6 @@ export function TransactionDetailView({ id, onClose }: {
   onClose?: () => void;
 }) {
   const embedded = onClose !== undefined;
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { openPicker, deleteTransaction } = useAppContext();
   const { category, isLoading, isError, refetch } = useTransactionDetailScreenData();
@@ -112,7 +109,7 @@ export function TransactionDetailView({ id, onClose }: {
   if (gone) return null;
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
+    <View style={{ flex: 1 }}>
       <Header title="Transaction" divider={edge.scrolled} back={!embedded} />
       <ScrollView
         {...edge.scrollProps}

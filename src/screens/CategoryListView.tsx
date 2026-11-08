@@ -9,7 +9,6 @@ import { useBudgetsScreenData, useCategories } from '../queries';
 import { Header } from '../components/Header';
 import { useScrollEdge } from '../hooks/useScrollEdge';
 import { usePageSidePadding } from '../hooks/useHeaderSidePadding';
-import { HEADER_TOP_GAP } from '../motion/ScrollChromeHeader';
 
 // ABU-112: `onClose` given = shown in the wide-screen pane beside Settings — no back arrow.
 export function CategoryListView({ onClose }: { onClose?: () => void }) {
@@ -28,7 +27,7 @@ export function CategoryListView({ onClose }: { onClose?: () => void }) {
     .filter((g) => g.items.length);
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
+    <View style={{ flex: 1 }}>
       <Header title="Categories" divider={edge.scrolled} back={!onClose} />
       <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 30 }} showsVerticalScrollIndicator={false}>
         {categories.length === 0 && (

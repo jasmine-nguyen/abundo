@@ -1,10 +1,12 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, FONT } from '../theme';
 import { HeaderIconButton } from './ui';
 import { TITLE_MAX_SCALE } from '../hooks/useLargeText';
 import { useHeaderSidePadding } from '../hooks/useHeaderSidePadding';
+import { HEADER_TOP_GAP } from '../motion/ScrollChromeHeader';
 
 export function Header({
   title, right, divider, back = true,
@@ -16,8 +18,9 @@ export function Header({
 }) {
   const router = useRouter();
   const sidePadding = useHeaderSidePadding();
+  const insets = useSafeAreaInsets();
   return (
-    <View testID="header-wrap" style={[styles.wrap, sidePadding, divider && styles.divider]}>
+    <View testID="header-wrap" style={[styles.wrap, { paddingTop: insets.top + HEADER_TOP_GAP }, sidePadding, divider && styles.divider]}>
       <View style={styles.row}>
         <View style={styles.side}>
           {back && <HeaderIconButton icon="back" accessibilityLabel="Back" onPress={() => router.back()} />}
@@ -31,7 +34,7 @@ export function Header({
 
 const styles = StyleSheet.create({
   // The edge is always drawn (transparent at the top), so showing it never shifts the page.
-  wrap: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 12, zIndex: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'transparent' },
+  wrap: { paddingHorizontal: 20, paddingBottom: 12, zIndex: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'transparent' },
   divider: { borderBottomColor: C.hairline },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 40 },
   side: { minWidth: 40, height: 40, justifyContent: 'center' },

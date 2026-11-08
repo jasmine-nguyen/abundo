@@ -13,9 +13,9 @@ import { resetListTabs } from './support/listTabsScreen';
 import { routerSpies, setFocused } from './support/routerMock';
 import { pressAlertButton, spyOnAlert } from './support/alertSpy';
 import { removeFromAllCopies } from '../transactionCache';
-import { TAB_BAR_CLEARANCE } from '../motion/ScrollChromeHeader';
+import { TAB_BAR_CLEARANCE, HEADER_TOP_GAP } from '../motion/ScrollChromeHeader';
 import { TwoPane } from '../components/TwoPane';
-import { hostsOfType, styleOf } from './support/layout';
+import { hostsOfType, styleOf, topPaddingAbove } from './support/layout';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { withInsets, DUO_SIDEWAYS_INSETS } from './support/safeAreaMock';
@@ -187,6 +187,24 @@ describe('wide screen', () => {
 
   // [A13] the tab bar floats over the tab, pane included: the pane's last row must scroll clear of it,
   // as the list's does.
+  // PR 888: on the unfolded Duo the list header and the detail header beside it sit level — both
+  // title rows start the same distance below the top safe area — so opening a charge never shows
+  // its header lower than the list's.
+  it.each([
+    ['the Duo held sideways', DUO_SIDEWAYS_INSETS],
+    ['a notched screen', { top: 47 }],
+  ])('the detail header row starts level with the list header row (%s)', async (_name, insets: { top?: number; left?: number; right?: number }) => {
+    await renderWithApp(withInsets(insets, <Transactions />));
+    await fireEvent.press(await screen.findByText('Woolworths'));
+    await waitFor(() => expect(detailShown()).toBe(true));
+
+    const expected = (insets.top ?? 0) + HEADER_TOP_GAP;
+    expect({
+      list: topPaddingAbove(screen.getByTestId('screen-header')),
+      detail: topPaddingAbove(screen.getByTestId('header-wrap')),
+    }).toEqual({ list: expected, detail: expected });
+  });
+
   it('the pane scrolls its last row clear of the tab bar', async () => {
     await drawAndOpen();
     await waitFor(() => expect(detailShown()).toBe(true));

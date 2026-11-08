@@ -14,7 +14,7 @@ import { useInFlightGuard } from '../hooks/useInFlightGuard';
 import { useScrollEdge } from '../hooks/useScrollEdge';
 import { usePageSidePadding } from '../hooks/useHeaderSidePadding';
 import { confirmDelete } from '../confirmDelete';
-import { TAB_BAR_CLEARANCE, HEADER_TOP_GAP } from '../motion/ScrollChromeHeader';
+import { TAB_BAR_CLEARANCE } from '../motion/ScrollChromeHeader';
 
 // How many related-transaction rows to show before the "Load More" button.
 const BUDGET_TX_PAGE = 7;
@@ -74,14 +74,14 @@ export function BudgetDetailView({ id, onClose }: { id: string; onClose?: () => 
   // now shows its error on payCycleError), so blanking here only guards a direct deep-link.
   if (!bd || d.payCycleError) {
     return (
-      <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
+      <View style={{ flex: 1 }}>
         <Header title="Budget" back={!embedded} />
       </View>
     );
   }
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
+    <View style={{ flex: 1 }}>
       <Header
         title="Budget"
         divider={edge.scrolled}
