@@ -14,7 +14,7 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { screen, fireEvent, act } from '@testing-library/react-native';
 import type { AppContext } from '../context';
-import type { FilingResult, FilingTarget, FilingWhen } from '../context';
+import type { FilingResult } from '../context';
 import type { UncategorizedMerchantGroup, UncategorizedMerchants } from '../api';
 import { APPLY_RULES_MAX_WRITES } from '../context';
 import { ApiError } from '../apiError';
@@ -27,8 +27,8 @@ import { resetAuth } from './support/authMock';
 import { installFakeServer } from './support/fakeServer';
 import { GROCERIES_TOP } from './support/categories';
 import { useTestQueryClient } from './support/renderWithQueries';
-import { openOverlays, overlaysTree } from './support/openOverlays';
-import { shopPreviewReport as report } from './support/applyRulesReport';
+import { openOverlays, openPreviewSheet, overlaysTree } from './support/openOverlays';
+import { shopPreviewReport as report, filingSheetFns } from './support/applyRulesReport';
 import { startTaps } from './support/tap';
 
 const server = installFakeServer();
@@ -37,11 +37,8 @@ useTestQueryClient();
 const MERCHANTS = '/transactions/uncategorized/merchants';
 
 const fns = {
-  setSheet: jest.fn(),
-  showToast: jest.fn(),
+  ...filingSheetFns(),
   requestUncategorizedSelect: jest.fn(),  // WHIT-544: the "Select to file" jump
-  previewFiling: jest.fn<(target: FilingTarget) => Promise<FilingResult>>(),
-  fileCharges: jest.fn<(target: FilingTarget, when: FilingWhen) => Promise<FilingResult>>(),
 };
 
 const CATEGORIES = [
@@ -77,13 +74,8 @@ function mountList(payload = merchants([group()])) {
   return openOverlays(state, (next) => { mockState = next; });
 }
 
-async function mountConfirm(g = group(), categoryId = 'groceries') {
-  server.seed('/categories', CATEGORIES);
-  const state = { sheet: { mode: 'fileByShopConfirm', group: g, categoryId }, toast: null, ...fns } as unknown as AppContext;
-  const utils = await openOverlays(state, (next) => { mockState = next; });
-  await act(async () => {});   // let the mount-time preview resolve
-  return utils;
-}
+const mountConfirm = (g = group(), categoryId = 'groceries') =>
+  openPreviewSheet(server, CATEGORIES, { mode: 'fileByShopConfirm', group: g, categoryId }, fns, (next) => { mockState = next; });
 
 beforeEach(() => {
   jest.clearAllMocks();

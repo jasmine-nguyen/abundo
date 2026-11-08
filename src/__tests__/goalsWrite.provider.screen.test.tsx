@@ -213,16 +213,21 @@ it('create reconciles the optimistic row to the server row by id (no duplicate, 
 });
 
 // [G3] an edit whose id is concurrently REMOVED before the api rejects — rollback must NOT resurrect.
-it('a failed EDIT does NOT resurrect a goal that was concurrently deleted mid-flight', async () => {
-  server.fail('/goals/g1', 500);
+// Renames g1 while a concurrent delete empties the goals cache mid-flight; returns the save result.
+async function renameG1WhileDeleted() {
   const result = await mount([GOAL_G1]);
-
   let ok: boolean | undefined;
   await refreshInAct(async () => {
     const p = result.current.saveGoal('g1', { ...NEW_BODY, name: 'Renamed' });
     queryClient.setQueryData<GoalRecord[]>(['goals'], []); // a concurrent delete lands
     ok = await p;
   });
+  return ok;
+}
+
+it('a failed EDIT does NOT resurrect a goal that was concurrently deleted mid-flight', async () => {
+  server.fail('/goals/g1', 500);
+  const ok = await renameG1WhileDeleted();
 
   expect(ok).toBe(false);
   expect(cacheGoals()).toEqual([]); // rollback maps over the (now empty) list — g1 stays gone
@@ -230,14 +235,7 @@ it('a failed EDIT does NOT resurrect a goal that was concurrently deleted mid-fl
 
 // [G4] same race, but the api SUCCEEDS — the server row must also not resurrect a deleted id.
 it('a succeeded EDIT does NOT resurrect a goal that was concurrently deleted mid-flight', async () => {
-  const result = await mount([GOAL_G1]);
-
-  let ok: boolean | undefined;
-  await refreshInAct(async () => {
-    const p = result.current.saveGoal('g1', { ...NEW_BODY, name: 'Renamed' });
-    queryClient.setQueryData<GoalRecord[]>(['goals'], []); // a concurrent delete lands
-    ok = await p;
-  });
+  const ok = await renameG1WhileDeleted();
 
   expect(ok).toBe(true);
   expect(cacheGoals()).toEqual([]); // the reconcile map finds no g1 to swap — stays gone

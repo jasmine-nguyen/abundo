@@ -19,19 +19,15 @@ import { resetAuth } from './support/authMock';
 import { installFakeServer, seedFeedPage } from './support/fakeServer';
 import { GROCERIES_TOP_RECORD } from './support/categories';
 import { useTestQueryClient } from './support/renderWithQueries';
-import { openOverlays } from './support/openOverlays';
+import { openOverlays, draftSheetFns } from './support/openOverlays';
 
 const server = installFakeServer();
 useTestQueryClient();
 
 const TX = { transaction_id: 't1', amount: -12.5, description: 'COLES', merchant_name: 'Coles' };
 
-const fns = {
-  applyCategory: jest.fn(), chooseCategory: jest.fn(), setSheet: jest.fn(),
-  readSheetDraft: jest.fn(() => undefined), writeSheetDraft: jest.fn(),
-};
+const fns = { applyCategory: jest.fn(), chooseCategory: jest.fn(), ...draftSheetFns() };
 beforeEach(() => {
-  Object.values(fns).forEach((f) => f.mockClear());
   resetAuth();
 });
 

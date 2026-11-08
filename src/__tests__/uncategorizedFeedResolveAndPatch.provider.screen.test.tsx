@@ -14,21 +14,18 @@
 // Fail-on-revert: drop the ['uncategorizedFeed'] arm from readTransactionsCache → test 1 fails;
 // drop it from patchTransactionsCache → test 2 fails; drop the deleteCategory feed-invalidate → test 4 fails.
 import { it, expect, jest, beforeEach, afterEach } from '@jest/globals';
-import { renderHook, act } from '@testing-library/react-native';
-import { useAppContext } from '../context';
+import { act } from '@testing-library/react-native';
 import type { Transaction } from '../types';
 import { queryClient } from '../queryClient';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
 import { installFakeServer } from './support/fakeServer';
-import { GROCERIES } from './support/categories';
 import { invalidatedKeys } from './support/queryClient';
 import { colesTxn } from './factory';
-import { appProviderWrapper as wrapper } from './support/renderWithApp';
+import { mountAppContext } from './support/renderWithApp';
 
 const server = installFakeServer();
 
-const CAT = GROCERIES;
 const txn = (over: Partial<Transaction> = {}) => colesTxn({ date: '2020-01-01', authorized_date: '2020-01-01', ...over });
 
 // Seed ONLY the uncategorized feed (a deep-history row present in no other cache).
@@ -39,16 +36,10 @@ function readUncategorizedFeed(): Transaction[] {
   const data = queryClient.getQueryData<{ pages: { transactions: Transaction[] }[] }>(['uncategorizedFeed']);
   return data ? data.pages.flatMap((p) => p.transactions) : [];
 }
-beforeEach(() => {
-  queryClient.clear();
-  queryClient.setQueryData(['categories'], [{ ...CAT }]);
-  queryClient.setQueryData(['budgets', 14], {});
-});
+beforeEach(() => { queryClient.clear(); });
 afterEach(() => { queryClient.clear(); });
 
-async function mount() {
-  return (await renderHook(() => useAppContext(), { wrapper })).result;
-}
+const mount = () => mountAppContext();
 
 // [1] RESOLVE — a row only in the uncategorized feed is found and filed. Fail-on-revert: without the
 // uncategorized arm in readTransactionsCache, applyCategory bails "not found" and never calls the API.

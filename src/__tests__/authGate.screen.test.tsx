@@ -165,6 +165,29 @@ beforeEach(() => {
   stackMounts = 0;
 });
 
+// The lock suites: gate on, static segments, the given session status, and AppState spied so a
+// test can fire resume transitions through `appStateHandler`. `resetMocks` runs each suite's own resets.
+let appStateHandler: (s: string) => void;
+function installLockGateHooks(status: 'authed' | 'locked', resetMocks: () => void) {
+  beforeEach(() => {
+    resetMocks();
+    mockLock.mockClear();
+    mockUnlockOrRestore.mockClear();
+    mockListeners.clear();
+    mockStatus = status;
+    mockSegments = ['(tabs)', 'budgets'];
+    process.env.EXPO_PUBLIC_AUTH_GATE_ENABLED = 'true';
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, cb) => {
+      appStateHandler = cb as unknown as (s: string) => void;
+      return { remove: jest.fn() } as never;
+    });
+  });
+  afterEach(() => {
+    delete process.env.EXPO_PUBLIC_AUTH_GATE_ENABLED;
+    jest.restoreAllMocks();
+  });
+}
+
 // ===== WHIT-160/162 static states (survivor) =====
 describe('WHIT-160 auth gate — static redirect states', () => {
   beforeEach(() => {
@@ -229,27 +252,11 @@ describe('WHIT-160 auth gate — static redirect states', () => {
 // are driven off the shared live store so we can flip status. AppState is spied so we can fire
 // resume transitions. Segments are static ['(tabs)', 'budgets'] for this suite.
 describe('WHIT-161 auth gate — biometric lock', () => {
-  let appStateHandler: (s: string) => void;
-
-  beforeEach(() => {
+  installLockGateHooks('locked', () => {
     mockRedirectSpy.mockClear();
     mockUnlock.mockReset().mockImplementation(async () => { mockSetStatus('authed'); return true; });
-    mockLock.mockClear();
-    mockUnlockOrRestore.mockClear();
     mockSignOut.mockClear();
     mockCanBiometric.mockReturnValue(true);
-    mockListeners.clear();
-    mockStatus = 'locked';
-    mockSegments = ['(tabs)', 'budgets'];
-    process.env.EXPO_PUBLIC_AUTH_GATE_ENABLED = 'true';
-    jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, cb) => {
-      appStateHandler = cb as unknown as (s: string) => void;
-      return { remove: jest.fn() } as never;
-    });
-  });
-  afterEach(() => {
-    delete process.env.EXPO_PUBLIC_AUTH_GATE_ENABLED;
-    jest.restoreAllMocks();
   });
 
   it('renders the lock screen over the still-mounted app when a session is locked', async () => {
@@ -401,25 +408,9 @@ describe('WHIT-266 lock cover (folded from authGateLockCover.screen.test.tsx)', 
 // biometrics are unavailable or the session isn't authed. gateRedirect stays REAL; the
 // shared live store drives status.
 describe('WHIT-161 auth gate — resume/lifecycle edges', () => {
-  let appStateHandler: (s: string) => void;
-
-  beforeEach(() => {
+  installLockGateHooks('authed', () => {
     mockUnlock.mockClear();
-    mockLock.mockClear();
-    mockUnlockOrRestore.mockClear();
     mockCanBiometric.mockReset().mockReturnValue(true);
-    mockListeners.clear();
-    mockStatus = 'authed';
-    mockSegments = ['(tabs)', 'budgets'];
-    process.env.EXPO_PUBLIC_AUTH_GATE_ENABLED = 'true';
-    jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, cb) => {
-      appStateHandler = cb as unknown as (s: string) => void;
-      return { remove: jest.fn() } as never;
-    });
-  });
-  afterEach(() => {
-    delete process.env.EXPO_PUBLIC_AUTH_GATE_ENABLED;
-    jest.restoreAllMocks();
   });
 
   it('does NOT re-lock on background → active when the device cannot biometric-lock (never lock out)', async () => {
@@ -479,25 +470,9 @@ describe('WHIT-265 auth gate — redirect loop', () => {
 // listener across MULTIPLE background→active cycles. gateRedirect stays REAL; the shared live
 // store drives status; each background→active cycle re-stamps and is measured against the grace.
 describe('WHIT auth gate — timed re-lock grace', () => {
-  let appStateHandler: (s: string) => void;
-
-  beforeEach(() => {
+  installLockGateHooks('authed', () => {
     mockUnlock.mockClear().mockImplementation(async () => { mockSetStatus('authed'); return true; });
-    mockLock.mockClear();
-    mockUnlockOrRestore.mockClear();
     mockCanBiometric.mockReset().mockReturnValue(true);
-    mockListeners.clear();
-    mockStatus = 'authed';
-    mockSegments = ['(tabs)', 'budgets'];
-    process.env.EXPO_PUBLIC_AUTH_GATE_ENABLED = 'true';
-    jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, cb) => {
-      appStateHandler = cb as unknown as (s: string) => void;
-      return { remove: jest.fn() } as never;
-    });
-  });
-  afterEach(() => {
-    delete process.env.EXPO_PUBLIC_AUTH_GATE_ENABLED;
-    jest.restoreAllMocks();
   });
 
   // [AB2] SAME listener, two cycles. A long first absence re-locks (then unlock → authed);

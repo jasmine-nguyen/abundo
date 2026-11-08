@@ -50,16 +50,26 @@ const RULES = '/rules';
 const categoryReads = () => server.sent('GET', CATEGORIES).length;
 const loanReads = () => server.sent('GET', LOAN_FACTS).length;
 
+const READY_FACTS = { original: 500000, homeValue: 770000, lvr: 0.8, ratePct: 5.74, baseRepay: 1240, extra: 200 };
+const TWO_CATS = [
+  { id: 'a', name: 'A', bucket: 'Living', icon: 'cart', color: '#7FD49B' },
+  { id: 'b', name: 'B', bucket: 'Lifestyle', icon: 'coffee', color: '#E8A87C' },
+];
+// One rule, so the Automation-rules row shows a stable "1" during an outage.
+const ONE_RULE = [{ id: 'r1', field: 'description', operator: 'contains', value: 'X', categoryId: 'c' }];
+
+function seedTwoCategoriesReadyLoanOneRule() {
+  resetAuth();
+  server.seed(CATEGORIES, TWO_CATS);
+  server.seed(LOAN_FACTS, READY_FACTS);
+  server.seed(RULES, ONE_RULE);
+}
+
 // ===== WHIT-191a — the Settings server-backed rows (categories count + loan-facts status)
 // on the real query layer: not fetched before login, fires on auth flip, self-heals a
 // transient 5xx, and shows "…" (never a misleading "0") while first-loading.
 describe('WHIT-191a — Settings server rows on the real query layer', () => {
-  const CATS = [
-    { id: 'a', name: 'A', bucket: 'Living', icon: 'cart', color: '#7FD49B' },
-    { id: 'b', name: 'B', bucket: 'Lifestyle', icon: 'coffee', color: '#E8A87C' },
-    { id: 'c', name: 'C', bucket: 'Living', icon: 'home', color: '#8AB4F8' },
-  ];
-  const READY_FACTS = { original: 500000, homeValue: 770000, lvr: 0.8, ratePct: 5.74, baseRepay: 1240, extra: 200 };
+  const CATS = [...TWO_CATS, { id: 'c', name: 'C', bucket: 'Living', icon: 'home', color: '#8AB4F8' }];
   const EMPTY_FACTS = { original: null, homeValue: null, lvr: null, ratePct: null, baseRepay: null, extra: null };
 
   function renderSettings(client = makeClient()) {
@@ -132,20 +142,7 @@ describe('WHIT-191a — Settings server rows on the real query layer', () => {
 //   (4) focus refetchStale is stale-gated (no request storm) but does refetch when stale;
 //   (5) refetch()/invalidate-scope at the read layer (categories NOT refetched).
 describe('WHIT-191a gaps — hard-fail / cache-first / focus gate', () => {
-  const ONE_RULE = [{ id: 'r1', field: 'description', operator: 'contains', value: 'X', categoryId: 'c' }];
-
-  const CATS = [
-    { id: 'a', name: 'A', bucket: 'Living', icon: 'cart', color: '#7FD49B' },
-    { id: 'b', name: 'B', bucket: 'Lifestyle', icon: 'coffee', color: '#E8A87C' },
-  ];
-  const READY_FACTS = { original: 500000, homeValue: 770000, lvr: 0.8, ratePct: 5.74, baseRepay: 1240, extra: 200 };
-
-  beforeEach(() => {
-    resetAuth();
-    server.seed(CATEGORIES, CATS);
-    server.seed(LOAN_FACTS, READY_FACTS);
-    server.seed(RULES, ONE_RULE);
-  });
+  beforeEach(seedTwoCategoriesReadyLoanOneRule);
 
   describe('sustained hard failure (no self-heal)', () => {
 
@@ -175,7 +172,7 @@ describe('WHIT-191a gaps — hard-fail / cache-first / focus gate', () => {
       await waitFor(() => expect(screen.getAllByText('—').length).toBe(2)); // both rows honestly unknown
 
       // re-arm both reads to succeed (a queued reply goes out ahead of the failure), then retry
-      server.once('GET', CATEGORIES, { body: CATS });
+      server.once('GET', CATEGORIES, { body: TWO_CATS });
       server.once('GET', LOAN_FACTS, { body: READY_FACTS });
       await fireEvent.press(retry);
 
@@ -248,20 +245,7 @@ describe('WHIT-191a gaps — hard-fail / cache-first / focus gate', () => {
 //        + the Log out affordance stays usable DURING a categories outage (why there is no
 //        full-screen error card).
 describe('WHIT-198 gaps — loan-only / ordering / fan-out', () => {
-
-  const CATS = [
-    { id: 'a', name: 'A', bucket: 'Living', icon: 'cart', color: '#7FD49B' },
-    { id: 'b', name: 'B', bucket: 'Lifestyle', icon: 'coffee', color: '#E8A87C' },
-  ];
-  const READY_FACTS = { original: 500000, homeValue: 770000, lvr: 0.8, ratePct: 5.74, baseRepay: 1240, extra: 200 };
-
-  beforeEach(() => {
-    resetAuth();
-    server.seed(CATEGORIES, CATS);
-    server.seed(LOAN_FACTS, READY_FACTS);
-    // rules length 1 so the Automation-rules row shows a stable "1" during an outage.
-    server.seed(RULES, [{ id: 'r1', field: 'description', operator: 'contains', value: 'X', categoryId: 'c' }]);
-  });
+  beforeEach(seedTwoCategoriesReadyLoanOneRule);
 
   // [A5] mirror of the implementer's categories-only case, for the LOAN row. Before the fix the
   // loan row collapsed to a misleading "Set up"; reverting settings.tsx' loan cell to

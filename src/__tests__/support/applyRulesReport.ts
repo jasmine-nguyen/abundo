@@ -1,8 +1,18 @@
 // WHIT-828 — the fake "apply rules" report the server returns, shared by the filing tests.
 // The base is an empty dry run; `alreadyFiled` and `createdRule` are optional on the wire, so
 // they stay out unless a preset or the caller sets them.
+import { jest } from '@jest/globals';
 import type { ApplyRulesJob, ApplyRulesResult, CreatedRule } from '../../api';
+import type { FilingResult, FilingTarget, FilingWhen } from '../../context';
 import { apiContract } from './apiContract';
+
+/** The context calls a filing sheet (apply rules, add-rule preview, file by shop) makes. */
+export const filingSheetFns = () => ({
+  setSheet: jest.fn(),
+  showToast: jest.fn(),
+  previewFiling: jest.fn<(target: FilingTarget) => Promise<FilingResult>>(),
+  fileCharges: jest.fn<(target: FilingTarget, when: FilingWhen) => Promise<FilingResult>>(),
+});
 
 export function applyRulesReport(over: Partial<ApplyRulesResult> = {}): ApplyRulesResult {
   return {

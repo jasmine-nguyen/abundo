@@ -11,7 +11,7 @@ import React from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react-native';
 import type { QueryClient } from '@tanstack/react-query';
 import { makeClient, wrapper } from './support/queryClient';
-import type { Transaction } from '../types';
+import { blankTxn as tx, transactionIds as ids } from './factory';
 import { installFakeServer, seedFeedPage } from './support/fakeServer';
 import { refreshInAct } from './support/renderWithQueries';
 
@@ -24,12 +24,6 @@ const FEED = '/transactions/feed';
 const SEARCH = '/transactions/search';
 const ALL_STEVEN = '/transactions/search?tab=all&q=steven';
 
-const tx = (id: string, over: Partial<Transaction> = {}): Transaction => ({
-  transaction_id: id, date: '2026-07-01', authorized_date: '2026-07-01',
-  description: 'X', merchant_name: 'X', amount: -1, account_id: 'a1',
-  account_name: 'ANZ', category: null, status: 'posted', type: 'purchase', counts_to_budget: true, ...over,
-});
-const ids = (list: Transaction[]) => list.map((transaction) => transaction.transaction_id);
 type Props = { tab: 'all' | 'uncategorized'; query: string };
 
 // The pretend server answers one reply per path, so each test seeds the match for the tab + query it mounts with.
@@ -44,6 +38,17 @@ function mountScreenData(client: QueryClient, initialProps: Props) {
   return renderHook(({ tab, query }: Props) => useTransactionsScreenData(tab, query), {
     wrapper: wrapper(client), initialProps,
   });
+}
+
+// Pull-to-refresh under a search: it re-asks the search and leaves the feed alone.
+async function expectRefetchAsksSearchOnly(refetchList: () => Promise<unknown>) {
+  const feedCalls = server.sentUnder('GET', FEED).length;
+  const searchCalls = server.sent('GET', ALL_STEVEN).length;
+
+  await act(async () => { await refetchList(); });
+
+  expect(server.sent('GET', ALL_STEVEN).length).toBeGreaterThan(searchCalls);
+  expect(server.sentUnder('GET', FEED)).toHaveLength(feedCalls);
 }
 
 it('[Q1] searches the tab + query and leaves `transactions` as the normal feed', async () => {
@@ -91,13 +96,7 @@ it('[Q4] pull-to-refresh under a search refetches the search, not the feed', asy
   seedSearch('all', 'steven');
   const { result } = await mountScreenData(makeClient(), { tab: 'all', query: 'steven' });
   await waitFor(() => expect(result.current.search.answered).toBe(true));
-  const feedCalls = server.sentUnder('GET', FEED).length;
-  const searchCalls = server.sent('GET', ALL_STEVEN).length;
-
-  await act(async () => { await result.current.refetchList(); });
-
-  expect(server.sent('GET', ALL_STEVEN).length).toBeGreaterThan(searchCalls);
-  expect(server.sentUnder('GET', FEED)).toHaveLength(feedCalls);
+  await expectRefetchAsksSearchOnly(result.current.refetchList);
 });
 
 it('[Q4b] Retry under a search still reloads a FAILED feed (its error screen hides the search)', async () => {
@@ -122,13 +121,7 @@ it('[Q4d] with rows still on screen, a failed feed refresh does not stop a pull 
   server.once('GET', FEED, 'dropped');
   await refreshInAct(() => client.refetchQueries({ queryKey: ['transactions'] }));
   await waitFor(() => expect(result.current.isError).toBe(true));
-  const feedCalls = server.sentUnder('GET', FEED).length;
-  const searchCalls = server.sent('GET', ALL_STEVEN).length;
-
-  await act(async () => { await result.current.refetchList(); });
-
-  expect(server.sent('GET', ALL_STEVEN).length).toBeGreaterThan(searchCalls);
-  expect(server.sentUnder('GET', FEED)).toHaveLength(feedCalls);
+  await expectRefetchAsksSearchOnly(result.current.refetchList);
 });
 
 // A search that already had an answer and then failed a refresh keeps its error flag while a

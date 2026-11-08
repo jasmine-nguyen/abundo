@@ -32,7 +32,7 @@ import { resetAuth } from './support/authMock';
 import { installFakeServer, seedFeedPage } from './support/fakeServer';
 import { GROCERIES, SUBSCRIPTIONS } from './support/categories';
 import { useTestQueryClient } from './support/renderWithQueries';
-import { openOverlays } from './support/openOverlays';
+import { openOverlays, draftSheetFns } from './support/openOverlays';
 import { hostsOfType } from './support/layout';
 
 const server = installFakeServer();
@@ -198,11 +198,7 @@ describe('SheetHost scroll-host backdrop (WHIT-288)', () => {
   const CAT_A = { ...GROCERIES };
   const CAT_B = { id: 'coffee', name: 'Coffee', icon: 'coffee', color: '#e0af68', bucket: 'Lifestyle' };
 
-  const fns = {
-    chooseCategory: jest.fn(), createCategoryInline: jest.fn(), setSheet: jest.fn(),
-    readSheetDraft: jest.fn(() => undefined), writeSheetDraft: jest.fn(),
-  };
-  beforeEach(() => { Object.values(fns).forEach((f) => f.mockClear()); });
+  const fns = { chooseCategory: jest.fn(), createCategoryInline: jest.fn(), ...draftSheetFns() };
 
   const TX = { transaction_id: 't1', amount: -12.5, description: 'COLES', merchant_name: 'Coles' };
 

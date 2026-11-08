@@ -8,7 +8,7 @@
 // once and never re-render the provider underneath the settled preview card.
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { screen, act } from '@testing-library/react-native';
-import type { AppContext, FilingResult, FilingTarget, FilingWhen } from '../context';
+import type { AppContext } from '../context';
 
 let mockState: AppContext;
 jest.mock('../context', () => require('./support/contextMock').realContextWith(() => mockState));
@@ -18,19 +18,13 @@ import { resetAuth } from './support/authMock';
 import { installFakeServer } from './support/fakeServer';
 import { GROCERIES_TOP_RECORD } from './support/categories';
 import { useTestQueryClient } from './support/renderWithQueries';
-import { openOverlays, overlaysTree } from './support/openOverlays';
-import { previewReport as report } from './support/applyRulesReport';
+import { openPreviewSheet, overlaysTree } from './support/openOverlays';
+import { previewReport as report, filingSheetFns } from './support/applyRulesReport';
 
 const server = installFakeServer();
 useTestQueryClient();
 
-const fns = {
-  setSheet: jest.fn(),
-  showToast: jest.fn(),
-  saveManualRule: jest.fn(),
-  previewFiling: jest.fn<(target: FilingTarget) => Promise<FilingResult>>(),
-  fileCharges: jest.fn<(target: FilingTarget, when: FilingWhen) => Promise<FilingResult>>(),
-};
+const fns = { ...filingSheetFns(), saveManualRule: jest.fn() };
 
 const CATEGORIES = [
   GROCERIES_TOP_RECORD,
@@ -48,11 +42,8 @@ beforeEach(() => {
 it('[A43] a context re-render does not re-fire the preview or snap back to the spinner', async () => {
   fns.previewFiling.mockResolvedValue({ status: 'filed', report: report({ matched: 12 }) });
   const sheet = { mode: 'addRuleConfirm', pattern: 'COLES', categoryId: 'groceries' } as const;
-  server.seed('/categories', CATEGORIES);
   // The screens load first and the pop-up opens on the rerender, so that open is its only mount.
-  const state = { sheet, toast: null, ...fns } as unknown as AppContext;
-  const { rerender } = await openOverlays(state, (next) => { mockState = next; });
-  await act(async () => {}); // let the mount-time preview resolve into the preview card
+  const { rerender } = await openPreviewSheet(server, CATEGORIES, sheet, fns, (next) => { mockState = next; });
 
   expect(fns.previewFiling).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId('add-rule-confirm-file')).toBeTruthy();

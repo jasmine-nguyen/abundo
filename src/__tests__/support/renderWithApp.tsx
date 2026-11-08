@@ -3,9 +3,13 @@
 // provider records every toast shown and the open sheet, for tests to read what the user sees.
 // Call resetAppProbe() in beforeEach. (Not a *.test file, so the jest testMatch never runs it.)
 import React, { useEffect } from 'react';
-import { render } from '@testing-library/react-native';
+import { render, renderHook } from '@testing-library/react-native';
 import { AppProvider, useAppContext, type Sheet } from '../../context';
+import { queryClient } from '../../queryClient';
+import type { Category, Transaction } from '../../types';
 import { WithQueries, settle, refreshInAct } from './renderWithQueries';
+import { seedTransactionsCache } from './transactionsCache';
+import { GROCERIES } from './categories';
 
 let toasts: string[] = [];
 let sheet: Sheet = null;
@@ -29,6 +33,14 @@ export function resetAppProbe() {
 
 /** The bare AppProvider, for renderHook's `wrapper` option. */
 export const appProviderWrapper = ({ children }: { children: React.ReactNode }) => <AppProvider>{children}</AppProvider>;
+
+/** Seed the feed (if given), the categories (Groceries by default) and an empty budget, then mount the AppProvider hook and return its result. */
+export async function mountAppContext(transactions?: readonly Partial<Transaction>[], categories: Category[] = [{ ...GROCERIES }]) {
+  if (transactions) seedTransactionsCache(queryClient, transactions);
+  queryClient.setQueryData(['categories'], categories);
+  queryClient.setQueryData(['budgets', 14], {});
+  return (await renderHook(() => useAppContext(), { wrapper: appProviderWrapper })).result;
+}
 
 /** AppProvider under the singleton queryClient, as app/_layout.tsx mounts it, for renderHook tests that also read queries. */
 export const queriesAppWrapper = ({ children }: { children: React.ReactNode }) => <WithQueries><AppProvider>{children}</AppProvider></WithQueries>;

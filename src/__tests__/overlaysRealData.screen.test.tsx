@@ -10,9 +10,9 @@
 //
 // Only ../auth is mocked (a live login store the tests drive). The screen data is the real query
 // code (src/queries.ts) over the fake server: each describe seeds what its pop-ups read and draws
-// <Overlays/> under the app's query provider (support/renderWithQueries). Each describe keeps its own
-// consts / helpers / Probe / renderOverlays / beforeEach block-scoped; only the ../auth mock, the fake
-// server and the auth store are module-level (jest.mock can't be per-describe).
+// <Overlays/> under the app's query provider (support/renderWithQueries). The ../auth mock, the fake
+// server, the auth store and the shared Probe / renderOverlays / openCreateForm helpers are
+// module-level; each describe keeps its own seeds and beforeEach.
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import { Text } from 'react-native';
 import { render, renderHook, act, screen, fireEvent, waitFor } from '@testing-library/react-native';
@@ -57,6 +57,28 @@ function ScreensUnderneath() {
   useGoalsQuery(useIsAuthed());
   useTransactionResolver();
   return null;
+}
+
+// The real provider + overlay layer, with `ctx` holding the live app context of the last render.
+let ctx!: ReturnType<typeof useAppContext>;
+function Probe() { ctx = useAppContext(); return <Text testID="probe">probe</Text>; }
+function renderOverlays() {
+  return renderWithQueries(
+    <AppProvider>
+      <ScreensUnderneath />
+      <Probe />
+      <Overlays />
+    </AppProvider>,
+  );
+}
+
+const RULE_INPUT = 'e.g. NETFLIX';
+const NAME_INPUT = 'Category name';
+const RULE_CATS = [{ ...GROCERIES }, { ...SUBSCRIPTIONS }];
+
+async function openCreateForm() {
+  await act(() => ctx.openPicker('t1'));
+  await fireEvent.press(screen.getByTestId('pickerNewCategory')); // list → inline create form
 }
 
 // ===== WHIT-268 — overlays render OUTSIDE the auth gate (app/_layout.tsx), so the gate's
@@ -203,19 +225,6 @@ describe('WHIT-268 gaps — refresh/epoch/loading/reconcile', () => {
 // These pin: draft survives authed→locked→authed; draft cleared on sign-out AND on close (no stale
 // restore / cross-user leak).
 describe('WHIT-277 — pop-up sheet drafts survive a Face ID lock', () => {
-  let ctx!: ReturnType<typeof useAppContext>;
-  function Probe() { ctx = useAppContext(); return <Text testID="probe">probe</Text>; }
-  function renderOverlays() {
-    return renderWithQueries(
-      <AppProvider>
-        <ScreensUnderneath />
-        <Probe />
-        <Overlays />
-      </AppProvider>,
-    );
-  }
-
-  const RULE_INPUT = 'e.g. NETFLIX';
 
   beforeEach(() => {
     resetAuth();
@@ -266,27 +275,10 @@ describe('WHIT-277 — pop-up sheet drafts survive a Face ID lock', () => {
 //   [A9] WHIT-268 fail-on-revert for the GOAL sheet: while status==='locked', the typed money figure
 //        is not readable by ANY query even though a draft is stashed
 describe('WHIT-277 gaps — key isolation and the WHIT-268 lock guard', () => {
-  let ctx!: ReturnType<typeof useAppContext>;
-  function Probe() { ctx = useAppContext(); return <Text testID="probe">probe</Text>; }
-  function renderOverlays() {
-    return renderWithQueries(
-      <AppProvider>
-        <ScreensUnderneath />
-        <Probe />
-        <Overlays />
-      </AppProvider>,
-    );
-  }
-
-  const RULE_INPUT = 'e.g. NETFLIX';
-  const CATS = [
-    { ...GROCERIES },
-    { ...SUBSCRIPTIONS },
-  ];
 
   beforeEach(() => {
     resetAuth();
-    server.seed('/categories', CATS);
+    server.seed('/categories', RULE_CATS);
     server.seed('/rules', [{ id: 'e1', value: 'NETFLIX', categoryId: 'subs' }]);
     server.seed('/goals', [{ id: 'g1', name: 'Emergency fund', icon: 'star', direction: 'save', target_amount: 1000, target_date: null, baseline: null, manual_balance: null }]);
     queryClient.clear();
@@ -334,24 +326,12 @@ describe('WHIT-277 gaps — key isolation and the WHIT-268 lock guard', () => {
 // are stashed in the WHIT-277 draft store and restored on unlock. These pin: the form reopens with
 // its fields intact (not the category list); cleared on cancel.
 describe('WHIT-283 — picker inline-create draft survives a Face ID lock', () => {
-  let ctx!: ReturnType<typeof useAppContext>;
-  function Probe() { ctx = useAppContext(); return <Text testID="probe">probe</Text>; }
-  function renderOverlays() {
-    return renderWithQueries(<AppProvider><ScreensUnderneath /><Probe /><Overlays /></AppProvider>);
-  }
-
-  const NAME_INPUT = 'Category name';
 
   beforeEach(() => {
     resetAuth();
     seedTransactions(T1);
     queryClient.clear();
   });
-
-  async function openCreateForm() {
-    await act(() => ctx.openPicker('t1'));
-    await fireEvent.press(screen.getByTestId('pickerNewCategory')); // list → inline create form
-  }
 
   it('restores the half-typed name and reopens INTO the create form (not the list) across a lock', async () => {
     await renderOverlays();
@@ -387,13 +367,6 @@ describe('WHIT-283 — picker inline-create draft survives a Face ID lock', () =
 // re-selects the chosen bucket/icon/parent, nor that the persist effect (which re-fires on the restored
 // mount) doesn't clobber a good draft back to defaults via the lazy-init-before-effect ordering.
 describe('WHIT-283 GAP — the restored form RE-SELECTS bucket / icon / parent after unlock', () => {
-  let ctx!: ReturnType<typeof useAppContext>;
-  function Probe() { ctx = useAppContext(); return <Text testID="probe">probe</Text>; }
-  function renderOverlays() {
-    return renderWithQueries(<AppProvider><ScreensUnderneath /><Probe /><Overlays /></AppProvider>);
-  }
-
-  const NAME_INPUT = 'Category name';
 
   beforeEach(() => {
     resetAuth();
@@ -403,11 +376,6 @@ describe('WHIT-283 GAP — the restored form RE-SELECTS bucket / icon / parent a
     server.seed('/categories', [{ id: 'coffee', name: 'Coffee', icon: 'coffee', bucket: 'Lifestyle', parent: null }]);
     queryClient.clear();
   });
-
-  async function openCreateForm() {
-    await act(() => ctx.openPicker('t1'));
-    await fireEvent.press(screen.getByTestId('pickerNewCategory')); // list -> inline create form
-  }
 
   // [G1] Round-trip RENDER of bucket + icon (the implementer only checks the store write pre-lock).
   it('[G1] bucket + icon selection survive the lock and RENDER as selected on unlock (not just the store)', async () => {
@@ -449,11 +417,7 @@ describe('WHIT-283 GAP — the restored form RE-SELECTS bucket / icon / parent a
 // mocked. The assertion is the rendered
 // toast TEXT, not a spy.
 describe('WHIT-437 — categorise sheet quick-create reason', () => {
-  let ctx!: ReturnType<typeof useAppContext>;
-  function Probe() { ctx = useAppContext(); return <Text testID="probe">probe</Text>; }
-  function renderOverlays() { return renderWithQueries(<AppProvider><ScreensUnderneath /><Probe /><Overlays /></AppProvider>); }
 
-  const NAME_INPUT = 'Category name';
   const CAP = 'a category can have at most 50 sub-categories';
 
   beforeEach(() => {
@@ -509,23 +473,7 @@ describe('WHIT-437 — categorise sheet quick-create reason', () => {
 // real clear-on-close (context.tsx: drafts clear ONLY when sheet===null). A regression that cleared
 // the draft on any setSheet call would make "Back" silently drop the half-typed rule, and this reddens.
 describe('WHIT-538 — Back from the add-rule preview restores the form draft', () => {
-  let ctx!: ReturnType<typeof useAppContext>;
-  function Probe() { ctx = useAppContext(); return <Text testID="probe">probe</Text>; }
-  function renderOverlays() {
-    return renderWithQueries(
-      <AppProvider>
-        <ScreensUnderneath />
-        <Probe />
-        <Overlays />
-      </AppProvider>,
-    );
-  }
 
-  const RULE_INPUT = 'e.g. NETFLIX';
-  const CATS = [
-    { ...GROCERIES },
-    { ...SUBSCRIPTIONS },
-  ];
   const spotifyPreview = previewReport({
     unfiled: 5, matched: 5, byCategory: { groceries: 5 },
     byRule: [{ ruleId: null, value: 'SPOTIFY', categoryId: 'groceries', count: 5, samples: ['SPOTIFY AB'] }],
@@ -534,7 +482,7 @@ describe('WHIT-538 — Back from the add-rule preview restores the form draft', 
 
   beforeEach(() => {
     resetAuth();
-    server.seed('/categories', CATS);
+    server.seed('/categories', RULE_CATS);
     server.seed('/rules', []);
     queryClient.clear();
     server.seed('/transactions/uncategorized/apply-rules', spotifyPreview);

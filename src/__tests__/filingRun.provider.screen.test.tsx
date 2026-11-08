@@ -50,6 +50,18 @@ function rowsIn(key: 'transactions' | 'uncategorizedFeed'): Transaction[] {
   return data ? data.pages.flatMap((p) => p.transactions) : [];
 }
 
+/** Three loaded pages of the uncategorized feed: p1, p2, p3. */
+function seedThreeUncategorizedPages() {
+  queryClient.setQueryData(['uncategorizedFeed'], {
+    pages: [
+      { transactions: [txn({ transaction_id: 'p1' })], nextCursor: 'c1' },
+      { transactions: [txn({ transaction_id: 'p2' })], nextCursor: 'c2' },
+      { transactions: [txn({ transaction_id: 'p3' })], nextCursor: null },
+    ],
+    pageParams: [undefined, 'c1', 'c2'],
+  });
+}
+
 beforeEach(() => { queryClient.clear(); resetAuth(); });
 afterEach(() => { queryClient.clear(); });
 
@@ -333,14 +345,7 @@ describe('reconciling the caches with the report', () => {
   // successful bulk file.
   it('trims the uncategorized feed to page 1 and keeps its rows on screen', async () => {
     seedTransactionsCache(queryClient, [txn()]);
-    queryClient.setQueryData(['uncategorizedFeed'], {
-      pages: [
-        { transactions: [txn({ transaction_id: 'p1' })], nextCursor: 'c1' },
-        { transactions: [txn({ transaction_id: 'p2' })], nextCursor: 'c2' },
-        { transactions: [txn({ transaction_id: 'p3' })], nextCursor: null },
-      ],
-      pageParams: [undefined, 'c1', 'c2'],
-    });
+    seedThreeUncategorizedPages();
     server.seed(APPLY_RULES, filedReport({ filed: [] }));
 
     const result = await mount();
@@ -508,14 +513,7 @@ describe('runs and refreshes happening at the same time', () => {
   // Fail-on-revert: call refreshAfterApplyRules() from previewRuleApplication → 3 pages become 1 and
   // the deeper rows disappear from under her while she reads the breakdown.
   it('leaves every loaded uncategorized page alone during a preview', async () => {
-    queryClient.setQueryData(['uncategorizedFeed'], {
-      pages: [
-        { transactions: [txn({ transaction_id: 'p1' })], nextCursor: 'c1' },
-        { transactions: [txn({ transaction_id: 'p2' })], nextCursor: 'c2' },
-        { transactions: [txn({ transaction_id: 'p3' })], nextCursor: null },
-      ],
-      pageParams: [undefined, 'c1', 'c2'],
-    });
+    seedThreeUncategorizedPages();
     server.seed(APPLY_RULES, filedReport({ dryRun: true, filed: [] }));
     const result = await mount();
 

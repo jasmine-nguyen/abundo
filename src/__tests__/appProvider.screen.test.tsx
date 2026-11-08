@@ -67,6 +67,23 @@ async function mount() {
   return result;
 }
 
+// Opens the confirm sheet for `txId` → Groceries and applies it to one charge or the whole merchant.
+async function fileAsGroceries(result: Awaited<ReturnType<typeof mount>>, scope: 'one' | 'all', txId = 't1') {
+  await act(() => result.current.setSheet({ mode: 'confirm', txId, categoryId: 'groceries' }));
+  await act(async () => { await result.current.applyCategory(scope); });
+}
+
+// Two uncategorised Coles charges, t1 and t2: the smallest merchant sweep.
+const seedTwoUncategorised = () => seed([
+  { ...TXN, transaction_id: 't1', category: null },
+  { ...TXN, transaction_id: 't2', category: null },
+]);
+
+// The batch files t1 but reports t2 not_found.
+const T2_NOT_FOUND = { body: { results: [{ id: 't1', status: 'updated' }, { id: 't2', status: 'not_found' }] } };
+
+const categoryById = () => Object.fromEntries(txns().map((t) => [t.transaction_id, t.category]));
+
 
 // --- WHIT-437: the server's reason reaches the toast --------------------------
 // These run against the REAL provider and request code on the fake server, so they also prove the
@@ -108,8 +125,7 @@ it('applyCategory(one) files the transaction and persists it', async () => {
   seed();
   const result = await mount();
 
-  await act(() => result.current.setSheet({ mode: 'confirm', txId: 't1', categoryId: 'groceries' }));
-  await act(async () => { await result.current.applyCategory('one'); });
+  await fileAsGroceries(result, 'one');
 
   expect(bodies(server.sent('PATCH', '/transactions/t1'))).toEqual([{ category: 'groceries' }]);
   expect(txns()[0].category).toBe('groceries');
@@ -121,8 +137,7 @@ it('applyCategory(one) rolls the category back on failure', async () => {
   seed();
   const result = await mount();
 
-  await act(() => result.current.setSheet({ mode: 'confirm', txId: 't1', categoryId: 'groceries' }));
-  await act(async () => { await result.current.applyCategory('one'); });
+  await fileAsGroceries(result, 'one');
 
   expect(txns()[0].category).toBeNull();
   expect(result.current.toast).toBe('Could not save category. Please try again.');
@@ -140,8 +155,7 @@ it('applyCategory(all) files every same-merchant charge — and ONLY that mercha
   ]);
   const result = await mount();
 
-  await act(() => result.current.setSheet({ mode: 'confirm', txId: 't1', categoryId: 'groceries' }));
-  await act(async () => { await result.current.applyCategory('all'); });
+  await fileAsGroceries(result, 'all');
 
   // ONE batch call (WHIT-70), not N single PATCHes — carrying t1 + t2 only, NOT t3.
   const batches = server.sent('PATCH', '/transactions');
@@ -150,7 +164,7 @@ it('applyCategory(all) files every same-merchant charge — and ONLY that mercha
   expect(batchIds(batches[0]).sort()).toEqual(['t1', 't2']);
   expect(bodies(server.sent('POST', '/rules'))).toEqual([{ value: 'COLES', categoryId: 'groceries' }]);
 
-  const byId = Object.fromEntries(txns().map((t) => [t.transaction_id, t.category]));
+  const byId = categoryById();
   expect(byId.t1).toBe('groceries');
   expect(byId.t2).toBe('groceries');
   expect(byId.t3).toBeNull();                                        // Woolworths untouched
@@ -171,34 +185,27 @@ it('applyCategory(all) sweeps same-merchant charges tagged with a RAW bank categ
   ]);
   const result = await mount();
 
-  await act(() => result.current.setSheet({ mode: 'confirm', txId: 't1', categoryId: 'groceries' }));
-  await act(async () => { await result.current.applyCategory('all'); });
+  await fileAsGroceries(result, 'all');
 
   // t1 (null) + t2 (raw enum) swept in ONE batch; t3 (already groceries) left alone.
   const batches = server.sent('PATCH', '/transactions');
   expect(batches).toHaveLength(1);
   const swept = batchIds(batches[0]).sort();
   expect(swept).toEqual(['t1', 't2']);
-  const byId = Object.fromEntries(txns().map((t) => [t.transaction_id, t.category]));
+  const byId = categoryById();
   expect(byId.t2).toBe('groceries');   // the FOOD_AND_DRINK charge is now filed
 });
 
 it('applyCategory(all) rolls back only the ids the batch reports as not saved', async () => {
   // Partial server success: the batch files t1 but reports t2 not_found. Only t2
   // reverts (to uncategorised); t1 stays filed. Rollback keys BY ID, not position.
-  server.once('PATCH', '/transactions', {
-    body: { results: [{ id: 't1', status: 'updated' }, { id: 't2', status: 'not_found' }] },
-  });
-  seed([
-    { ...TXN, transaction_id: 't1', category: null },
-    { ...TXN, transaction_id: 't2', category: null },
-  ]);
+  server.once('PATCH', '/transactions', T2_NOT_FOUND);
+  seedTwoUncategorised();
   const result = await mount();
 
-  await act(() => result.current.setSheet({ mode: 'confirm', txId: 't1', categoryId: 'groceries' }));
-  await act(async () => { await result.current.applyCategory('all'); });
+  await fileAsGroceries(result, 'all');
 
-  const byId = Object.fromEntries(txns().map((t) => [t.transaction_id, t.category]));
+  const byId = categoryById();
   expect(byId.t1).toBe('groceries');   // saved -> stays
   expect(byId.t2).toBeNull();          // not_found -> reverted
   expect(result.current.toast).toBe('Could not save some categories. Please try again.');
@@ -206,16 +213,12 @@ it('applyCategory(all) rolls back only the ids the batch reports as not saved', 
 
 it('applyCategory(all) rolls back ALL ids when the whole batch call rejects', async () => {
   server.once('PATCH', '/transactions', 'dropped');
-  seed([
-    { ...TXN, transaction_id: 't1', category: null },
-    { ...TXN, transaction_id: 't2', category: null },
-  ]);
+  seedTwoUncategorised();
   const result = await mount();
 
-  await act(() => result.current.setSheet({ mode: 'confirm', txId: 't1', categoryId: 'groceries' }));
-  await act(async () => { await result.current.applyCategory('all'); });
+  await fileAsGroceries(result, 'all');
 
-  const byId = Object.fromEntries(txns().map((t) => [t.transaction_id, t.category]));
+  const byId = categoryById();
   expect(byId.t1).toBeNull();
   expect(byId.t2).toBeNull();
   expect(result.current.toast).toBe('Could not save some categories. Please try again.');
@@ -232,16 +235,12 @@ it('applyCategory(all) toasts rule-only failure (charges filed, optimistic rule 
   const onUnhandled = (reason: unknown) => unhandled.push(reason);
   process.on('unhandledRejection', onUnhandled);
   server.once('POST', '/rules', { status: 500 });
-  seed([
-    { ...TXN, transaction_id: 't1', category: null },
-    { ...TXN, transaction_id: 't2', category: null },
-  ]);
+  seedTwoUncategorised();
   const result = await mount();
 
-  await act(() => result.current.setSheet({ mode: 'confirm', txId: 't1', categoryId: 'groceries' }));
-  await act(async () => { await result.current.applyCategory('all'); });
+  await fileAsGroceries(result, 'all');
 
-  const byId = Object.fromEntries(txns().map((t) => [t.transaction_id, t.category]));
+  const byId = categoryById();
   expect(byId.t1).toBe('groceries');                 // charges stay filed (batch succeeded)
   expect(byId.t2).toBe('groceries');
   expect(rules()).toHaveLength(0);                   // optimistic rule rolled back (rule failed)
@@ -260,18 +259,12 @@ it('applyCategory(all) toasts rule-only failure (charges filed, optimistic rule 
 
 it('applyCategory(all) invalidates budgets + breakdown when at least one charge saved', async () => {
   // Partial: t1 saved, t2 not — still >=1 saved, so spend changed -> a refresh MUST fire.
-  server.once('PATCH', '/transactions', {
-    body: { results: [{ id: 't1', status: 'updated' }, { id: 't2', status: 'not_found' }] },
-  });
-  seed([
-    { ...TXN, transaction_id: 't1', category: null },
-    { ...TXN, transaction_id: 't2', category: null },
-  ]);
+  server.once('PATCH', '/transactions', T2_NOT_FOUND);
+  seedTwoUncategorised();
   const result = await mount();
   const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
 
-  await act(() => result.current.setSheet({ mode: 'confirm', txId: 't1', categoryId: 'groceries' }));
-  await act(async () => { await result.current.applyCategory('all'); });
+  await fileAsGroceries(result, 'all');
 
   // WHIT-192: the migrated Budgets/Insights screens read the query cache, so a
   // categorisation invalidates those keys (was: eager refreshBudgets/refreshBreakdown).
@@ -287,8 +280,7 @@ it('applyCategory(all) files the tapped charge even when the sweep is empty (nev
   seed([{ ...TXN, transaction_id: 't1', category: null, counts_to_budget: false }]);
   const result = await mount();
 
-  await act(() => result.current.setSheet({ mode: 'confirm', txId: 't1', categoryId: 'groceries' }));
-  await act(async () => { await result.current.applyCategory('all'); });
+  await fileAsGroceries(result, 'all');
 
   const batches = server.sent('PATCH', '/transactions');
   expect(batches).toHaveLength(1);
@@ -302,8 +294,7 @@ it('applyCategory(all) splits a >100 sweep into chunks of 100 (WHIT-70 chunking)
   seed(many);
   const result = await mount();
 
-  await act(() => result.current.setSheet({ mode: 'confirm', txId: 't0', categoryId: 'groceries' }));
-  await act(async () => { await result.current.applyCategory('all'); });
+  await fileAsGroceries(result, 'all', 't0');
 
   const batches = server.sent('PATCH', '/transactions');
   expect(batches).toHaveLength(2);
@@ -322,12 +313,11 @@ it('applyCategory(all) reverts only the failed chunk when one of several rejects
   seed(many);
   const result = await mount();
 
-  await act(() => result.current.setSheet({ mode: 'confirm', txId: 't0', categoryId: 'groceries' }));
-  await act(async () => { await result.current.applyCategory('all'); });
+  await fileAsGroceries(result, 'all', 't0');
 
   // The scripted success reply matches the first batch actually sent.
   expect(batchIds(server.sent('PATCH', '/transactions')[0])).toEqual(first100);
-  const byId = Object.fromEntries(txns().map((t) => [t.transaction_id, t.category]));
+  const byId = categoryById();
   expect(byId.t0).toBe('groceries');   // first chunk (t0..t99) saved
   expect(byId.t149).toBeNull();        // second chunk (t100..t149) rejected -> reverted
   expect(txns().filter((t) => t.category === 'groceries')).toHaveLength(100);

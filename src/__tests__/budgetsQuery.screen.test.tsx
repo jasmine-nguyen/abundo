@@ -174,8 +174,10 @@ describe('WHIT-72 payCycleError guard', () => {
   });
   afterEach(() => { jest.useRealTimers(); });
 
-  it('BACKGROUND payCycle refetch failure over a cached cycle → payCycleError stays FALSE, rows + last-good cycle survive (cache-first)', async () => {
-    const { result } = await renderHook(() => useBudgetsScreenData(), { wrapper: wrapper(makeClient()) });
+  type CycleScreenData = { budgets: unknown[]; cycleLen: number; isError: boolean; payCycleError: boolean; refetch: () => unknown };
+
+  async function expectCachedCycleSurvivesPayCycleFailure(useScreenData: () => CycleScreenData) {
+    const { result } = await renderHook(useScreenData, { wrapper: wrapper(makeClient()) });
     await waitFor(() => expect(result.current.budgets).toHaveLength(1));
     expect(result.current.cycleLen).toBe(30);
 
@@ -186,20 +188,14 @@ describe('WHIT-72 payCycleError guard', () => {
     expect(result.current.payCycleError).toBe(false); // <-- data retained → NOT a first-load error
     expect(result.current.cycleLen).toBe(30);         // last-good cycle still drives the hero
     expect(result.current.budgets).toHaveLength(1);   // cached rows survive
+  }
+
+  it('BACKGROUND payCycle refetch failure over a cached cycle → payCycleError stays FALSE, rows + last-good cycle survive (cache-first)', async () => {
+    await expectCachedCycleSurvivesPayCycleFailure(() => useBudgetsScreenData());
   });
 
   it('BACKGROUND payCycle refetch failure over a cached cycle → payCycleError stays FALSE (cache-first, same guard as Budgets)', async () => {
-    const { result } = await renderHook(() => useBudgetDetailScreenData('coffee'), { wrapper: wrapper(makeClient()) });
-    await waitFor(() => expect(result.current.budgets).toHaveLength(1));
-    expect(result.current.cycleLen).toBe(30);
-
-    server.fail('/paycycle', 503);
-    await act(async () => { result.current.refetch(); });
-    await waitFor(() => expect(result.current.isError).toBe(true));
-
-    expect(result.current.payCycleError).toBe(false);
-    expect(result.current.cycleLen).toBe(30);
-    expect(result.current.budgets).toHaveLength(1);
+    await expectCachedCycleSurvivesPayCycleFailure(() => useBudgetDetailScreenData('coffee'));
   });
 });
 

@@ -11,12 +11,8 @@ import { render, fireEvent, waitFor } from '@testing-library/react-native';
 
 jest.mock('expo-router', () => require('./support/routerMock').routerMockModule());
 
-const mockSignInWithPassword = jest.fn<(e: string, p: string) => Promise<unknown>>();
-const mockSignInWithGoogle = jest.fn<() => Promise<import('../auth').OAuthSignInResult>>();
-jest.mock('../../src/auth', () => ({
-  signInWithPassword: (...a: unknown[]) => mockSignInWithPassword(...(a as [string, string])),
-  signInWithGoogle: () => mockSignInWithGoogle(),
-}));
+jest.mock('../../src/auth', () => require('./support/loginAuthMock').loginAuthMockModule());
+import { signInWithPasswordMock as mockSignInWithPassword, signInWithGoogleMock as mockSignInWithGoogle, resetLoginAuth } from './support/loginAuthMock';
 
 import Login from '../../app/index';
 
@@ -28,8 +24,7 @@ async function fill(getByTestId: (id: string) => unknown) {
 
 beforeEach(() => {
   resetRouter();
-  mockSignInWithPassword.mockReset();
-  mockSignInWithGoogle.mockReset();
+  resetLoginAuth();
 });
 
 it('Log in does nothing while the fields are empty (disabled)', async () => {

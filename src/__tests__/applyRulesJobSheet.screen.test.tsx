@@ -7,13 +7,14 @@
 // a hint with an optional retry. The file-this-shop and add-rule confirm sheets run the same job
 // view and their own uncapped starts. Context is mocked, like the sync sheet.
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import { screen, fireEvent, act } from '@testing-library/react-native';
-import type { AppContext, ApplyRulesResult, ApplyRulesJob, FilingResult, FilingTarget, FilingWhen } from '../context';
+import { screen, fireEvent } from '@testing-library/react-native';
+import type { AppContext, ApplyRulesResult, ApplyRulesJob, FilingResult } from '../context';
 import { APPLY_RULES_MAX_WRITES } from '../context';
 import type { UncategorizedMerchantGroup } from '../api';
 import { ApiError } from '../apiError';
 
 let mockState: AppContext;
+const setMockState = (next: AppContext) => { mockState = next; };
 jest.mock('../context', () => require('./support/contextMock').realContextWith(() => mockState));
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
 
@@ -21,18 +22,15 @@ import { resetAuth } from './support/authMock';
 import { installFakeServer } from './support/fakeServer';
 import { GROCERIES_TOP_RECORD } from './support/categories';
 import { useTestQueryClient } from './support/renderWithQueries';
-import { openOverlays } from './support/openOverlays';
-import { applyRulesJob, applyRulesReport } from './support/applyRulesReport';
+import { openPreviewSheet } from './support/openOverlays';
+import { applyRulesJob, applyRulesReport, filingSheetFns } from './support/applyRulesReport';
 import { startTaps } from './support/tap';
 
 const server = installFakeServer();
 useTestQueryClient();
 
 const fns = {
-  setSheet: jest.fn(),
-  showToast: jest.fn(),
-  previewFiling: jest.fn<(target: FilingTarget) => Promise<FilingResult>>(),
-  fileCharges: jest.fn<(target: FilingTarget, when: FilingWhen) => Promise<FilingResult>>(),
+  ...filingSheetFns(),
   saveManualRule: jest.fn(),
   retryApplyRulesJob: jest.fn<() => Promise<FilingResult>>(),
 };
@@ -47,10 +45,7 @@ const report = (over: Partial<ApplyRulesResult> = {}) => applyRulesReport({
 /** Mount the apply-rules sheet with a given job state (null = the preview arm). */
 async function mountWith(applyRulesJob: ApplyRulesJob | null, preview: ApplyRulesResult | null = report(), applyRulesStalled = false) {
   fns.previewFiling.mockResolvedValue(preview ? { status: 'filed', report: preview } : { status: 'failed', background: false });
-  server.seed('/categories', CATEGORIES);
-  const state = { sheet: { mode: 'applyRules' }, toast: null, applyRulesJob, applyRulesStalled, ...fns } as unknown as AppContext;
-  await openOverlays(state, (next) => { mockState = next; });
-  await act(async () => {});
+  await openPreviewSheet(server, CATEGORIES, { mode: 'applyRules' }, { applyRulesJob, applyRulesStalled, ...fns }, setMockState);
   return screen;
 }
 
@@ -125,22 +120,14 @@ describe('inline variants', () => {
 
   async function mountFileByShop(applyRulesJob: ApplyRulesJob | null, g = group()) {
     fns.previewFiling.mockResolvedValue({ status: 'filed', report: variantReport({ matched: g.count }) });
-    server.seed('/categories', CATEGORIES);
-    const state = {
-      sheet: { mode: 'fileByShopConfirm', group: g, categoryId: 'groceries' }, toast: null, applyRulesJob, ...fns,
-    } as unknown as AppContext;
-    await openOverlays(state, (next) => { mockState = next; });
-    await act(async () => {});
+    await openPreviewSheet(server, CATEGORIES, { mode: 'fileByShopConfirm', group: g, categoryId: 'groceries' }, { applyRulesJob, ...fns }, setMockState);
   }
 
   async function mountAddRule(applyRulesJob: ApplyRulesJob | null, budgetExcluded = false, pattern = 'COLES') {
     fns.previewFiling.mockResolvedValue({ status: 'filed', report: variantReport() });
-    server.seed('/categories', CATEGORIES);
-    const state = {
-      sheet: { mode: 'addRuleConfirm', pattern, categoryId: 'groceries', budgetExcluded }, toast: null, applyRulesJob, ...fns,
-    } as unknown as AppContext;
-    await openOverlays(state, (next) => { mockState = next; });
-    await act(async () => {});
+    await openPreviewSheet(
+      server, CATEGORIES, { mode: 'addRuleConfirm', pattern, categoryId: 'groceries', budgetExcluded }, { applyRulesJob, ...fns }, setMockState,
+    );
   }
 
   it('[V1] file-this-shop capped promotes Apply-to-all and starts the file-by-shop job with the pair', async () => {

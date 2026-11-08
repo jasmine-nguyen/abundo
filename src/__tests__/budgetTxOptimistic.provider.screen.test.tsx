@@ -18,7 +18,6 @@ import { queryClient } from '../queryClient';
 import { seedTransactionsCache, readTransactionsCache } from './support/transactionsCache';
 import { installFakeServer } from './support/fakeServer';
 import { refreshInAct } from './support/renderWithQueries';
-import { GROCERIES } from './support/categories';
 import { invalidatedKeys } from './support/queryClient';
 
 // Live auth store (superset). The static-'authed' siblings never touch the status, so it stays
@@ -27,13 +26,12 @@ jest.mock('../auth', () => require('./support/authMock').authMockModule());
 import { resetAuth } from './support/authMock';
 import { signOut } from './support/signOut';
 import { cafeTxn, colesTxn } from './factory';
-import { appProviderWrapper as wrapper } from './support/renderWithApp';
+import { appProviderWrapper as wrapper, mountAppContext } from './support/renderWithApp';
 
 const server = installFakeServer();
 
 const sentBodies = (path: string) => server.sent('PATCH', path).map((request) => request.body);
 
-const CAT = GROCERIES;
 const txn = (over: Partial<Transaction> = {}) => colesTxn({ category: 'groceries', ...over });
 
 beforeEach(() => {
@@ -42,12 +40,12 @@ beforeEach(() => {
 });
 afterEach(() => { queryClient.clear(); }); // clear the singleton's gcTime timers
 
-async function mount(transactions: Transaction[] = [txn()]) {
-  seedTransactionsCache(queryClient, transactions);
-  queryClient.setQueryData(['categories'], [{ ...CAT }]);
-  queryClient.setQueryData(['budgets', 14], {});
-  const { result } = await renderHook(() => useAppContext(), { wrapper });
-  return result;
+const mount = (transactions: Transaction[] = [txn()]) => mountAppContext(transactions);
+
+// Mounts the app over the given categories with no rules.
+function mountWithCategories(categories: Category[], transactions: Transaction[]) {
+  queryClient.setQueryData<Rule[]>(['rules'], []);
+  return mountAppContext(transactions, categories);
 }
 
 // [O-exclude-sync] excluding a charge MARKS the row in the cached budget-detail list SYNCHRONOUSLY,
@@ -184,14 +182,6 @@ describe('budgetTxInvalidation (folded)', () => {
   beforeEach(() => { queryClient.clear(); });
   afterEach(() => { queryClient.clear(); jest.restoreAllMocks(); }); // clear the singleton + restore spies (config has clearMocks, not restoreMocks)
 
-  async function mount(transactions: Transaction[] = [txn()]) {
-    seedTransactionsCache(queryClient, transactions);
-    queryClient.setQueryData(['categories'], [{ ...CAT }]);
-    queryClient.setQueryData(['budgets', 14], {});
-    const { result } = await renderHook(() => useAppContext(), { wrapper });
-    return result;
-  }
-
   // [A-inval-exclude] excluding a charge must refresh the budget-detail LIST too, so the header
   // (which now drops it) and the rows below it stay reconciled. FAIL-ON-REVERT: removing the
   // `if ('budget_excluded' in patch)` invalidation block drops 'budgetTransactions' here.
@@ -267,14 +257,7 @@ describe('budgetTxRefileOptimistic (folded)', () => {
   beforeEach(() => { queryClient.clear(); });
   afterEach(() => { queryClient.clear(); }); // clear the singleton's gcTime timers
 
-  async function mount(transactions: Transaction[]) {
-    seedTransactionsCache(queryClient, transactions);
-    queryClient.setQueryData(['categories'], CATS);
-    queryClient.setQueryData(['budgets', 14], {});
-    queryClient.setQueryData<Rule[]>(['rules'], []);
-    const { result } = await renderHook(() => useAppContext(), { wrapper });
-    return result;
-  }
+  const mount = (transactions: Transaction[]) => mountWithCategories(CATS, transactions);
 
   describe('WHIT-348 optimistic removal on re-file', () => {
     it("applyCategory('one') re-filed OUT of a budget drops the row; an unrelated budget list is untouched", async () => {
@@ -489,13 +472,18 @@ describe('budgetTxRefileParentSubtree (folded)', () => {
   beforeEach(() => { queryClient.clear(); });
   afterEach(() => { queryClient.clear(); jest.restoreAllMocks(); }); // clear the singleton + restore the [NOOP] setQueryData spy
 
-  async function mount(transactions: Transaction[]) {
-    seedTransactionsCache(queryClient, transactions);
-    queryClient.setQueryData(['categories'], CATS);
-    queryClient.setQueryData(['budgets', 14], {});
-    queryClient.setQueryData<Rule[]>(['rules'], []);
-    const { result } = await renderHook(() => useAppContext(), { wrapper });
-    return result;
+  const mount = (transactions: Transaction[]) => mountWithCategories(CATS, transactions);
+
+  // Two unmapped same-merchant charges, both listed under food, swept to transport with 'all'.
+  async function sweepBothOutOfFood() {
+    const t1 = txn('t1', { category: null });
+    const t2 = txn('t2', { category: null });
+    const result = await mount([t1, t2]);
+    queryClient.setQueryData(['budgetTransactions', 'food'], [t1, t2]);
+
+    await act(() => result.current.setSheet({ mode: 'confirm', txId: 't1', categoryId: 'transport' }));
+    await act(async () => { await result.current.applyCategory('all'); });
+    return { t2 };
   }
 
   describe('WHIT-348 optimistic removal — parent/overlap/all-multi/no-op gaps', () => {
@@ -517,13 +505,7 @@ describe('budgetTxRefileParentSubtree (folded)', () => {
     it("[ALL-MULTI] applyCategory('all') removes EVERY swept id from the old budget list", async () => {
       // Two unmapped (category null) same-merchant charges → the sweep captures both. They are seeded
       // into food's list to exercise the multi-id removal keyed purely on transaction_id.
-      const t1 = txn('t1', { category: null });
-      const t2 = txn('t2', { category: null });
-      const result = await mount([t1, t2]);
-      queryClient.setQueryData(['budgetTransactions', 'food'], [t1, t2]);
-
-      await act(() => result.current.setSheet({ mode: 'confirm', txId: 't1', categoryId: 'transport' }));
-      await act(async () => { await result.current.applyCategory('all'); });
+      await sweepBothOutOfFood();
 
       expect(list('food')).toEqual([]); // both swept ids dropped from food
     });
@@ -532,13 +514,7 @@ describe('budgetTxRefileParentSubtree (folded)', () => {
       // t1 saves, t2 fails → t2 reappears in food's list, t1 stays gone. Distinct code path from
       // applyCategoryToMany's partial-failure re-drop (context.tsx ~905 vs ~992).
       server.once('PATCH', '/transactions', { body: { results: [{ id: 't1', status: 'updated' }] } });
-      const t1 = txn('t1', { category: null });
-      const t2 = txn('t2', { category: null });
-      const result = await mount([t1, t2]);
-      queryClient.setQueryData(['budgetTransactions', 'food'], [t1, t2]);
-
-      await act(() => result.current.setSheet({ mode: 'confirm', txId: 't1', categoryId: 'transport' }));
-      await act(async () => { await result.current.applyCategory('all'); });
+      const { t2 } = await sweepBothOutOfFood();
 
       expect(list('food')).toEqual([t2]); // saved t1 stays removed; failed t2 restored
     });
