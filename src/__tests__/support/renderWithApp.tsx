@@ -6,7 +6,7 @@ import React, { useEffect } from 'react';
 import { render, renderHook } from '@testing-library/react-native';
 import { AppProvider, useAppContext, type Sheet } from '../../context';
 import { queryClient } from '../../queryClient';
-import type { Transaction } from '../../types';
+import type { Category, Transaction } from '../../types';
 import { WithQueries, settle, refreshInAct } from './renderWithQueries';
 import { seedTransactionsCache } from './transactionsCache';
 import { GROCERIES } from './categories';
@@ -34,10 +34,10 @@ export function resetAppProbe() {
 /** The bare AppProvider, for renderHook's `wrapper` option. */
 export const appProviderWrapper = ({ children }: { children: React.ReactNode }) => <AppProvider>{children}</AppProvider>;
 
-/** Seed the feed (if given), Groceries and an empty budget, then mount the AppProvider hook and return its result. */
-export async function mountAppContext(transactions?: readonly Partial<Transaction>[]) {
+/** Seed the feed (if given), the categories (Groceries by default) and an empty budget, then mount the AppProvider hook and return its result. */
+export async function mountAppContext(transactions?: readonly Partial<Transaction>[], categories: Category[] = [{ ...GROCERIES }]) {
   if (transactions) seedTransactionsCache(queryClient, transactions);
-  queryClient.setQueryData(['categories'], [{ ...GROCERIES }]);
+  queryClient.setQueryData(['categories'], categories);
   queryClient.setQueryData(['budgets', 14], {});
   return (await renderHook(() => useAppContext(), { wrapper: appProviderWrapper })).result;
 }

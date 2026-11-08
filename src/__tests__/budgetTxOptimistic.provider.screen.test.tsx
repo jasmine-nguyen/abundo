@@ -42,14 +42,10 @@ afterEach(() => { queryClient.clear(); }); // clear the singleton's gcTime timer
 
 const mount = (transactions: Transaction[] = [txn()]) => mountAppContext(transactions);
 
-// Mounts the app over the given categories, an empty budgets row and no rules.
-async function mountWithCategories(categories: Category[], transactions: Transaction[]) {
-  seedTransactionsCache(queryClient, transactions);
-  queryClient.setQueryData(['categories'], categories);
-  queryClient.setQueryData(['budgets', 14], {});
+// Mounts the app over the given categories with no rules.
+function mountWithCategories(categories: Category[], transactions: Transaction[]) {
   queryClient.setQueryData<Rule[]>(['rules'], []);
-  const { result } = await renderHook(() => useAppContext(), { wrapper });
-  return result;
+  return mountAppContext(transactions, categories);
 }
 
 // [O-exclude-sync] excluding a charge MARKS the row in the cached budget-detail list SYNCHRONOUSLY,
