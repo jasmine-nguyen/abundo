@@ -53,14 +53,10 @@ export async function openOverlays<S extends { sheet?: unknown }>(state: S, setS
   return view;
 }
 
-/** The context calls a sheet that keeps a draft makes. Clear them with clearFns in beforeEach. */
+/** The context calls a sheet that keeps a draft makes. */
 export const draftSheetFns = () => ({
   setSheet: jest.fn(), readSheetDraft: jest.fn(() => undefined), writeSheetDraft: jest.fn(),
 });
-
-export const clearFns = (fns: Record<string, { mockClear: () => void }>) => {
-  Object.values(fns).forEach((f) => f.mockClear());
-};
 
 /** Seed the categories, open `sheet` over the given context calls, and let its mount-time preview resolve. */
 export async function openPreviewSheet(

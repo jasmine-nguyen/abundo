@@ -19,7 +19,7 @@ import { resetAuth } from './support/authMock';
 import { installFakeServer, seedFeedPage } from './support/fakeServer';
 import { GROCERIES_TOP_RECORD } from './support/categories';
 import { useTestQueryClient } from './support/renderWithQueries';
-import { openOverlays, draftSheetFns, clearFns } from './support/openOverlays';
+import { openOverlays, draftSheetFns } from './support/openOverlays';
 
 const server = installFakeServer();
 useTestQueryClient();
@@ -28,7 +28,6 @@ const TX = { transaction_id: 't1', amount: -12.5, description: 'COLES', merchant
 
 const fns = { applyCategory: jest.fn(), chooseCategory: jest.fn(), ...draftSheetFns() };
 beforeEach(() => {
-  clearFns(fns);
   resetAuth();
 });
 
