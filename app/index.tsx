@@ -175,62 +175,68 @@ export default function Login() {
     />
   );
 
+  const emailInput = (testID: string, onSubmit?: () => void) => (
+    <TextInput
+      value={email}
+      onChangeText={setEmail}
+      placeholder="you@email.com"
+      placeholderTextColor={C.placeholder}
+      autoCapitalize="none"
+      autoCorrect={false}
+      keyboardType="email-address"
+      editable={!disabled}
+      returnKeyType={onSubmit ? 'go' : undefined}
+      onSubmitEditing={onSubmit}
+      style={styles.input}
+      testID={testID}
+    />
+  );
+
+  const field = (label: string, input: React.ReactNode) => (
+    <View>
+      <Text style={styles.label}>{label}</Text>
+      {input}
+    </View>
+  );
+
+  const submitButton = (onPress: () => void, canPress: boolean, label: string, testID: string) => (
+    <Pressable onPress={onPress} disabled={disabled || !canPress} style={[styles.primaryBtn, { opacity: disabled || !canPress ? 0.6 : 1 }]} testID={testID}>
+      {busy === 'password' ? <ActivityIndicator color={C.accentInk} /> : <Text style={styles.primaryText}>{label}</Text>}
+    </Pressable>
+  );
+
+  const backLink = (testID: string) => (
+    <Pressable onPress={backToSignin} disabled={disabled} style={styles.forgotBtn} testID={testID}>
+      <Text style={styles.forgotText}>← Back to sign in</Text>
+    </Pressable>
+  );
+
   let form: React.ReactNode;
   if (mode === 'newPassword') {
     form = (
       <View style={{ gap: 12 }} testID="newpass-form">
         <Text style={styles.formIntro}>Set a new password to finish signing in.</Text>
-        <View>
-          <Text style={styles.label}>NEW PASSWORD</Text>
-          {pwInput(newPass, setNewPass, 'newpass-new')}
-        </View>
-        <View>
-          <Text style={styles.label}>CONFIRM PASSWORD</Text>
-          {pwInput(confirmPass, setConfirmPass, 'newpass-confirm', setPassword)}
-        </View>
-        <Pressable onPress={setPassword} disabled={disabled || !canSetPassword} style={[styles.primaryBtn, { opacity: disabled || !canSetPassword ? 0.6 : 1 }]} testID="newpass-submit">
-          {busy === 'password' ? <ActivityIndicator color={C.accentInk} /> : <Text style={styles.primaryText}>Set password &amp; sign in</Text>}
-        </Pressable>
-        <Pressable onPress={backToSignin} disabled={disabled} style={styles.forgotBtn} testID="newpass-back">
-          <Text style={styles.forgotText}>← Back to sign in</Text>
-        </Pressable>
+        {field('NEW PASSWORD', pwInput(newPass, setNewPass, 'newpass-new'))}
+        {field('CONFIRM PASSWORD', pwInput(confirmPass, setConfirmPass, 'newpass-confirm', setPassword))}
+        {submitButton(setPassword, canSetPassword, 'Set password & sign in', 'newpass-submit')}
+        {backLink('newpass-back')}
       </View>
     );
   } else if (mode === 'forgotRequest') {
     form = (
       <View style={{ gap: 12 }} testID="forgot-request-form">
         <Text style={styles.formIntro}>Enter your email and we’ll send a reset code.</Text>
-        <View>
-          <Text style={styles.label}>EMAIL</Text>
-          <TextInput
-            value={email}
-            onChangeText={setEmail}
-            placeholder="you@email.com"
-            placeholderTextColor={C.placeholder}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
-            editable={!disabled}
-            returnKeyType="go"
-            onSubmitEditing={sendResetCode}
-            style={styles.input}
-            testID="forgot-email"
-          />
-        </View>
-        <Pressable onPress={sendResetCode} disabled={disabled || !canSendReset} style={[styles.primaryBtn, { opacity: disabled || !canSendReset ? 0.6 : 1 }]} testID="forgot-send">
-          {busy === 'password' ? <ActivityIndicator color={C.accentInk} /> : <Text style={styles.primaryText}>Send reset code</Text>}
-        </Pressable>
-        <Pressable onPress={backToSignin} disabled={disabled} style={styles.forgotBtn} testID="forgot-back">
-          <Text style={styles.forgotText}>← Back to sign in</Text>
-        </Pressable>
+        {field('EMAIL', emailInput('forgot-email', sendResetCode))}
+        {submitButton(sendResetCode, canSendReset, 'Send reset code', 'forgot-send')}
+        {backLink('forgot-back')}
       </View>
     );
   } else if (mode === 'forgotConfirm') {
     form = (
       <View style={{ gap: 12 }} testID="forgot-confirm-form">
         <Text style={styles.formIntro}>Enter the code we emailed you and a new password.</Text>
-        <View>
-          <Text style={styles.label}>RESET CODE</Text>
+        {field(
+          'RESET CODE',
           <TextInput
             value={resetCode}
             onChangeText={setResetCode}
@@ -242,50 +248,21 @@ export default function Login() {
             editable={!disabled}
             style={styles.input}
             testID="forgot-code"
-          />
-        </View>
-        <View>
-          <Text style={styles.label}>NEW PASSWORD</Text>
-          {pwInput(newPass, setNewPass, 'forgot-new')}
-        </View>
-        <View>
-          <Text style={styles.label}>CONFIRM PASSWORD</Text>
-          {pwInput(confirmPass, setConfirmPass, 'forgot-confirm-pass', submitReset)}
-        </View>
-        <Pressable onPress={submitReset} disabled={disabled || !canReset} style={[styles.primaryBtn, { opacity: disabled || !canReset ? 0.6 : 1 }]} testID="forgot-submit">
-          {busy === 'password' ? <ActivityIndicator color={C.accentInk} /> : <Text style={styles.primaryText}>Reset password</Text>}
-        </Pressable>
-        <Pressable onPress={backToSignin} disabled={disabled} style={styles.forgotBtn} testID="forgot-back">
-          <Text style={styles.forgotText}>← Back to sign in</Text>
-        </Pressable>
+          />,
+        )}
+        {field('NEW PASSWORD', pwInput(newPass, setNewPass, 'forgot-new'))}
+        {field('CONFIRM PASSWORD', pwInput(confirmPass, setConfirmPass, 'forgot-confirm-pass', submitReset))}
+        {submitButton(submitReset, canReset, 'Reset password', 'forgot-submit')}
+        {backLink('forgot-back')}
       </View>
     );
   } else {
     form = (
       <View style={{ gap: 12 }} testID="signin-form">
-        <View>
-          <Text style={styles.label}>EMAIL</Text>
-          <TextInput
-            value={email}
-            onChangeText={setEmail}
-            placeholder="you@email.com"
-            placeholderTextColor={C.placeholder}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
-            editable={!disabled}
-            style={styles.input}
-            testID="login-email"
-          />
-        </View>
-        <View>
-          <Text style={styles.label}>PASSWORD</Text>
-          {pwInput(pass, setPass, 'login-password', logIn)}
-        </View>
+        {field('EMAIL', emailInput('login-email'))}
+        {field('PASSWORD', pwInput(pass, setPass, 'login-password', logIn))}
 
-        <Pressable onPress={logIn} disabled={disabled || !canSubmit} style={[styles.primaryBtn, { opacity: disabled || !canSubmit ? 0.6 : 1 }]} testID="login-submit">
-          {busy === 'password' ? <ActivityIndicator color={C.accentInk} /> : <Text style={styles.primaryText}>Log in</Text>}
-        </Pressable>
+        {submitButton(logIn, canSubmit, 'Log in', 'login-submit')}
 
         <Pressable onPress={startForgot} disabled={disabled} style={styles.forgotBtn} testID="login-forgot">
           <Text style={styles.forgotText}>Forgot password?</Text>

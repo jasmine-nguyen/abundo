@@ -25,6 +25,7 @@ import { installFakeServer } from './support/fakeServer';
 import { useTestQueryClient, renderLoaded } from './support/renderWithQueries';
 import { fillLoanForm, VALID_LOAN_FORM, type LoanFormValues } from './support/loanForm';
 import { startTaps } from './support/tap';
+import { expectScrollEdge, hostsOfType } from './support/layout';
 
 const server = installFakeServer();
 useTestQueryClient();
@@ -63,6 +64,13 @@ it('saves the facts (LVR as a fraction) and navigates back', async () => {
   // 80% entered → stored as the fraction 0.8; no goal date set → payoffGoalDate null.
   expect(saveLoanFacts).toHaveBeenCalledWith({ original: 600000, homeValue: 770000, lvr: 0.8, ratePct: 5.74, baseRepay: 1240, extra: 200, payoffGoalDate: null, depositTarget: null });
   expect(routerSpies.back).toHaveBeenCalled();
+});
+
+// ABU-99: content scrolling under the title gets a clean edge.
+it('scrolling the form draws the title bar edge, and scrolling back to the top removes it', async () => {
+  mountSpies();
+  await renderLoaded(<Loan />);
+  await expectScrollEdge(hostsOfType('RCTScrollView')[0]);
 });
 
 // ABU-86: two taps in one frame used to save twice and call router.back() twice, popping the

@@ -558,26 +558,13 @@ async function runCompleteNewPassword(newPassword: string): Promise<CompletePass
  * `onSuccess` or `inputVerificationCode`. Stateless (a fresh CognitoUser); never throws.
  */
 export async function requestPasswordReset(email: string): Promise<CompletePasswordResult> {
-  const clientId = appClientId();
-  const poolId = userPoolId();
-  if (!clientId || !poolId) return { ok: false, error: "Sign-in isn't set up. Check the app configuration." };
-  const username = email.trim().toLowerCase();
-  if (!username) return { ok: false, error: "Enter your email first." };
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const Cognito = require("amazon-cognito-identity-js");
-    const pool = new Cognito.CognitoUserPool({ UserPoolId: poolId, ClientId: clientId });
-    const user: CognitoUser = new Cognito.CognitoUser({ Username: username, Pool: pool });
-    return await new Promise<CompletePasswordResult>((resolve) => {
-      user.forgotPassword({
-        onSuccess: () => resolve({ ok: true }),
-        inputVerificationCode: () => resolve({ ok: true }),
-        onFailure: (err: unknown) => resolve({ ok: false, error: mapCognitoError(err) }),
-      });
+  return runPasswordReset(email, true, (user, resolve) => {
+    user.forgotPassword({
+      onSuccess: () => resolve({ ok: true }),
+      inputVerificationCode: () => resolve({ ok: true }),
+      onFailure: (err: unknown) => resolve({ ok: false, error: mapCognitoError(err) }),
     });
-  } catch (err) {
-    return { ok: false, error: mapCognitoError(err) };
-  }
+  });
 }
 
 /**
@@ -590,21 +577,32 @@ export async function confirmPasswordReset(
   code: string,
   newPassword: string,
 ): Promise<CompletePasswordResult> {
+  return runPasswordReset(email, false, (user, resolve) => {
+    user.confirmPassword(code.trim(), newPassword, {
+      onSuccess: () => resolve({ ok: true }),
+      onFailure: (err: unknown) => resolve({ ok: false, error: mapCognitoError(err) }),
+    });
+  });
+}
+
+// Shared by the two reset calls: config guard, email normalise, then a fresh CognitoUser.
+// The require and constructors stay inside the try so a throw still resolves an error.
+async function runPasswordReset(
+  email: string,
+  requireEmail: boolean,
+  start: (user: CognitoUser, resolve: (result: CompletePasswordResult) => void) => void,
+): Promise<CompletePasswordResult> {
   const clientId = appClientId();
   const poolId = userPoolId();
   if (!clientId || !poolId) return { ok: false, error: "Sign-in isn't set up. Check the app configuration." };
   const username = email.trim().toLowerCase();
+  if (requireEmail && !username) return { ok: false, error: "Enter your email first." };
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const Cognito = require("amazon-cognito-identity-js");
     const pool = new Cognito.CognitoUserPool({ UserPoolId: poolId, ClientId: clientId });
     const user: CognitoUser = new Cognito.CognitoUser({ Username: username, Pool: pool });
-    return await new Promise<CompletePasswordResult>((resolve) => {
-      user.confirmPassword(code.trim(), newPassword, {
-        onSuccess: () => resolve({ ok: true }),
-        onFailure: (err: unknown) => resolve({ ok: false, error: mapCognitoError(err) }),
-      });
-    });
+    return await new Promise<CompletePasswordResult>((resolve) => start(user, resolve));
   } catch (err) {
     return { ok: false, error: mapCognitoError(err) };
   }

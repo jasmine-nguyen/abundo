@@ -16,6 +16,7 @@ import { routerSpies, resetRouter } from './support/routerMock';
 import { queryClient } from '../queryClient';
 import { saveMilestonesSpy, showToastSpy, milestoneLabelAt } from './support/milestoneEditor';
 import { SAVED_MILESTONES } from './support/milestonePlan';
+import { expectScrollEdge, hostsOfType } from './support/layout';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
 
@@ -58,6 +59,16 @@ it('renders the live balance, the sprint plan, and usable equity', async () => {
   // array (asOf 2026-07-04 → Jul). A broken array swap would change the month name here.
   // WHIT-822: the pill is the shared "As of <day>" one, no hard-coded bank name.
   expect(within(screen.getByTestId('balance-freshness')).getByText('As of 4 Jul')).toBeTruthy();
+});
+
+// ABU-99: content scrolling under the title gets a clean edge.
+it.each([
+  ['the milestone page', () => <Milestone />],
+  ['the milestone editor', () => <MilestoneEdit />],
+  ['the home loan page', () => <Mortgage />],
+])('scrolling %s draws the title bar edge, and scrolling back to the top removes it', async (_page, page) => {
+  await renderWithQueries(page());
+  await expectScrollEdge(hostsOfType('RCTScrollView')[0]);
 });
 
 it('shows a waiting state before the live balance has loaded', async () => {

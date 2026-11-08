@@ -20,7 +20,7 @@ import { spyOnAlert } from './support/alertSpy';
 import { installFakeServer } from './support/fakeServer';
 import { renderWithQueries, useTestQueryClient } from './support/renderWithQueries';
 import { COFFEE } from './support/categories';
-import { styleOf } from './support/layout';
+import { expectScrollEdge, hostsOfType, styleOf } from './support/layout';
 
 const server = installFakeServer();
 useTestQueryClient();
@@ -84,4 +84,10 @@ it('user can cancel the confirm and the budget is kept', async () => {
   expect(mockDeleteBudget).not.toHaveBeenCalled();
   expect(routerSpies.back).not.toHaveBeenCalled();
   expect(screen.getByText('Delete budget')).toBeTruthy();
+});
+
+// ABU-99: content scrolling under the title gets a clean edge.
+it('scrolling the budget page draws the title bar edge, and scrolling back to the top removes it', async () => {
+  await renderWithQueries(<BudgetDetail />);
+  await expectScrollEdge(hostsOfType('RCTScrollView')[0]);
 });

@@ -13,6 +13,7 @@ import { seedHubWith } from './support/goalsScreen';
 import { GOAL_TODAY, GOAL_START } from './support/goalPace';
 import { routerSpies, setParams, resetRouter } from './support/routerMock';
 import type { GoalRecord } from '../api';
+import { expectScrollEdge, hostsOfType } from './support/layout';
 
 jest.mock('../motion/ScrollChromeHeader', () => require('./support/scrollChromeHeaderMock').scrollChromeHeaderMockModule());
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
@@ -112,4 +113,11 @@ describe('goal page milestones', () => {
     await fireEvent.press(screen.getByTestId('goal-balance-buf'));
     expect(mockOpenGoalBalance).toHaveBeenCalledWith('buf');
   });
+});
+
+// ABU-99: content scrolling under the title gets a clean edge.
+it('scrolling the goal page draws the title bar edge, and scrolling back to the top removes it', async () => {
+  setParams({ id: 'ef 1' });
+  await renderWithQueries(<GoalDetail />);
+  await expectScrollEdge(hostsOfType('RCTScrollView')[0]);
 });

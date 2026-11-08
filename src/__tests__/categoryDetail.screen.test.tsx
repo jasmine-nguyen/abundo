@@ -12,6 +12,7 @@ import { useTestQueryClient, renderWithQueries, refreshInAct, WithQueries } from
 import { resetAuth } from './support/authMock';
 import { setParams, resetRouter } from './support/routerMock';
 import { queryClient } from '../queryClient';
+import { expectScrollEdge, hostsOfType } from './support/layout';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
 jest.mock('expo-router', () => require('./support/routerMock').routerMockModule());
@@ -118,6 +119,12 @@ it('renders the category name, the total card, and the grouped transactions', as
   expect(screen.getByText('1 transaction')).toBeTruthy();
   expect(screen.getByText('Wed 1 Jul')).toBeTruthy();           // date group
   expect(screen.getByText('ST Ali')).toBeTruthy();              // the row
+});
+
+// ABU-99: content scrolling under the title gets a clean edge.
+it('scrolling the list draws the title bar edge, and scrolling back to the top removes it', async () => {
+  await renderWithQueries(<CategoryDetail />);
+  await expectScrollEdge(hostsOfType('RCTScrollView')[0]);
 });
 
 it('shows the pending line only when there is pending spend', async () => {

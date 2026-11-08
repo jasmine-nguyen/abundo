@@ -23,6 +23,7 @@ import { installFakeServer, seedFeedPage } from './support/fakeServer';
 import { GROCERIES_TOP_RECORD } from './support/categories';
 import { renderWithQueries, useTestQueryClient } from './support/renderWithQueries';
 import { openOverlays } from './support/openOverlays';
+import { expectScrollEdge, hostsOfType } from './support/layout';
 
 const server = installFakeServer();
 useTestQueryClient();
@@ -79,6 +80,13 @@ it('does not badge a Savings category as "budgeted", even with a phantom target 
   await renderWithQueries(<CategoryList />);
   expect(screen.getByText('Nest Egg')).toBeTruthy();          // the category still lists...
   expect(screen.queryAllByText('budgeted')).toHaveLength(1);  // ...but only groceries is badged
+});
+
+// ABU-99: content scrolling under the title gets a clean edge.
+it('scrolling the Categories list draws the title bar edge, and scrolling back to the top removes it', async () => {
+  server.seed('/categories', [INCOME_CAT, GROCERIES_TOP_RECORD]);
+  await renderWithQueries(<CategoryList />);
+  await expectScrollEdge(hostsOfType('RCTScrollView')[0]);
 });
 
 describe('Categorize picker (WHIT-158)', () => {
