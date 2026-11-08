@@ -50,6 +50,13 @@ describe('confirmPasswordReset', () => {
     expect(mockConfirmPassword).toHaveBeenCalledWith('123456', 'Str0ng#Pass', expect.anything());
   });
 
+  // [A3] the confirm call uses the same Cognito username as the request call.
+  it('normalises the email (trim + lower-case) for the Cognito username', async () => {
+    mockConfirmPassword.mockImplementation((_code, _pw, cb) => cb.onSuccess!());
+    await loadAuth().confirmPasswordReset('  Me@X.com ', '123456', 'Str0ng#Pass');
+    expect(mockUserCtor).toHaveBeenCalledWith(expect.objectContaining({ Username: 'me@x.com' }));
+  });
+
   it('maps a wrong code to a friendly error', async () => {
     mockConfirmPassword.mockImplementation((_c, _p, cb) => cb.onFailure!({ code: 'CodeMismatchException' }));
     await expect(loadAuth().confirmPasswordReset('me@x.com', '000000', 'Str0ng#Pass')).resolves.toEqual({
@@ -57,4 +64,23 @@ describe('confirmPasswordReset', () => {
       error: expect.stringMatching(/code isn.t right/i),
     });
   });
+});
+
+const RESET_CALLS: [string, () => Promise<unknown>][] = [
+  ['requestPasswordReset', () => loadAuth().requestPasswordReset('me@x.com')],
+  ['confirmPasswordReset', () => loadAuth().confirmPasswordReset('me@x.com', '123456', 'Str0ng#Pass')],
+];
+
+// [A1] no user pool configured: a setup error, and no Cognito user is built.
+it.each(RESET_CALLS)('%s without a user pool resolves the setup error', async (_name, call) => {
+  clearCognitoEnv();
+  setCognitoEnv();
+  await expect(call()).resolves.toEqual({ ok: false, error: "Sign-in isn't set up. Check the app configuration." });
+  expect(mockUserCtor).not.toHaveBeenCalled();
+});
+
+// [A2] both are documented as never throwing: an SDK constructor throw resolves an error.
+it.each(RESET_CALLS)('%s resolves an error, never rejects, when the SDK throws', async (_name, call) => {
+  mockUserCtor.mockImplementation(() => { throw new TypeError('crypto.getRandomValues is not a function'); });
+  await expect(call()).resolves.toEqual({ ok: false, error: expect.any(String) });
 });

@@ -48,6 +48,15 @@ it('mismatched passwords show an error and do NOT call completeNewPassword', asy
   expect(routerSpies.replace).not.toHaveBeenCalled();
 });
 
+// [A4] "← Back to sign in" leaves the set-password step.
+it('Back to sign in returns to the sign-in form without setting a password', async () => {
+  const api = await render(<Login />);
+  await reachNewPasswordForm(api);
+  await fireEvent.press(api.getByTestId('newpass-back'));
+  expect(api.getByTestId('signin-form')).toBeTruthy();
+  expect(mockCompleteNewPassword).not.toHaveBeenCalled();
+});
+
 it('matching passwords call completeNewPassword and enter the app on success', async () => {
   mockCompleteNewPassword.mockResolvedValue({ ok: true });
   const api = await render(<Login />);
