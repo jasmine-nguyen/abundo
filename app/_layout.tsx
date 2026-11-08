@@ -20,6 +20,7 @@ import { registerForPushNotificationsAsync, registerPushTokenRotation } from '..
 import { AuthGate } from '../src/AuthGate';
 import { NotificationRouter } from '../src/components/NotificationRouter';
 import { useReduceMotion } from '../src/motion/useReduceMotion';
+import { useIsAuthed } from '../src/queries';
 import { stackScreenLayout } from '../src/components/ReadableColumn';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -57,21 +58,26 @@ function useAppFonts(): boolean {
 export default function RootLayout() {
   const ready = useAppFonts();
   const reduceMotion = useReduceMotion();
+  const authed = useIsAuthed();
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});
   }, [ready]);
 
-  // Once per launch: ask notification permission + register this device's push
-  // token. Best-effort (never throws); a no-op on web/simulator/denial. Also install
-  // a rotation listener (WHIT-145) so a token that rotates mid-session re-registers
-  // without waiting for the next launch; remove it on unmount (the listener is
-  // additive, so it must not stack).
+  // Rotation listener (WHIT-145): a token that rotates mid-session re-registers without
+  // waiting for the next launch. Installed once, removed on unmount (it's additive).
   useEffect(() => {
-    registerForPushNotificationsAsync();
     const rotationSub = registerPushTokenRotation();
     return () => rotationSub?.remove();
   }, []);
+
+  // Register this device's push token on every sign-in (login, unlock or restore):
+  // registration needs the login token, so a pre-login attempt fails (ABU-38).
+  // Idempotent on the server. Best-effort (never throws); a no-op on web/simulator/denial.
+  useEffect(() => {
+    if (!authed) return;
+    registerForPushNotificationsAsync();
+  }, [authed]);
 
   if (!ready) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
 
