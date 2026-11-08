@@ -81,7 +81,7 @@ export default function Accounts() {
       )}
 
       {!showSpinner && !showError && accounts.length > 0 && (
-        <View style={{ marginTop: 14 }}>
+        <View>
           {accounts.map((a) => {
             const color = accountAccent(a.id);
             // WHIT-212: the live balance from the poller-fed query. Absent until the account's

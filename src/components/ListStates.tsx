@@ -83,8 +83,11 @@ export function StaleDataLine({ idPrefix, error, updatedAt, showUpdated, bankSyn
       {bankSynced.length > 0 && <BankSyncSummary idPrefix={idPrefix} behind={behind} />}
     </Text>
   );
-  if (bankSynced.length === 0) return line;
-  return <BankSyncButton idPrefix={idPrefix} lead={lead} behind={behind} accounts={bankSynced}>{line}</BankSyncButton>;
+  return (
+    <View style={styles.staleLine}>
+      {bankSynced.length === 0 ? line : <BankSyncButton idPrefix={idPrefix} lead={lead} behind={behind} accounts={bankSynced}>{line}</BankSyncButton>}
+    </View>
+  );
 }
 
 function behindText(behind: number) {
@@ -129,6 +132,9 @@ function BankSyncButton({ idPrefix, lead, behind, accounts, children }: {
 const styles = StyleSheet.create({
   rowsState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60, gap: 14 },
   stateText: { fontFamily: FONT.body, fontSize: 14.5, color: C.textMid, textAlign: 'center' },
-  staleText: { fontFamily: FONT.body, fontSize: 12.5, fontWeight: '500', color: C.textDim, textAlign: 'center', marginTop: 4 },
+  // About 30pt shows between the title and the line, and between the line and the content: the
+  // padding plus the empty space the title and this text leave around their letters.
+  staleLine: { paddingTop: 14, paddingBottom: 15 },
+  staleText: { fontFamily: FONT.body, fontSize: 12.5, fontWeight: '500', color: C.textDim, textAlign: 'center' },
   bankSyncDot: { color: C.warn },
 });
