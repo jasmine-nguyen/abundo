@@ -2,7 +2,7 @@
 // reaches the server intact (every reserved URL character encoded), and [A7] the whole-history
 // search gets the long 30s timeout, not the 15s default. fetch is mocked; no network.
 import { it, expect, jest, beforeEach, afterEach } from '@jest/globals';
-import { API_BASE as API, stubFetch } from './support/fetchStub';
+import { API_BASE as API, okJson, stubFetch } from './support/fetchStub';
 import { fetchTransactionsSearch } from '../api';
 
 jest.mock('../auth', () => require('./support/authMock').authTokenSpyModule());
@@ -18,7 +18,7 @@ beforeEach(() => {
 afterEach(() => { jest.useRealTimers(); });
 
 it('[A6] encodes & = # + % ? / space and non-ASCII so the server sees exactly what was typed', async () => {
-  fetchMock.mockReturnValue(Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ transactions: [], truncated: false }) }));
+  fetchMock.mockReturnValue(okJson({ transactions: [], truncated: false }));
   const typed = 'B&W 50%+off #1 a=b?/ café';
 
   await fetchTransactionsSearch('uncategorized', typed);

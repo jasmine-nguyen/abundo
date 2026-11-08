@@ -2,7 +2,7 @@
 // endpoint, the method / path / time limit / body the old hand-written fetches sent, so a change to
 // `request()` or to one endpoint's declaration can't quietly move them.
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
-import { API_BASE as BASE, stubFetch } from './support/fetchStub';
+import { API_BASE as BASE, okJson, stubFetch } from './support/fetchStub';
 
 jest.mock('../auth', () => require('./support/authMock').authTokenSpyModule());
 
@@ -18,8 +18,7 @@ const realSetTimeout = global.setTimeout;
 beforeEach(() => {
   mockGetAuthToken.mockReset();
   mockGetAuthToken.mockResolvedValue('tok');
-  fetchMock = stubFetch(() =>
-    Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ count: 0 }) }));
+  fetchMock = stubFetch(() => okJson({ count: 0 }));
   timers = [];
   // Record every timer's delay (the fetch abort timer, then the body-read timer) without firing it.
   (global as unknown as { setTimeout: unknown }).setTimeout = ((_fn: () => void, ms: number) => {
@@ -73,12 +72,12 @@ describe('[A5] signed out → every endpoint rejects "Not signed in" and never h
 
 describe('[A8] fetchUncategorizedCount still checks the number after the read', () => {
   it.each([[{ count: 'x' }], [{}], [null]])('rejects a malformed body %j', async (body) => {
-    fetchMock.mockReturnValue(Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) }));
+    fetchMock.mockReturnValue(okJson(body));
     await expect(api.fetchUncategorizedCount()).rejects.toThrow();
   });
 
   it('returns the count', async () => {
-    fetchMock.mockReturnValue(Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ count: 7 }) }));
+    fetchMock.mockReturnValue(okJson({ count: 7 }));
     await expect(api.fetchUncategorizedCount()).resolves.toBe(7);
   });
 });

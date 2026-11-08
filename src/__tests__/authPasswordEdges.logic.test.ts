@@ -10,6 +10,7 @@ import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals
 import {
   REFRESH_KEY,
   METHOD_KEY,
+  callsFor,
   clearCognitoEnv,
   fakeSession,
   keychainSpies,
@@ -145,7 +146,7 @@ describe('SRP InitiateAuth refresh — failure modes', () => {
       json: async () => ({ AuthenticationResult: { IdToken: 'ID_NEW', ExpiresIn: 3600, RefreshToken: 'ROTATED' } }),
     });
     await expect(auth.getAuthToken()).resolves.toBe('ID_NEW');
-    const refreshWrites = mockSetItem.mock.calls.filter((c) => c[0] === REFRESH_KEY).map((c) => c[1]);
+    const refreshWrites = callsFor(mockSetItem, REFRESH_KEY).map((c) => c[1]);
     expect(refreshWrites[refreshWrites.length - 1]).toBe('ROTATED');
   });
 });

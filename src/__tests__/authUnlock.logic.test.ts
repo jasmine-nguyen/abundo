@@ -54,7 +54,7 @@ describe('guarded storage options', () => {
     expect(write[2]).toEqual({});
     // WHIT-170: the delete-then-create dance is guarded-only — an unguarded write
     // never prompts, so it must NOT delete the key first.
-    expect(mockDeleteItem.mock.calls.filter((c) => c[0] === REFRESH_KEY)).toHaveLength(0);
+    expect(callsFor(mockDeleteItem, REFRESH_KEY)).toHaveLength(0);
   });
 
   it('stores GUARDED (requireAuthentication) when the device supports biometrics', async () => {
