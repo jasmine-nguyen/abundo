@@ -8,7 +8,7 @@
 // never reviewed for user-facing wording. This sweeps every exported endpoint against a not-OK
 // response that DOES carry an `error` body.
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import { stubFetch } from './support/fetchStub';
+import { okJson, stubFetch } from './support/fetchStub';
 
 jest.mock('../auth', () => require('./support/authMock').authTokenSpyModule());
 
@@ -111,8 +111,7 @@ describe('[A12] the sweep really covers every endpoint', () => {
 
 describe('[A13] every request sends the sign-in header, and Content-Type only with a body', () => {
   it.each(NAMES)('%s', async (name) => {
-    fetchMock.mockReturnValue(
-      Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ count: 0 }) }));
+    fetchMock.mockReturnValue(okJson({ count: 0 }));
     await CALLS[name]().catch(() => undefined);
     const init = fetchMock.mock.calls[0][1] as { headers: Record<string, string>; body?: unknown };
     expect('Content-Type' in init.headers).toBe(init.body !== undefined);
