@@ -522,7 +522,8 @@ interface ScreenQuery {
 function refreshStatus(queries: ScreenQuery[]): { refreshError: unknown; updatedAt: number } {
   const failed = queries.find((q) => q.isRefetchError);
   const loadTimes = queries.map((q) => q.dataUpdatedAt).filter((time) => time > 0);
-  const updatedAt = loadTimes.length > 0 ? Math.min(...loadTimes) : 0;  return { refreshError: failed ? failed.error : null, updatedAt };
+  const updatedAt = loadTimes.length > 0 ? Math.min(...loadTimes) : 0;
+  return { refreshError: failed ? failed.error : null, updatedAt };
 }
 // TanStack results are new objects every render, so focus callbacks read them through a ref
 // to keep a stable identity — otherwise each redraw reruns the focus refetch (WHIT-668).

@@ -272,7 +272,7 @@ it('lifts only the over-budget row; a fully used mortgage keeps its place and no
 // ABU-122 — under a budgeted parent, every sub-category without its own target is listed as a
 // slim "$X spent" row (no bar, no "left"); the hero still shows the parent-only numbers, and a
 // tap opens that sub-category's transactions for this pay cycle.
-it('lists the untargeted sub-categories under their budgeted parent and opens their transactions', async () => {
+function seedOneOffs() {
   const lifestyle = { bucket: 'Lifestyle', icon: 'gift' };
   seedBudgetsTab(server, { oneoffs: { target: 450, posted: 20, pending: 4 } }, [
     { id: 'oneoffs', name: 'One-offs', ...lifestyle },
@@ -280,6 +280,10 @@ it('lists the untargeted sub-categories under their budgeted parent and opens th
     { id: 'gifts', name: 'Gifts', parent: 'oneoffs', ...lifestyle },
   ]);
   server.seed('/breakdown', { travel: { posted: 20, pending: 4 } });
+}
+
+it('lists the untargeted sub-categories under their budgeted parent and opens their transactions', async () => {
+  seedOneOffs();
   await renderBudgets();
 
   const travel = await screen.findByTestId('budget-row-travel');
@@ -296,4 +300,27 @@ it('lists the untargeted sub-categories under their budgeted parent and opens th
   await fireEvent.press(travel);
   expect(routerSpies.push).toHaveBeenCalledWith('/category/travel?cycle=0');
   expect(routerSpies.push).not.toHaveBeenCalledWith('/budget/travel');
+});
+
+// [A3] Until the spend-by-category read answers, the sub-rows stay hidden instead of reading "$0.00 spent".
+it('shows the sub-rows only once their spend has loaded, never a false $0', async () => {
+  seedOneOffs();
+  const held = server.hold('/breakdown');
+  await renderBudgets();
+  await screen.findByTestId('budget-row-oneoffs');
+  expect(screen.queryByTestId('budget-row-travel')).toBeNull();
+  expect(screen.queryByTestId('budget-row-gifts')).toBeNull();
+  await act(async () => { held.release(); });
+  expect(within(await screen.findByTestId('budget-row-travel')).getByText('$24.00 spent')).toBeTruthy();
+  expect(screen.getByTestId('budget-row-gifts')).toBeTruthy();
+});
+
+// [A5] A pull-to-refresh re-reads the sub-categories' spend too.
+it("a pull-to-refresh updates a sub-row's spend", async () => {
+  seedOneOffs();
+  await renderBudgets();
+  expect(within(await screen.findByTestId('budget-row-gifts')).getByText('$0.00 spent')).toBeTruthy();
+  server.seed('/breakdown', { travel: { posted: 20, pending: 4 }, gifts: { posted: 15, pending: 0 } });
+  await pullAndSettle();
+  expect(within(screen.getByTestId('budget-row-gifts')).getByText('$15.00 spent')).toBeTruthy();
 });

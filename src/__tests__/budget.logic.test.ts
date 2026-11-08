@@ -199,6 +199,31 @@ describe('budgetViews — untargeted sub-categories (ABU-122)', () => {
     expect(totals).toEqual(bareTotals);
     expect(totals).toMatchObject({ totBudget: 650, totSpent: 114, totPending: 19 });
   });
+
+  // [A1] An untargeted child of a budgeted SUB nests under that sub, one level deeper.
+  it('an untargeted child of a budgeted sub nests under the sub at depth 2, before the parent\'s own untargeted subs', () => {
+    const { rows } = budgetViews(makeState({
+      categories: [
+        cat({ id: 'car', name: 'Car', bucket: 'Living', parent: null }),
+        cat({ id: 'parking', name: 'Parking', bucket: 'Living', parent: 'car' }),
+        cat({ id: 'street', name: 'Street', bucket: 'Living', parent: 'parking' }),
+        cat({ id: 'fuel', name: 'Fuel', bucket: 'Living', parent: 'car' }),
+      ],
+      budgets: [budget({ id: 'car', budget: 200 }), budget({ id: 'parking', budget: 50 })],
+      breakdown: { street: spend({ posted: 7, pending: 0 }) },
+    }));
+    expect(rows.map((r) => [r.id, r.depth, r.parentId])).toEqual([
+      ['car', 0, null], ['parking', 1, 'car'], ['street', 2, 'parking'], ['fuel', 1, 'car'],
+    ]);
+    expect(rows[2].spentLabel).toBe('$7.00 spent');
+  });
+
+  // [A2] While the spend read hasn't loaded (breakdown undefined) no sub-row shows, so never a false "$0.00 spent".
+  it('categories without a loaded breakdown → no untargeted rows', () => {
+    const { breakdown: _b, ...loading } = state;
+    expect(budgetViews({ ...loading, breakdown: undefined }).rows.map((r) => r.id))
+      .toEqual(['car', 'parking', 'oneoffs', 'salary']);
+  });
 });
 
 describe('budget rows and detail — today tick and slim rows', () => {
