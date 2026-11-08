@@ -20,13 +20,12 @@ import {
   refreshAiInsights, generateAiInsights,
 } from './support/insightsScreen';
 import { GROCERIES_RECORD } from './support/categories';
-import { styleOf, sharedHost, xmlsIn } from './support/layout';
+import { styleOf, sharedHost, xmlsIn, isWithin, expectStacked } from './support/layout';
 import { pullAndSettle } from './support/pull';
 import { pinToday } from './support/clock';
 import { GLYPH, ICON } from '../icons';
 import { C, tint } from '../theme';
 import { HERO_BIG_MAX_SCALE, LARGE_TEXT_MAX_SCALE } from '../hooks/useLargeText';
-import { READABLE_MAX_WIDTH } from '../hooks/useWideLayout';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
 jest.mock('../hooks/useAiInsights', () => require('./support/insightsScreen').useAiInsightsMockModule());
@@ -58,6 +57,8 @@ const TWO_ROWS = { coffee: { posted: 20, pending: 5 }, groceries: posted(80) };
 function seedBreakdown(wire: Parameters<typeof breakdownWire>[0], categories: unknown[] = CATS) {
   seedInsights(server, { breakdown: breakdownWire(wire), categories });
 }
+
+const AI_READY = { summary: 'You are pacing well.', suggestions: ['Trim $20 from Coffee'], generated_at: 't', cycle_start: '2026-06-25', cached: false };
 
 const breakdownReads = () => server.sentUnder('GET', '/breakdown').length;
 
@@ -104,9 +105,7 @@ it('caps each row amount to one line at the shared large-text limit', async () =
 
 // ABU-76: the AI card's text stops growing at the row cap, and "Worth a look" wraps inside the card.
 it('caps the AI card text at the shared large-text limit and lets its heading wrap', async () => {
-  setAi({
-    insights: { summary: 'You are pacing well.', suggestions: ['Trim $20 from Coffee'], generated_at: 't', cycle_start: '2026-06-25', cached: false },
-  });
+  setAi({ insights: AI_READY });
   await renderInsights();
   const texts = ['👀', 'Worth a look', 'You are pacing well.', 'Trim $20 from Coffee', /Re-analysing sends/, 'Ask a follow-up →'];
   for (const text of texts) {
@@ -212,16 +211,86 @@ it('renders the hero total', async () => {
   expect(screen.getByTestId('insights-hero-total').props.children).toBe('$105');
 });
 
-// [A3] ABU-113: on the Duo's wide inner screen the tab sits in the readable column; a phone is uncapped.
-it.each([[true, READABLE_MAX_WIDTH], [false, undefined]])('wide %s → the page is capped at %s', async (wide, cap) => {
-  mockWide = wide;
-  seedBreakdown({ spend: TWO_ROWS });
-  await renderInsights();
-  const caps: unknown[] = [];
-  for (let host = screen.getByTestId('insights-hero-total').parent; host; host = host.parent) {
-    caps.push(styleOf(host).maxWidth);
+// --- ABU-126: on the Duo's wide inner screen Insights fills the width in two rows of two columns ---
+
+describe('Insights wide layout', () => {
+  const hero = () => screen.getByTestId('insights-hero-total').parent!;
+
+  // The nearest ancestor of `node` laid out as a row, inside the scroll content (null if none).
+  function rowAbove(node: TestInstance) {
+    for (let host = node.parent; host && host.type !== 'RCTScrollView'; host = host.parent) {
+      if (styleOf(host).flexDirection === 'row') return host;
+    }
+    return null;
   }
-  expect(caps.find((maxWidth) => maxWidth !== undefined)).toBe(cap);
+
+  // `left` and `right` sit in the first and second columns of one row; returns that row.
+  function expectColumns(left: TestInstance, right: TestInstance) {
+    const row = sharedHost(left, right);
+    expect(styleOf(row).flexDirection).toBe('row');
+    const column = (node: TestInstance) => row.children.findIndex((child) => typeof child !== 'string' && isWithin(node, child));
+    expect([column(left), column(right)]).toEqual([0, 1]);
+    return row;
+  }
+
+  beforeEach(() => {
+    mockWide = true;
+    setAi({ insights: AI_READY });
+    seedBreakdown({ spend: TWO_ROWS });
+  });
+
+  it('This cycle: full width, hero beside "Worth a look", donut and earned-vs-spent beside the category rows', async () => {
+    await renderInsights();
+    for (let host: TestInstance | null = hero(); host; host = host.parent) expect(styleOf(host).maxWidth).toBeUndefined();
+    const top = expectColumns(hero(), screen.getByText('Worth a look'));
+    const lower = expectColumns(screen.getByTestId('insights-donut'), screen.getByText('Groceries'));
+    expect(lower).not.toBe(top);
+    expectColumns(screen.getByTestId('insights-earned-spent'), screen.getByText('Groceries'));
+    expect(styleOf(hero()).flex).toBe(1);
+  });
+
+  // [A1] The two top cards stretch to one height and start level, so nothing may sit above
+  // the hero in its column: a cycle switch there makes "Worth a look" taller by the switch.
+  it('This cycle: the hero and "Worth a look" are the only things in the top row', async () => {
+    await renderInsights();
+    const top = expectColumns(hero(), screen.getByText('Worth a look'));
+    expect(isWithin(screen.getByTestId('insights-cycle-current'), top)).toBe(false);
+  });
+
+  it('Last cycle: no "Worth a look", so the hero spans the full top row', async () => {
+    await renderInsights();
+    await showLastCycle();
+    expect(screen.queryByText('Worth a look')).toBeNull();
+    expect(rowAbove(hero())).toBeNull();
+  });
+
+  it('an empty cycle shows the empty text at full width, not beside a blank column', async () => {
+    seedBreakdown({});
+    await renderInsights();
+    expect(rowAbove(screen.getByText('No spending yet this pay cycle.'))).toBeNull();
+  });
+
+  it('at very large text the two rows still render and a spending row stacks', async () => {
+    mockLarge = true;
+    await renderInsights();
+    expectColumns(hero(), screen.getByText('Worth a look'));
+    expectColumns(screen.getByTestId('insights-donut'), screen.getByText('Groceries'));
+    expectStacked(screen.getByText('Cafes & Coffee'), screen.getByText('$25'));
+  });
+
+  it('a phone keeps the one stacked column in the same order', async () => {
+    mockWide = false;
+    await renderInsights();
+    const nodes = [
+      hero(), screen.getByText('Worth a look'), screen.getByTestId('insights-donut'),
+      screen.getByTestId('insights-earned-spent'), screen.getByText('Groceries'),
+    ];
+    expect(rowAbove(hero())).toBeNull();
+    for (const node of nodes.slice(1)) expect(styleOf(sharedHost(hero(), node)).flexDirection).not.toBe('row');
+    const order = screen.container.queryAll(() => true);
+    const positions = nodes.map((node) => order.indexOf(node));
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  });
 });
 
 // --- ABU-62: the header line, pull to refresh and the day of the pay cycle ---
@@ -355,9 +424,7 @@ describe('hero states (no false $0)', () => {
 describe('breakdown and AI fail independently', () => {
   it('breakdown in error (rows gone, hero "—") while AI advice exists → AI card still fully renders', async () => {
     server.fail('/breakdown', 500);
-    setAi({
-      insights: { summary: 'You are pacing well.', suggestions: ['Trim $20 from Coffee'], generated_at: 't', cycle_start: '2026-06-25', cached: false },
-    });
+    setAi({ insights: AI_READY });
     await renderInsights();
     expect(screen.getByTestId('insights-error')).toBeTruthy();
     expect(screen.getByText("Couldn't load")).toBeTruthy();

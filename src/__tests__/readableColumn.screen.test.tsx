@@ -1,4 +1,4 @@
-// ABU-113 — on a wide screen (the iPhone Duo's inner screen) Insights and every full-screen page sit
+// ABU-113 — on a wide screen (the iPhone Duo's inner screen) every full-screen page sits
 // in a centred column of readable width; the screen edges' safe insets shrink by the gutter beside
 // the column. Narrow screens are unchanged. The root stack wraps every page but the tabs and the
 // index in that column.
