@@ -25,9 +25,9 @@ import { useHeaderSidePadding, usePageSidePadding } from '../hooks/useHeaderSide
 export const HEADER_BODY_HEIGHT = 58;
 
 // Bottom padding that keeps list content clear of the floating (absolute) tab bar. The
-// bar's measured height is ~67–100px; this is the comfortable gap above it, shared by
+// bar's measured height is ~53–86px; this is the comfortable gap above it, shared by
 // every tab list so the number lives in exactly one place.
-export const TAB_BAR_CLEARANCE = 120;
+export const TAB_BAR_CLEARANCE = 106;
 
 // Extra bottom padding so the last row of a tab list can scroll clear of the floating round Ask
 // button that sits above the tab bar (card 609).
