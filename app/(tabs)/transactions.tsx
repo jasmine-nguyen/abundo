@@ -180,8 +180,7 @@ export default function Transactions() {
   ), []);
   // ABU-110: on a wide screen a row's detail opens in the pane beside the list.
   const pane = useOpenDetail(detailHref);
-  const paneTransaction = pane.selected;
-  const paneId = paneTransaction?.transaction_id;
+  const paneId = pane.selected?.transaction_id;
   const renderItem = useCallback(({ item }: { item: Transaction }) => (
     <TransactionRow
       t={item}
@@ -394,7 +393,7 @@ export default function Transactions() {
   return (
     <TwoPane
       list={list}
-      detail={paneTransaction && paneId && <TransactionDetailView key={paneId} id={paneId} onClose={() => pane.close(paneTransaction)} />}
+      detail={paneId && <TransactionDetailView key={paneId} id={paneId} onClose={pane.close} />}
       empty={<EmptyState icon={<Glyph name="search" size={30} color={C.textDim} />} iconBackground={C.neutralWash} title="Select a transaction" sub="Its details show here." />}
     />
   );

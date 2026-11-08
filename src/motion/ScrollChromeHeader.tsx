@@ -18,16 +18,19 @@ import { nextNavBarsState } from './navBarsVisibility';
 import { TITLE_MAX_SCALE } from '../hooks/useLargeText';
 import { useHeaderSidePadding, usePageSidePadding } from '../hooks/useHeaderSidePadding';
 
+// Gap between the top safe area and every screen's header row, shared by tabs and detail pages.
+export const HEADER_TOP_GAP = 16;
+
 // A tab screen's header is a fixed-height row (a ~40px action button) with paddingTop
-// insets.top + 6 and paddingBottom 12. headerHeight = insets.top + HEADER_BODY_HEIGHT is
+// insets.top + HEADER_TOP_GAP and paddingBottom 12. headerHeight = insets.top + HEADER_BODY_HEIGHT is
 // used for BOTH the list's top inset (content clears the floating header at rest) and the
 // hidden-state slide distance (header goes fully off-screen).
-export const HEADER_BODY_HEIGHT = 58;
+export const HEADER_BODY_HEIGHT = HEADER_TOP_GAP + 52;
 
 // Bottom padding that keeps list content clear of the floating (absolute) tab bar. The
-// bar's measured height is ~53–86px; this is the comfortable gap above it, shared by
+// bar's measured height is ~49–84px; this is the comfortable gap above it, shared by
 // every tab list so the number lives in exactly one place.
-export const TAB_BAR_CLEARANCE = 106;
+export const TAB_BAR_CLEARANCE = 114;
 
 // Extra bottom padding so the last row of a tab list can scroll clear of the floating round Ask
 // button that sits above the tab bar (card 609).
@@ -126,7 +129,7 @@ export function ScrollChromeHeader<S extends Section>({
       <Animated.View
         testID="screen-header"
         onLayout={(e) => setMeasuredHeight(e.nativeEvent.layout.height)}
-        style={[floatingHeaderStyle, { paddingTop: insets.top + 6, ...sidePadding }, headerStyle]}
+        style={[floatingHeaderStyle, { paddingTop: insets.top + HEADER_TOP_GAP, ...sidePadding }, headerStyle]}
       >
         <View style={styles.titleRow}>
           <SettingsButton />

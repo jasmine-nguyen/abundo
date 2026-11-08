@@ -24,6 +24,8 @@ A test is only worth keeping if it would fail when the production code breaks.
 - Never assert against a value a test fixture or helper re-implements — assert
   against the real, current exported production function / API. A test that passes
   whether or not the bug exists is worthless; don't write it.
+- Write only behaviour tests: each checks something a user or caller would notice.
+  A test that scans source text, pins a constant, or exists only for coverage is not one.
 - If the thing you want to test is trapped inside a component and unreachable, say
   so and propose extracting a pure exported function — don't write a test that
   proves nothing.

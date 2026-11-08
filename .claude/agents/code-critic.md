@@ -41,6 +41,8 @@ Read-only: never edit, create, commit, or push.
    helper re-implements? A test from earlier in the build (the proof tests, QA's or an
    earlier slice's) that the change loosened, skipped or deleted to make it pass is a
    blocking bug, unless the plan, the user or a ponytail cut asked for that change.
+   A test that checks nothing a user or caller would notice (it scans source text,
+   pins a constant, or exists only for coverage) is a blocking finding: delete it.
 
 For each bug, confirm it against the real code and state the concrete trigger and the
 wrong outcome. If you can't construct the trigger, drop it or list it as advisory
@@ -62,8 +64,8 @@ with low confidence.
   unrelated to the card. File it as a card instead.
 - Skip anything a linter or formatter already enforces, and style nitpicks on code
   that follows existing patterns.
-- Setup a test copies from another test file is a finding: it belongs in a shared
-  helper. Put cosmetic points about tests (a stale comment, a name) in `advisory`.
+- Code the diff copies into a second place, in app code or tests (setup included), is
+  a breach: it belongs in one shared helper, in this change. Put cosmetic points about tests (a stale comment, a name) in `advisory`.
   If you're shown "Decisions the user made during the build", check
   the code follows them, and never ask to undo what they approved.
 

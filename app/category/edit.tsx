@@ -215,7 +215,7 @@ export default function CategoryEdit() {
   );
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1 }}>
       <Header title={categoryId ? 'Edit category' : 'New category'} divider={edge.scrolled} />
       <ScrollView
         {...edge.scrollProps}

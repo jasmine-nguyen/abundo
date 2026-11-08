@@ -74,14 +74,14 @@ export function BudgetDetailView({ id, onClose }: { id: string; onClose?: () => 
   // now shows its error on payCycleError), so blanking here only guards a direct deep-link.
   if (!bd || d.payCycleError) {
     return (
-      <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+      <View style={{ flex: 1 }}>
         <Header title="Budget" back={!embedded} />
       </View>
     );
   }
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1 }}>
       <Header
         title="Budget"
         divider={edge.scrolled}

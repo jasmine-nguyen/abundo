@@ -94,11 +94,10 @@ export default function Settings() {
   };
 
   const pane = useOpenDetail(settingsHref);
-  const paneId = pane.selected;
-  const Page = paneId && SETTINGS_PAGES[paneId];
+  const Page = pane.selected && SETTINGS_PAGES[pane.selected];
 
   const list = (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1 }}>
       <Header title="Settings" divider={edge.scrolled} />
       <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 40 }} showsVerticalScrollIndicator={false}>
         {/* profile */}
@@ -148,7 +147,7 @@ export default function Settings() {
   return (
     <TwoPane
       list={list}
-      detail={Page && <Page onClose={() => pane.close(paneId)} />}
+      detail={Page && <Page onClose={pane.close} />}
       empty={<EmptyState icon={<Glyph name="sliders" size={30} color={C.textDim} />} iconBackground={C.neutralWash} title="Choose a setting" sub="It opens here." />}
     />
   );

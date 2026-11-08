@@ -111,12 +111,11 @@ export default function Goals() {
   const { pulling, onRefresh } = usePullToRefresh(refetch);
   // ABU-111: on a wide screen a goal or the home loan opens in the pane beside the list.
   const pane = useOpenDetail(goalPaneHref);
-  const paneId = pane.selected;
-  const mortgageSelected = paneId === MORTGAGE_PANE;
+  const mortgageSelected = pane.selected === MORTGAGE_PANE;
 
   let detail = null;
   if (mortgageSelected) detail = <MortgageView embedded />;
-  else if (paneId) detail = <GoalDetailView id={paneId} onClose={() => pane.close(paneId)} />;
+  else if (pane.selected) detail = <GoalDetailView id={pane.selected} onClose={pane.close} />;
 
   const list = (
     <ScrollChromeHeader

@@ -1,6 +1,5 @@
 import { useCallback } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView, RefreshControl } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { C, FONT, fmt, tint } from '../theme';
 import { Glyph } from '../icons';
@@ -28,7 +27,6 @@ import { usePullToRefresh } from '../hooks/usePullToRefresh';
 // the home loan can't be deleted.
 export function MortgageView({ embedded = false }: { embedded?: boolean }) {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const edge = useScrollEdge();
   const pagePadding = usePageSidePadding();
   const paddingBottom = useDetailBottomPadding(embedded, 40);
@@ -61,7 +59,7 @@ export function MortgageView({ embedded = false }: { embedded?: boolean }) {
   const tooSoonHint = <Text style={styles.miniHint} testID="goal-too-aggressive-hint">That target may be too soon — try a later date.</Text>;
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1 }}>
       <Header title="Home loan" divider={edge.scrolled} back={!embedded} />
       <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom }} showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.accent} />}

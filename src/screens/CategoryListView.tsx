@@ -27,7 +27,7 @@ export function CategoryListView({ onClose }: { onClose?: () => void }) {
     .filter((g) => g.items.length);
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1 }}>
       <Header title="Categories" divider={edge.scrolled} back={!onClose} />
       <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 30 }} showsVerticalScrollIndicator={false}>
         {categories.length === 0 && (

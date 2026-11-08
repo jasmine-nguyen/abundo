@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, FONT, tint, PRESSED } from '../theme';
 import { transactionView, useAppContext, ruleFiledLabel, RULE_FILED_FALLBACK } from '../context';
 import type { Transaction } from '../types';
@@ -37,7 +36,6 @@ export function TransactionDetailView({ id, onClose }: {
   onClose?: () => void;
 }) {
   const embedded = onClose !== undefined;
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { openPicker, deleteTransaction } = useAppContext();
   const { category, isLoading, isError, refetch } = useTransactionDetailScreenData();
@@ -111,7 +109,7 @@ export function TransactionDetailView({ id, onClose }: {
   if (gone) return null;
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1 }}>
       <Header title="Transaction" divider={edge.scrolled} back={!embedded} />
       <ScrollView
         {...edge.scrollProps}
