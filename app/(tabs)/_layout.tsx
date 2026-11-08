@@ -23,7 +23,7 @@ const TAB_BAR_BOTTOM_PADDING = HEADER_TOP_GAP - LABEL_BOTTOM_SPACE;
 const TABS = [
   { name: 'budgets', label: 'Budgets', icon: 'navBudgets' },
   { name: 'transactions', label: 'Transactions', icon: 'navTx' },
-  { name: 'accounts', label: 'Accounts', icon: 'wallet' },
+  { name: 'accounts', label: 'Accounts', icon: 'navAccounts' },
   { name: 'insights', label: 'Insights', icon: 'navInsights' },
   { name: 'goals', label: 'Goals', icon: 'navGoals' },
 ] as const;
