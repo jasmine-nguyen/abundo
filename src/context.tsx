@@ -1777,6 +1777,8 @@ export interface BudgetView {
   section: 'spending' | 'earning'; showTarget: boolean;
   // WHIT-730: a spend row with nothing spent yet (and not over), drawn slim without a bar.
   unspent: boolean;
+  // ABU-122: a sub-category with no target of its own, listed under its budgeted parent with spend only.
+  untargeted: boolean;
 }
 
 // The exact slice budgetViews reads. A narrow input (not the whole AppContext) so a
@@ -1790,6 +1792,9 @@ export interface BudgetViewsInput {
   cycleLen: number;
   daysLeft: number;
   nextPayday?: string; // ISO "YYYY-MM-DD"; income rows read "next pay ~Fri" when set
+  // ABU-122: both given → untargeted subs of budgeted parents get spend-only rows.
+  categories?: Category[];
+  breakdown?: Record<string, CategorySpend>;
 }
 
 // "today" / "~Fri" (within 6 days) / "~17 Oct" (further out, where a weekday is ambiguous).
@@ -1929,7 +1934,7 @@ export function budgetViews(s: BudgetViewsInput): { rows: BudgetView[]; totBudge
         postedPct, pendingPct, targetPct: Math.round(elapsed * 100), postedColor: BAR_FILL,
         pendingTint: tint(BAR_FILL, 0.45), over: false,
         note: '', depth, parentId,
-        section: 'earning', showTarget: false, unspent: false,
+        section: 'earning', showTarget: false, unspent: false, untargeted: false,
       });
       group(parentId, b.id);
       continue;
@@ -1957,13 +1962,40 @@ export function budgetViews(s: BudgetViewsInput): { rows: BudgetView[]; totBudge
       postedPct, pendingPct, targetPct: pacePct(target, den), postedColor: over ? C.bad : BAR_FILL,
       pendingTint: tint(over ? C.bad : BAR_FILL, 0.45), over,
       note, depth, parentId,
-      section: 'spending', showTarget: !over && remain > 0.005, unspent,
+      section: 'spending', showTarget: !over && remain > 0.005, unspent, untargeted: false,
     });
     group(parentId, b.id);
   }
 
+  // ABU-122: each untargeted direct sub of a budgeted spend row, spend only. Added after the
+  // totals, which the parent's rollup already covers. A sub that is itself a parent shows its subtree.
+  if (s.categories && s.breakdown) {
+    const nodes = (readRollup(s.breakdown) ?? { nodes: {} }).nodes;
+    const untargeted: { c: Category; spent: number }[] = [];
+    for (const c of s.categories) {
+      if (budgetedRowIds.has(c.id) || !c.parent || !budgetedRowIds.has(c.parent)) continue;
+      if (c.transfer || c.bucket === 'Income') continue;
+      if (s.category(c.parent)?.bucket !== c.bucket) continue;
+      const amount = nodes[c.id] ?? s.breakdown[c.id] ?? { posted: 0, pending: 0 };
+      untargeted.push({ c, spent: amount.posted + amount.pending });
+    }
+    untargeted.sort((a, b) => b.spent - a.spent || a.c.name.localeCompare(b.c.name));
+    for (const { c, spent } of untargeted) {
+      const { nearest: parentId, depth } = walkBudgetedAncestors(c);
+      viewById.set(c.id, {
+        id: c.id, name: c.name, color: c.color, icon: c.icon, chipBg: tint(c.color, 0.15),
+        spentLabel: `${fmtExact(spent)} spent`, remainAmount: '', remainLabel: '', remainColor: C.textDim,
+        postedPct: 0, pendingPct: 0, targetPct: 0, postedColor: BAR_FILL,
+        pendingTint: tint(BAR_FILL, 0.45), over: false,
+        note: '', depth, parentId,
+        section: 'spending', showTarget: false, unspent: spent < 0.005, untargeted: true,
+      });
+      group(parentId, c.id);
+    }
+  }
+
   // Pass 3: emit depth-first — each row immediately followed by its budgeted
-  // descendants — preserving the incoming sibling order within each group. `emitted`
+  // descendants and untargeted sub-rows — preserving the incoming sibling order within each group. `emitted`
   // guards against a corrupt parent cycle re-emitting a row; the trailing sweep emits
   // any row left unreachable from the top level so no budget is ever dropped.
   const rows: BudgetView[] = [];

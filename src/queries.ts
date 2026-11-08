@@ -546,6 +546,8 @@ function useCombineScreenQueries(queries: ScreenQuery[]): CombinedQueryStatus {
 export interface BudgetsScreenData {
   budgets: Budget[];
   category: (id: string) => Category | undefined;
+  categories: Category[];
+  breakdown: Record<string, CategorySpend> | undefined; // undefined until loaded, so no false $0 sub-rows
   cycleLen: number;
   cycleName: string;
   daysLeft: number;
@@ -580,9 +582,13 @@ export function useBudgetsScreenData(): BudgetsScreenData {
   const nextPaydayDate = nextPayday(payCycle);
 
   const budgetsQuery = useBudgetsQuery(authed);
-  const { categoriesQuery, category } = useCategoryLookup(authed);
+  const { categoriesQuery, categories, category } = useCategoryLookup(authed);
+  // ABU-122: this cycle's per-category spend for the untargeted sub-rows. It refreshes with the
+  // screen but never shows the error card or spinner: a failure just hides those rows.
+  const breakdownQuery = useBreakdownQuery(0, authed);
 
-  const status = useCombineScreenQueries([payCycleQuery, budgetsQuery, categoriesQuery]);
+  const status = useCombineScreenQueries([payCycleQuery, budgetsQuery, categoriesQuery, breakdownQuery]);
+  const { isLoading, isError, error } = useCombineScreenQueries([payCycleQuery, budgetsQuery, categoriesQuery]);
   // WHIT-72: a first-load pay-cycle failure (no cached cycle) → force the error card, else
   // budgets would render against the DEFAULT cycle (wrong days-left/pace).
   const payCycleError = firstLoadError(payCycleQuery);
@@ -596,7 +602,12 @@ export function useBudgetsScreenData(): BudgetsScreenData {
     nextPayday: nextPaydayDate,
     payCycleError,
     payCycleReady,
+    categories,
+    breakdown: breakdownQuery.data,
     ...status,
+    isLoading,
+    isError,
+    error,
   };
 }
 

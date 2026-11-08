@@ -63,6 +63,20 @@ describe('wide screen', () => {
     expect(routerSpies.push).not.toHaveBeenCalled();
   });
 
+  // [A4] ABU-122: a sub-category with no target has no budget detail, so even on a wide screen its tap
+  // opens its transaction list as a page and leaves the side pane alone.
+  it('tapping an untargeted sub-row opens its transactions page, not the side pane', async () => {
+    server.seed('/categories', [COFFEE, { id: 'latte', name: 'Latte', bucket: COFFEE.bucket, icon: 'coffee', parent: 'coffee' }]);
+    server.seed('/breakdown', {});
+    await renderWithApp(<Budgets />);
+    await fireEvent.press(await screen.findByTestId('budget-row-latte'));
+
+    expect(routerSpies.push.mock.calls.map(([href]) => href)).toEqual(['/category/latte?cycle=0']);
+    expect(screen.getByTestId('budget-row-latte').props.accessibilityState).toEqual(expect.objectContaining({ selected: false }));
+    expect(emptyShown()).toBe(true);
+    expect(detailShown()).toBe(false);
+  });
+
   it('deleting from the pane removes the budget and clears the pane, without going back', async () => {
     await drawAndOpen();
     await waitFor(() => expect(detailShown()).toBe(true));

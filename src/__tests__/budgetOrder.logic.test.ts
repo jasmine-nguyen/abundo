@@ -39,6 +39,18 @@ describe('urgentFirst', () => {
     expect(ids(urgentFirst(rows))).toEqual(['dining', 'groceries', 'salary', 'bonus']);
   });
 
+  // ABU-122: untargeted sub-rows move with their over-budget parent, directly after it.
+  it('lifts an over family with its untargeted sub-rows still directly under it', () => {
+    const flatWhite = cat({ id: 'flatwhite', name: 'Flat white', parent: 'coffee' });
+    const rows = rowsFor([groceries, coffee, latte, flatWhite], [
+      budget({ id: 'groceries', budget: 100, posted: 50, pending: 0 }),
+      budget({ id: 'coffee', budget: 100, posted: 150, pending: 0 }),
+    ]);
+    const ordered = urgentFirst(rows);
+    expect(ids(ordered)).toEqual(['coffee', 'flatwhite', 'latte', 'groceries']);
+    expect(ordered.map((r) => r.depth)).toEqual([0, 1, 1, 0]);
+  });
+
   it('keeps the budgetViews order when every row is on pace', () => {
     const rows = rowsFor([groceries, dining, shopping], [
       budget({ id: 'groceries', budget: 100, posted: 50, pending: 0 }),
