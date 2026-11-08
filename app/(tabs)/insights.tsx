@@ -186,7 +186,8 @@ export default function Insights() {
     >
       {/* WHIT-68: look back one pay cycle. "This cycle" is spend so far; "Last cycle"
           is the full prior cycle. Switching only moves the hero + rows (the AI coach
-          below stays about the current cycle). Full width, so the two top cards start level (ABU-126). */}
+          below stays about the current cycle). ABU-126: full width, so the two top
+          cards start level. */}
       <SegmentedControl
         value={cycle}
         onChange={setCycle}
@@ -196,9 +197,12 @@ export default function Insights() {
         ]}
       />
 
+      {/* hero: where the money went in the selected cycle. Beside it, the AI "coach" card
+          (WHIT-104). WHIT-68: it's a CURRENT-cycle tool, so it's hidden while viewing a past
+          cycle rather than showing advice that contradicts the "LAST PAY CYCLE" hero.
+          Self-contained (reads the AI slice + goal itself). */}
       <SideBySide
-        left={<>
-          {/* hero: where the money went in the selected cycle */}
+        left={
           <View style={[styles.hero, wide && styles.heroWide]}>
             <HeroGradientFill />
             <HeroBlobs />
@@ -218,10 +222,7 @@ export default function Insights() {
               </>
             )}
           </View>
-        </>}
-        /* AI "coach" card (WHIT-104). WHIT-68: it's a CURRENT-cycle tool, so it's hidden
-           while viewing a past cycle rather than showing advice that contradicts the
-           "LAST PAY CYCLE" hero. Self-contained (reads the AI slice + goal itself). */
+        }
         right={cycle === 0 && <AiCoachCard style={wide && styles.fill} />}
       />
 
@@ -233,7 +234,7 @@ export default function Insights() {
         left={showCharts && <>
           {/* Pie/donut of where the cycle's money went — one wedge per top-level category, in
               its own colour, sized by share of the total. The rows below are its legend. */}
-          {!showSpinner && !showError && rows.length > 0 && (
+          {rows.length > 0 && (
             <SpendingDonut slices={donutSlices} testID="insights-donut" />
           )}
 
@@ -241,9 +242,7 @@ export default function Insights() {
               per-bar drill; the Spending/Earning toggle below is the one, consistent way to drill in).
               Shows whenever there's income OR spend, so an income-only cycle still gets the comparison.
               WHIT-324: surplus vs deficit only (no budget), so it hides when there was neither. */}
-          {!showSpinner && !showError && (earned > 0 || rows.length > 0) && (
-            <EarnedVsSpent earned={earned} spent={total} cycle={cycle} testID="insights-earned-spent" />
-          )}
+          <EarnedVsSpent earned={earned} spent={total} cycle={cycle} testID="insights-earned-spent" />
         </>}
         right={<>
           {/* WHIT-373: one list, a switch — Spending shows the category breakdown, Earning shows the
