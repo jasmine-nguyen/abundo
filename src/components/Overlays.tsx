@@ -306,14 +306,9 @@ function ConfirmSheet() {
     const count = txIds.length;
     const noun = count === 1 ? 'transaction' : 'transactions';
     return (
-      <View>
-        <View style={[styles.confirmChip, { backgroundColor: tint(c.color, 0.16) }]}>
-          <Icon name={c.icon} size={26} color={c.color} />
-        </View>
-        <Text style={styles.confirmTitle}>File as {c.name}</Text>
-        <Text style={styles.confirmSub}>Re-file {count} {noun} under {c.name}.</Text>
+      <SheetMessage chip={c} title={`File as ${c.name}`} body={`Re-file ${count} ${noun} under ${c.name}.`}>
         <SheetButton primary label={`File ${count} ${noun}`} onPress={() => s.applyCategoryToMany(txIds, categoryId)} />
-      </View>
+      </SheetMessage>
     );
   }
 
@@ -327,21 +322,18 @@ function ConfirmSheet() {
   // redundant lone Save). applyCategory handles any origin (already-categorised, income,
   // non-budget) and rolls back on failure under either scope.
   return (
-    <View>
-      <View style={[styles.confirmChip, { backgroundColor: tint(c.color, 0.16) }]}>
-        <Icon name={c.icon} size={26} color={c.color} />
-      </View>
-      <Text style={styles.confirmTitle}>File as {c.name}</Text>
-      <Text style={styles.confirmSub}>
-        Apply to just '{merchantLabel(tx)}', or set a rule so every charge from this merchant files itself?
-      </Text>
+    <SheetMessage
+      chip={c}
+      title={`File as ${c.name}`}
+      body={`Apply to just '${merchantLabel(tx)}', or set a rule so every charge from this merchant files itself?`}
+    >
       {/* WHIT-843: "Just this one" is the main button — the rule below changes every future charge. */}
       <SheetButton primary label="Just this one" onPress={() => s.applyCategory('one')} />
       {/* Fixed label (not the interpolated merchant): the merchant is already named
           in the sub-text above, and a raw/long descriptor made this button ugly and
           wrap. Pairs with "Just this one" above. */}
       <SheetButton label="All from this merchant" onPress={() => s.applyCategory('all')} />
-    </View>
+    </SheetMessage>
   );
 }
 
