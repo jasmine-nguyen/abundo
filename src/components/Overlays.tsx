@@ -306,14 +306,9 @@ function ConfirmSheet() {
     const count = txIds.length;
     const noun = count === 1 ? 'transaction' : 'transactions';
     return (
-      <View>
-        <View style={[styles.confirmChip, { backgroundColor: tint(c.color, 0.16) }]}>
-          <Icon name={c.icon} size={26} color={c.color} />
-        </View>
-        <Text style={styles.confirmTitle}>File as {c.name}</Text>
-        <Text style={styles.confirmSub}>Re-file {count} {noun} under {c.name}.</Text>
+      <SheetMessage chip={c} title={`File as ${c.name}`} body={`Re-file ${count} ${noun} under ${c.name}.`}>
         <SheetButton primary label={`File ${count} ${noun}`} onPress={() => s.applyCategoryToMany(txIds, categoryId)} />
-      </View>
+      </SheetMessage>
     );
   }
 
@@ -327,21 +322,18 @@ function ConfirmSheet() {
   // redundant lone Save). applyCategory handles any origin (already-categorised, income,
   // non-budget) and rolls back on failure under either scope.
   return (
-    <View>
-      <View style={[styles.confirmChip, { backgroundColor: tint(c.color, 0.16) }]}>
-        <Icon name={c.icon} size={26} color={c.color} />
-      </View>
-      <Text style={styles.confirmTitle}>File as {c.name}</Text>
-      <Text style={styles.confirmSub}>
-        Apply to just '{merchantLabel(tx)}', or set a rule so every charge from this merchant files itself?
-      </Text>
+    <SheetMessage
+      chip={c}
+      title={`File as ${c.name}`}
+      body={`Apply to just '${merchantLabel(tx)}', or set a rule so every charge from this merchant files itself?`}
+    >
       {/* WHIT-843: "Just this one" is the main button — the rule below changes every future charge. */}
       <SheetButton primary label="Just this one" onPress={() => s.applyCategory('one')} />
       {/* Fixed label (not the interpolated merchant): the merchant is already named
           in the sub-text above, and a raw/long descriptor made this button ugly and
           wrap. Pairs with "Just this one" above. */}
       <SheetButton label="All from this merchant" onPress={() => s.applyCategory('all')} />
-    </View>
+    </SheetMessage>
   );
 }
 
@@ -404,6 +396,22 @@ function RulePill({ label, selected, onPress, testID }: { label: string; selecte
     >
       <Text style={[ruleBuilderStyles.pillText, { color: selected ? C.textBright : C.textMid }]}>{label}</Text>
     </Pressable>
+  );
+}
+
+function RulePillRow({ options, selected, onPick, testIDPrefix, style }: {
+  options: { key: string; label: string }[];
+  selected: string;
+  onPick: (key: string) => void;
+  testIDPrefix: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[ruleBuilderStyles.pillWrap, style]}>
+      {options.map((option) => (
+        <RulePill key={option.key} label={option.label} selected={selected === option.key} onPress={() => onPick(option.key)} testID={`${testIDPrefix}-${option.key}`} />
+      ))}
+    </View>
   );
 }
 
@@ -569,27 +577,17 @@ function AddRuleSheet() {
     );
   };
 
+  const pickValue = (index: number) => (value: string) => updateCondition(index, { value });
   const renderValueControl = (condition: DraftCondition, index: number) => {
-    if (condition.field === 'amount') {
-      return (
-        <TextInput
-          value={condition.value}
-          onChangeText={(t) => updateCondition(index, { value: t })}
-          keyboardType="decimal-pad"
-          placeholder="e.g. 30"
-          placeholderTextColor={C.placeholder}
-          style={[styles.input, { marginTop: 8 }]}
-          testID={`rule-value-${index}`}
-        />
-      );
-    }
     if (condition.field === 'direction') {
       return (
-        <View style={[ruleBuilderStyles.pillWrap, { marginTop: 8 }]}>
-          {RULE_DIRECTIONS.map((dir) => (
-            <RulePill key={dir} label={DIRECTION_LABELS[dir]} selected={condition.value === dir} onPress={() => updateCondition(index, { value: dir })} testID={`rule-direction-${index}-${dir}`} />
-          ))}
-        </View>
+        <RulePillRow
+          options={RULE_DIRECTIONS.map((dir) => ({ key: dir, label: DIRECTION_LABELS[dir] }))}
+          selected={condition.value}
+          onPick={pickValue(index)}
+          testIDPrefix={`rule-direction-${index}`}
+          style={{ marginTop: 8 }}
+        />
       );
     }
     if (condition.field === 'account') {
@@ -600,20 +598,24 @@ function AddRuleSheet() {
         return <Text style={[styles.cycleSectionHint, { marginTop: 8 }]}>No linked accounts yet.</Text>;
       }
       return (
-        <View style={[ruleBuilderStyles.pillWrap, { marginTop: 8 }]}>
-          {options.map((opt) => (
-            <RulePill key={opt.id} label={opt.name} selected={condition.value === opt.id} onPress={() => updateCondition(index, { value: opt.id })} testID={`rule-account-${index}-${opt.id}`} />
-          ))}
-        </View>
+        <RulePillRow
+          options={options.map((opt) => ({ key: opt.id, label: opt.name }))}
+          selected={condition.value}
+          onPick={pickValue(index)}
+          testIDPrefix={`rule-account-${index}`}
+          style={{ marginTop: 8 }}
+        />
       );
     }
-    // description / merchant / category — a text value.
+    // amount — a number; description / merchant / category — a text value.
+    const amount = condition.field === 'amount';
     return (
       <TextInput
         value={condition.value}
-        onChangeText={(t) => updateCondition(index, { value: t })}
-        autoCapitalize="characters"
-        placeholder="e.g. NETFLIX"
+        onChangeText={pickValue(index)}
+        keyboardType={amount ? 'decimal-pad' : undefined}
+        autoCapitalize={amount ? undefined : 'characters'}
+        placeholder={amount ? 'e.g. 30' : 'e.g. NETFLIX'}
         placeholderTextColor={C.placeholder}
         style={[styles.input, { marginTop: 8 }]}
         testID={`rule-value-${index}`}
@@ -626,17 +628,20 @@ function AddRuleSheet() {
     const operators = RULE_FIELD_OPERATORS[condition.field] ?? [];
     return (
       <View key={index} style={ruleBuilderStyles.conditionCard} testID={`rule-condition-${index}`}>
-        <View style={ruleBuilderStyles.pillWrap}>
-          {fieldOptions.map((field) => (
-            <RulePill key={field} label={FIELD_LABELS[field] ?? field} selected={condition.field === field} onPress={() => changeField(index, field)} testID={`rule-field-${index}-${field}`} />
-          ))}
-        </View>
+        <RulePillRow
+          options={fieldOptions.map((field) => ({ key: field, label: FIELD_LABELS[field] ?? field }))}
+          selected={condition.field}
+          onPick={(field) => changeField(index, field)}
+          testIDPrefix={`rule-field-${index}`}
+        />
         {operators.length > 1 && (
-          <View style={[ruleBuilderStyles.pillWrap, { marginTop: 4 }]}>
-            {operators.map((operator) => (
-              <RulePill key={operator} label={OPERATOR_LABELS[operator] ?? operator} selected={condition.operator === operator} onPress={() => updateCondition(index, { operator })} testID={`rule-op-${index}-${operator}`} />
-            ))}
-          </View>
+          <RulePillRow
+            options={operators.map((operator) => ({ key: operator, label: OPERATOR_LABELS[operator] ?? operator }))}
+            selected={condition.operator}
+            onPick={(operator) => updateCondition(index, { operator })}
+            testIDPrefix={`rule-op-${index}`}
+            style={{ marginTop: 4 }}
+          />
         )}
         {renderValueControl(condition, index)}
         {conditions.length > 1 && (
@@ -964,37 +969,31 @@ function ApplyRulesSheet() {
 
   if (phase === 'loading' || phase === 'applying') {
     const label = phase === 'loading' ? 'Checking what your rules would file…' : 'Filing your charges…';
-    return (
-      <View testID="apply-rules-busy" style={styles.applyRulesBusy}>
-        <ActivityIndicator color={C.accent} />
-        <Text style={[styles.confirmSub, { marginTop: 14 }]}>{label}</Text>
-      </View>
-    );
+    return <SheetBusy testID="apply-rules-busy" label={label} />;
   }
+
+  const close = () => setSheet(null);
 
   if (phase === 'previewFailed') {
     return (
-      <View>
-        <Text style={styles.confirmTitle}>Couldn't read your rules</Text>
-        <Text style={styles.confirmSub}>Nothing has been changed. Please try again.</Text>
+      <SheetMessage title="Couldn't read your rules" body="Nothing has been changed. Please try again.">
         <SheetButton primary testID="apply-rules-retry" label="Try again" onPress={() => previewGuarded(runPreview)} />
-        <SheetButton testID="apply-rules-cancel" label="Cancel" onPress={() => setSheet(null)} />
-      </View>
+        <SheetButton testID="apply-rules-cancel" label="Cancel" onPress={close} />
+      </SheetMessage>
     );
   }
 
+  // Deliberately NOT "nothing happened": the server writes row by row and only reports at the end,
+  // so a dropped connection can leave charges already filed. And deliberately not "pull down to
+  // refresh" — the filing run already refreshed the caches for her.
   if (phase === 'writeFailed') {
     return (
-      <View>
-        <Text style={styles.confirmTitle}>Couldn't finish</Text>
-        {/* Deliberately NOT "nothing happened": the server writes row by row and only reports at
-            the end, so a dropped connection can leave charges already filed. And deliberately not
-            "pull down to refresh" — the filing run already refreshed the caches for her. */}
-        <Text style={styles.confirmSub}>
-          Some charges may already have been filed. Your unfiled list and count have been refreshed — open this again to see what's left.
-        </Text>
-        <SheetButton testID="apply-rules-cancel" label="Close" onPress={() => setSheet(null)} />
-      </View>
+      <SheetMessage
+        title="Couldn't finish"
+        body="Some charges may already have been filed. Your unfiled list and count have been refreshed — open this again to see what's left."
+      >
+        <SheetButton testID="apply-rules-cancel" label="Close" onPress={close} />
+      </SheetMessage>
     );
   }
 
@@ -1005,13 +1004,12 @@ function ApplyRulesSheet() {
   // has nothing to file while the tab behind the sheet visibly shows otherwise.
   if (report.rulesConsidered === 0) {
     return (
-      <View>
-        <Text style={styles.confirmTitle}>You don't have any rules yet</Text>
-        <Text style={styles.confirmSub}>
-          Rules come from filing a charge and choosing "All from this merchant". Make one, then come back and it can sweep the rest of your history.
-        </Text>
-        <SheetButton testID="apply-rules-cancel" label="Close" onPress={() => setSheet(null)} />
-      </View>
+      <SheetMessage
+        title="You don't have any rules yet"
+        body={'Rules come from filing a charge and choosing "All from this merchant". Make one, then come back and it can sweep the rest of your history.'}
+      >
+        <SheetButton testID="apply-rules-cancel" label="Close" onPress={close} />
+      </SheetMessage>
     );
   }
 
@@ -1022,14 +1020,17 @@ function ApplyRulesSheet() {
   // invitation to tap forever. Say what happened and give her a way out instead.
   if (phase === 'stuck') {
     return (
-      <View>
-        <Text style={styles.confirmTitle}>Something's stopping these</Text>
-        <Text style={styles.confirmSub}>
-          {filedTotal.current > 0 ? `Filed ${filedTotal.current} ${chargeNoun(filedTotal.current)} in total. ` : ''}
-          The last {stillToGo} wouldn't save, and trying again didn't help. Give it a while, or file them by hand.
-        </Text>
-        <SheetButton testID="apply-rules-cancel" label="Close" onPress={() => setSheet(null)} />
-      </View>
+      <SheetMessage
+        title="Something's stopping these"
+        body={
+          <>
+            {filedTotal.current > 0 ? `Filed ${filedTotal.current} ${chargeNoun(filedTotal.current)} in total. ` : ''}
+            The last {stillToGo} wouldn't save, and trying again didn't help. Give it a while, or file them by hand.
+          </>
+        }
+      >
+        <SheetButton testID="apply-rules-cancel" label="Close" onPress={close} />
+      </SheetMessage>
     );
   }
 
@@ -1045,28 +1046,29 @@ function ApplyRulesSheet() {
       + alreadyFiled;
     const hitCap = attempted >= APPLY_RULES_MAX_WRITES;
     return (
-      <View>
-        <Text style={styles.confirmTitle}>
-          {filedTotal.current === 0
-            ? "Couldn't file any this time"
-            : `Filed ${filedTotal.current} ${chargeNoun(filedTotal.current)} so far`}
-        </Text>
-        <Text style={styles.confirmSub}>
-          {stillToGo} still to go
-          {report.failed.length > 0 ? ` (${report.failed.length} we couldn't save)` : ''}
-          {hitCap ? ` — we file up to ${APPLY_RULES_MAX_WRITES} at a time.` : '.'}
-          {/* A SEPARATE sentence, not a second parenthetical: `failed` rows are INSIDE the
-              still-to-go number and these are OUTSIDE it, so hanging both off the same figure
-              would give a reader no way to tell which is which. Without this line at all, a round
-              that skipped 40 charges because SHE filed them reads as "Couldn't file any this
-              time" — accurate, and it looks broken. */}
-          {alreadyFiled > 0
-            ? ` You'd already filed ${alreadyFiled} ${chargeNoun(alreadyFiled)} yourself.`
-            : ''}
-        </Text>
+      <SheetMessage
+        title={filedTotal.current === 0
+          ? "Couldn't file any this time"
+          : `Filed ${filedTotal.current} ${chargeNoun(filedTotal.current)} so far`}
+        body={
+          <>
+            {stillToGo} still to go
+            {report.failed.length > 0 ? ` (${report.failed.length} we couldn't save)` : ''}
+            {hitCap ? ` — we file up to ${APPLY_RULES_MAX_WRITES} at a time.` : '.'}
+            {/* A SEPARATE sentence, not a second parenthetical: `failed` rows are INSIDE the
+                still-to-go number and these are OUTSIDE it, so hanging both off the same figure
+                would give a reader no way to tell which is which. Without this line at all, a round
+                that skipped 40 charges because SHE filed them reads as "Couldn't file any this
+                time" — accurate, and it looks broken. */}
+            {alreadyFiled > 0
+              ? ` You'd already filed ${alreadyFiled} ${chargeNoun(alreadyFiled)} yourself.`
+              : ''}
+          </>
+        }
+      >
         <SheetButton primary testID="apply-rules-continue" label="Apply the rest" onPress={onApply} />
-        <SheetButton testID="apply-rules-cancel" label="Done for now" onPress={() => setSheet(null)} />
-      </View>
+        <SheetButton testID="apply-rules-cancel" label="Done for now" onPress={close} />
+      </SheetMessage>
     );
   }
 
@@ -1077,36 +1079,28 @@ function ApplyRulesSheet() {
   if (report.matched === 0) {
     const applicable = report.rulesConsidered - report.skippedRules.length;
     return (
-      <View>
-        <Text style={styles.confirmTitle}>Nothing to file automatically</Text>
-        <Text style={styles.confirmSub}>{nothingToFileReason(report, applicable)}</Text>
+      <SheetMessage title="Nothing to file automatically" body={nothingToFileReason(report, applicable)}>
         <ApplyRulesDetail report={report} category={category} />
-        <SheetButton testID="apply-rules-cancel" label="Close" onPress={() => setSheet(null)} />
-      </View>
+        <SheetButton testID="apply-rules-cancel" label="Close" onPress={close} />
+      </SheetMessage>
     );
   }
 
   const capped = needsBackground(report);
   return (
-    <View>
-      <Text style={styles.confirmTitle}>Apply my rules</Text>
-      <Text style={styles.confirmSub}>
-        Your rules can file {report.matched} of your {report.unfiled} unfiled {chargeNoun(report.unfiled)}.
-        {capped ? ' Filing them all runs in the background — you can leave and it keeps going.' : ''}
-      </Text>
-      <ApplyRulesDetail report={report} category={category} />
-      {/* WHIT-560: over the per-call cap, the uncapped background sweep is the primary action and the
-          one-round instant file is demoted; at or under the cap, one instant file is all it takes. */}
-      {capped ? (
+    <SheetMessage
+      title="Apply my rules"
+      body={
         <>
-          <SheetButton primary testID="apply-rules-apply-all" label="Apply to all history" onPress={() => onStartSweep(report.matched)} />
-          <SheetButton testID="apply-rules-apply" label={`File up to ${APPLY_RULES_MAX_WRITES} now`} onPress={onApply} />
+          Your rules can file {report.matched} of your {report.unfiled} unfiled {chargeNoun(report.unfiled)}.
+          {capped ? ' Filing them all runs in the background — you can leave and it keeps going.' : ''}
         </>
-      ) : (
-        <SheetButton primary testID="apply-rules-apply" label={`File ${report.matched} ${chargeNoun(report.matched)}`} onPress={onApply} />
-      )}
-      <SheetButton testID="apply-rules-cancel" label="Cancel" onPress={() => setSheet(null)} />
-    </View>
+      }
+    >
+      <ApplyRulesDetail report={report} category={category} />
+      <FileChargesButtons capped={capped} matched={report.matched} testID="apply-rules-apply" onApplyAll={onStartSweep} onFile={onApply} />
+      <SheetButton testID="apply-rules-cancel" label="Cancel" onPress={close} />
+    </SheetMessage>
   );
 }
 
@@ -1141,15 +1135,15 @@ function ApplyRulesJobView({ job, stalled, onRetry, onClose }: { job: ApplyRules
     // WHIT-565: a job that has made no progress for a while is not stopped — it keeps running in
     // the background. Show a reassuring "taking longer" hint plus an optional Try again.
     return (
-      <View testID={stalled ? 'apply-rules-job-stalled' : 'apply-rules-job-running'}>
-        <Text style={styles.confirmTitle}>{stalled ? 'This is taking longer than expected' : 'Filing your charges…'}</Text>
-        <Text style={styles.confirmSub}>
-          {stalled
-            ? 'Still working — a big history can take a while. You can keep waiting, or try again.'
-            : job.matched > 0
-              ? `Filed ${job.filed} of ${job.matched} ${chargeNoun(job.matched)}. You can leave — this keeps going in the background.`
-              : 'Starting… you can leave this running in the background.'}
-        </Text>
+      <SheetMessage
+        testID={stalled ? 'apply-rules-job-stalled' : 'apply-rules-job-running'}
+        title={stalled ? 'This is taking longer than expected' : 'Filing your charges…'}
+        body={stalled
+          ? 'Still working — a big history can take a while. You can keep waiting, or try again.'
+          : job.matched > 0
+            ? `Filed ${job.filed} of ${job.matched} ${chargeNoun(job.matched)}. You can leave — this keeps going in the background.`
+            : 'Starting… you can leave this running in the background.'}
+      >
         {pct !== null && (
           <View testID="apply-rules-job-progress" style={styles.jobProgressTrack}>
             <View style={[styles.jobProgressFill, { width: `${pct}%` }]} />
@@ -1159,7 +1153,7 @@ function ApplyRulesJobView({ job, stalled, onRetry, onClose }: { job: ApplyRules
           <SheetButton primary testID="apply-rules-job-stalled-retry" label="Try again" onPress={onRetry} />
         )}
         <SheetButton testID="apply-rules-cancel" label="Leave running" onPress={onClose} />
-      </View>
+      </SheetMessage>
     );
   }
 
@@ -1168,33 +1162,35 @@ function ApplyRulesJobView({ job, stalled, onRetry, onClose }: { job: ApplyRules
       ? ` You'd already filed ${job.alreadyFiled} ${chargeNoun(job.alreadyFiled)} yourself.`
       : '';
     return (
-      <View testID="apply-rules-job-done">
-        <Text style={styles.confirmTitle}>
-          {job.filed === 0 ? 'Nothing left to file' : `Filed ${job.filed} ${chargeNoun(job.filed)}`}
-        </Text>
-        <Text style={styles.confirmSub}>
-          {job.filed === 0
-            ? `Your rules had nothing new to file across your history.${already}`
-            : `Your rules have been applied across all your history.${already}`}
-        </Text>
+      <SheetMessage
+        testID="apply-rules-job-done"
+        title={job.filed === 0 ? 'Nothing left to file' : `Filed ${job.filed} ${chargeNoun(job.filed)}`}
+        body={job.filed === 0
+          ? `Your rules had nothing new to file across your history.${already}`
+          : `Your rules have been applied across all your history.${already}`}
+      >
         <SheetButton testID="apply-rules-cancel" label="Done" onPress={onClose} />
-      </View>
+      </SheetMessage>
     );
   }
 
   // Failed: a real server failure, an expired job (its id aged out), or too many dropped polls.
   return (
-    <View testID="apply-rules-job-failed">
-      <Text style={styles.confirmTitle}>Couldn't finish</Text>
-      <Text style={styles.confirmSub}>
-        {job.error === 'expired'
-          ? 'This run timed out before it finished. '
-          : 'Something interrupted the run. '}
-        Some charges may already have been filed, and your lists have been refreshed — try again to file the rest.
-      </Text>
+    <SheetMessage
+      testID="apply-rules-job-failed"
+      title="Couldn't finish"
+      body={
+        <>
+          {job.error === 'expired'
+            ? 'This run timed out before it finished. '
+            : 'Something interrupted the run. '}
+          Some charges may already have been filed, and your lists have been refreshed — try again to file the rest.
+        </>
+      }
+    >
       <SheetButton primary testID="apply-rules-job-retry" label="Try again" onPress={onRetry} />
       <SheetButton testID="apply-rules-cancel" label="Close" onPress={onClose} />
-    </View>
+    </SheetMessage>
   );
 }
 
@@ -1215,21 +1211,14 @@ function FileByShopListSheet() {
   const [selectedGroup, setSelectedGroup] = useState<UncategorizedMerchantGroup | null>(null);
 
   if (isLoading && !merchants) {
-    return (
-      <View testID="file-by-shop-busy" style={styles.applyRulesBusy}>
-        <ActivityIndicator color={C.accent} />
-        <Text style={[styles.confirmSub, { marginTop: 14 }]}>Finding your shops…</Text>
-      </View>
-    );
+    return <SheetBusy testID="file-by-shop-busy" label="Finding your shops…" />;
   }
 
   if (isError || !merchants) {
     return (
-      <View>
-        <Text style={styles.confirmTitle}>Couldn't load your shops</Text>
-        <Text style={styles.confirmSub}>Nothing has been changed. Please pull down to refresh and try again.</Text>
+      <SheetMessage title="Couldn't load your shops" body="Nothing has been changed. Please pull down to refresh and try again.">
         <SheetButton testID="file-by-shop-close" label="Close" onPress={() => s.setSheet(null)} />
-      </View>
+      </SheetMessage>
     );
   }
 
@@ -1241,13 +1230,12 @@ function FileByShopListSheet() {
     // list's multi-select instead of leaving the user to tap each one.
     const oneOffCount = merchants.ungrouped.count;
     return (
-      <View>
-        <Text style={styles.confirmTitle}>Every shop is filed</Text>
-        <Text style={styles.confirmSub}>
-          {oneOffCount > 0
-            ? `Nice work. The last ${oneOffCount} unfiled ${chargeNoun(oneOffCount)} are one-offs — select them on the list to file them together.`
-            : 'Nice work — nothing left to file by shop.'}
-        </Text>
+      <SheetMessage
+        title="Every shop is filed"
+        body={oneOffCount > 0
+          ? `Nice work. The last ${oneOffCount} unfiled ${chargeNoun(oneOffCount)} are one-offs — select them on the list to file them together.`
+          : 'Nice work — nothing left to file by shop.'}
+      >
         {oneOffCount > 0 && (
           <SheetButton
             primary
@@ -1257,7 +1245,7 @@ function FileByShopListSheet() {
           />
         )}
         <SheetButton primary={oneOffCount === 0} testID="file-by-shop-close" label="Done" onPress={() => s.setSheet(null)} />
-      </View>
+      </SheetMessage>
     );
   }
 
@@ -1330,9 +1318,7 @@ function FileByShopListSheet() {
           >
             <View style={styles.fileByShopGroupText}>
               <Text style={styles.applyRulesRuleText} numberOfLines={1}>{group.merchant || group.rulePattern}</Text>
-              {group.samples.filter((sample) => sample).slice(0, 1).map((sample, index) => (
-                <Text key={index} style={styles.applyRulesSample} numberOfLines={1}>{sample}</Text>
-              ))}
+              <SampleLines samples={group.samples.filter((sample) => sample).slice(0, 1)} />
               {group.alsoCatches.length > 0 && (
                 <Text style={styles.applyRulesSample} numberOfLines={1}>
                   + also files {alsoCatchesTotal(group)} from {group.alsoCatches.length} other {group.alsoCatches.length === 1 ? 'shop' : 'shops'}
@@ -1476,43 +1462,36 @@ function FileByShopConfirmSheet() {
         });
         if (phase === 'loading' || phase === 'confirming') {
           const label = phase === 'loading' ? 'Checking what this would file…' : 'Filing these charges…';
-          return (
-            <View testID="file-by-shop-confirm-busy" style={styles.applyRulesBusy}>
-              <ActivityIndicator color={C.accent} />
-              <Text style={[styles.confirmSub, { marginTop: 14 }]}>{label}</Text>
-            </View>
-          );
+          return <SheetBusy testID="file-by-shop-confirm-busy" label={label} />;
         }
+        const shopName = group.merchant || 'this shop';
+        const backToShops = () => setSheet({ mode: 'fileByShopList' });
         if (phase === 'clash') {
           return (
-            <View>
-              <Text style={styles.confirmTitle}>You already have a rule for this</Text>
-              <Text style={styles.confirmSub}>
-                You already have a rule filing {group.merchant || 'this shop'} somewhere else — edit it in Rules to change where these go. Nothing has been changed.
-              </Text>
-              <SheetButton testID="file-by-shop-confirm-close" label="Back to shops" onPress={() => setSheet({ mode: 'fileByShopList' })} />
-            </View>
+            <SheetMessage
+              title="You already have a rule for this"
+              body={`You already have a rule filing ${shopName} somewhere else — edit it in Rules to change where these go. Nothing has been changed.`}
+            >
+              <SheetButton testID="file-by-shop-confirm-close" label="Back to shops" onPress={backToShops} />
+            </SheetMessage>
           );
         }
         if (phase === 'previewFailed') {
           return (
-            <View>
-              <Text style={styles.confirmTitle}>Couldn't check this shop</Text>
-              <Text style={styles.confirmSub}>Nothing has been changed. Please try again.</Text>
+            <SheetMessage title="Couldn't check this shop" body="Nothing has been changed. Please try again.">
               <SheetButton primary testID="file-by-shop-confirm-retry" label="Try again" onPress={retry} />
-              <SheetButton testID="file-by-shop-confirm-cancel" label="Back to shops" onPress={() => setSheet({ mode: 'fileByShopList' })} />
-            </View>
+              <SheetButton testID="file-by-shop-confirm-cancel" label="Back to shops" onPress={backToShops} />
+            </SheetMessage>
           );
         }
         if (phase === 'writeFailed') {
           return (
-            <View>
-              <Text style={styles.confirmTitle}>Couldn't finish</Text>
-              <Text style={styles.confirmSub}>
-                Some charges may already have been filed. Your unfiled list has been refreshed — open this again to see what's left.
-              </Text>
-              <SheetButton testID="file-by-shop-confirm-close" label="Back to shops" onPress={() => setSheet({ mode: 'fileByShopList' })} />
-            </View>
+            <SheetMessage
+              title="Couldn't finish"
+              body="Some charges may already have been filed. Your unfiled list has been refreshed — open this again to see what's left."
+            >
+              <SheetButton testID="file-by-shop-confirm-close" label="Back to shops" onPress={backToShops} />
+            </SheetMessage>
           );
         }
         if (!report) return null;
@@ -1522,13 +1501,9 @@ function FileByShopConfirmSheet() {
         // filed between opening the list and here can read 0 — say so rather than offer "File 0".
         if (report.matched === 0) {
           return (
-            <View>
-              <Text style={styles.confirmTitle}>Nothing left to file here</Text>
-              <Text style={styles.confirmSub}>
-                These charges from {group.merchant || 'this shop'} were filed already. Pick another shop.
-              </Text>
-              <SheetButton primary testID="file-by-shop-confirm-close" label="Back to shops" onPress={() => setSheet({ mode: 'fileByShopList' })} />
-            </View>
+            <SheetMessage title="Nothing left to file here" body={`These charges from ${shopName} were filed already. Pick another shop.`}>
+              <SheetButton primary testID="file-by-shop-confirm-close" label="Back to shops" onPress={backToShops} />
+            </SheetMessage>
           );
         }
 
@@ -1537,16 +1512,17 @@ function FileByShopConfirmSheet() {
         // more than one tap. Say "up to N now" rather than promise the full matched count.
         const capped = needsBackground(report);
         return (
-          <View>
-            <View style={[styles.confirmChip, { backgroundColor: tint(chosen.color, 0.16) }]}>
-              <Icon name={chosen.icon} size={26} color={chosen.color} />
-            </View>
-            <Text style={styles.confirmTitle}>File as {chosen.name}</Text>
-            <Text style={styles.confirmSub}>
-              Files {report.matched} {chargeNoun(report.matched)} from {group.merchant || 'this shop'}
-              {dateRange ? ` (${dateRange})` : ''} — and makes a rule so future ones file themselves.
-              {capped ? ' Filing them all runs in the background — you can leave and it keeps going.' : ''}
-            </Text>
+          <SheetMessage
+            chip={chosen}
+            title={`File as ${chosen.name}`}
+            body={
+              <>
+                Files {report.matched} {chargeNoun(report.matched)} from {shopName}
+                {dateRange ? ` (${dateRange})` : ''} — and makes a rule so future ones file themselves.
+                {capped ? ' Filing them all runs in the background — you can leave and it keeps going.' : ''}
+              </>
+            }
+          >
             {group.alsoCatches.length > 0 && (
               <View testID="file-by-shop-also-catches" style={styles.ruleConflict}>
                 <Text style={styles.ruleConflictText}>
@@ -1559,16 +1535,9 @@ function FileByShopConfirmSheet() {
                 ))}
               </View>
             )}
-            {capped ? (
-              <>
-                <SheetButton primary testID="file-by-shop-confirm-apply-all" label="Apply to all history" onPress={() => onApplyAll(report.matched)} />
-                <SheetButton testID="file-by-shop-confirm-apply" label={`File up to ${APPLY_RULES_MAX_WRITES} now`} onPress={onCommit} />
-              </>
-            ) : (
-              <SheetButton primary testID="file-by-shop-confirm-apply" label={`File ${report.matched} ${chargeNoun(report.matched)}`} onPress={onCommit} />
-            )}
-            <SheetButton testID="file-by-shop-confirm-cancel" label="Back to shops" onPress={() => setSheet({ mode: 'fileByShopList' })} />
-          </View>
+            <FileChargesButtons capped={capped} matched={report.matched} testID="file-by-shop-confirm-apply" onApplyAll={onApplyAll} onFile={onCommit} />
+            <SheetButton testID="file-by-shop-confirm-cancel" label="Back to shops" onPress={backToShops} />
+          </SheetMessage>
         );
       }}
     />
@@ -1653,43 +1622,34 @@ function AddRuleConfirmSheet() {
 
         if (phase === 'loading' || phase === 'confirming') {
           const label = phase === 'loading' ? 'Checking what this would file…' : 'Adding your rule…';
-          return (
-            <View testID="add-rule-confirm-busy" style={styles.applyRulesBusy}>
-              <ActivityIndicator color={C.accent} />
-              <Text style={[styles.confirmSub, { marginTop: 14 }]}>{label}</Text>
-            </View>
-          );
+          return <SheetBusy testID="add-rule-confirm-busy" label={label} />;
         }
         if (phase === 'clash') {
           return (
-            <View>
-              <Text style={styles.confirmTitle}>You already have a rule for this</Text>
-              <Text style={styles.confirmSub}>
-                A rule already files “{pattern}” somewhere else — edit it in Rules to change where these go. Nothing has been changed.
-              </Text>
+            <SheetMessage
+              title="You already have a rule for this"
+              body={`A rule already files “${pattern}” somewhere else — edit it in Rules to change where these go. Nothing has been changed.`}
+            >
               <SheetButton primary testID="add-rule-confirm-close" label="Done" onPress={() => setSheet(null)} />
-            </View>
+            </SheetMessage>
           );
         }
         if (phase === 'previewFailed') {
           return (
-            <View>
-              <Text style={styles.confirmTitle}>Couldn't check this rule</Text>
-              <Text style={styles.confirmSub}>Nothing has been changed. Try again, or just save the rule for future charges.</Text>
+            <SheetMessage title="Couldn't check this rule" body="Nothing has been changed. Try again, or just save the rule for future charges.">
               <SheetButton primary testID="add-rule-confirm-retry" label="Try again" onPress={retry} />
               <SheetButton testID="add-rule-confirm-rule-only" label="Add rule only" onPress={onRuleOnly} />
-            </View>
+            </SheetMessage>
           );
         }
         if (phase === 'writeFailed') {
           return (
-            <View>
-              <Text style={styles.confirmTitle}>Couldn't finish</Text>
-              <Text style={styles.confirmSub}>
-                Some charges may already have been filed. Your lists have been refreshed — open Rules to see whether the rule was added.
-              </Text>
+            <SheetMessage
+              title="Couldn't finish"
+              body="Some charges may already have been filed. Your lists have been refreshed — open Rules to see whether the rule was added."
+            >
               <SheetButton primary testID="add-rule-confirm-close" label="Done" onPress={() => setSheet(null)} />
-            </View>
+            </SheetMessage>
           );
         }
         if (!report) return null;
@@ -1698,17 +1658,14 @@ function AddRuleConfirmSheet() {
         // charges) plus a way back to fix a mistyped pattern.
         if (report.matched === 0) {
           return (
-            <View>
-              <View style={[styles.confirmChip, { backgroundColor: tint(chosen.color, 0.16) }]}>
-                <Icon name={chosen.icon} size={26} color={chosen.color} />
-              </View>
-              <Text style={styles.confirmTitle}>No past charges match</Text>
-              <Text style={styles.confirmSub}>
-                “{pattern}” doesn't match any of your unfiled charges. The rule will still file matching future charges as {chosen.name}.
-              </Text>
+            <SheetMessage
+              chip={chosen}
+              title="No past charges match"
+              body={`“${pattern}” doesn't match any of your unfiled charges. The rule will still file matching future charges as ${chosen.name}.`}
+            >
               <SheetButton primary testID="add-rule-confirm-rule-only" label="Add rule" onPress={onRuleOnly} />
               <SheetButton testID="add-rule-confirm-back" label="Back" onPress={goBack} />
-            </View>
+            </SheetMessage>
           );
         }
 
@@ -1718,34 +1675,35 @@ function AddRuleConfirmSheet() {
         // index (an empty byRule is possible) and drop null descriptions.
         const samples = (report.byRule[0]?.samples ?? []).filter((sample): sample is string => !!sample);
         return (
-          <View>
-            <View style={[styles.confirmChip, { backgroundColor: tint(chosen.color, 0.16) }]}>
-              <Icon name={chosen.icon} size={26} color={chosen.color} />
-            </View>
-            <Text style={styles.confirmTitle}>File past charges too?</Text>
-            <Text style={styles.confirmSub}>
-              “{pattern}” matches {report.matched} past {chargeNoun(report.matched)} you haven't filed. File them as {chosen.name} now,
-              or just save the rule for future charges.
-              {capped ? ' Filing them all runs in the background — you can leave and it keeps going.' : ''}
-            </Text>
+          <SheetMessage
+            chip={chosen}
+            title="File past charges too?"
+            body={
+              <>
+                “{pattern}” matches {report.matched} past {chargeNoun(report.matched)} you haven't filed. File them as {chosen.name} now,
+                or just save the rule for future charges.
+                {capped ? ' Filing them all runs in the background — you can leave and it keeps going.' : ''}
+              </>
+            }
+          >
             {samples.length > 0 && (
               <View testID="add-rule-confirm-samples" style={styles.ruleConflict}>
-                {samples.map((sample, index) => (
-                  <Text key={index} style={styles.applyRulesSample} numberOfLines={1}>{sample}</Text>
-                ))}
+                <SampleLines samples={samples} />
               </View>
             )}
-            {capped ? (
-              <>
-                <SheetButton primary testID="add-rule-confirm-file-all" label="Add rule + file all history" onPress={() => onApplyAll(report.matched)} />
-                <SheetButton testID="add-rule-confirm-file" label={`Add rule + file up to ${APPLY_RULES_MAX_WRITES}`} onPress={onCommit} />
-              </>
-            ) : (
-              <SheetButton primary testID="add-rule-confirm-file" label={`Add rule + file ${report.matched} ${chargeNoun(report.matched)}`} onPress={onCommit} />
-            )}
+            <FileChargesButtons
+              capped={capped}
+              matched={report.matched}
+              testID="add-rule-confirm-file"
+              onApplyAll={onApplyAll}
+              onFile={onCommit}
+              allLabel="Add rule + file all history"
+              upToLabel={`Add rule + file up to ${APPLY_RULES_MAX_WRITES}`}
+              fileLabel={`Add rule + file ${report.matched} ${chargeNoun(report.matched)}`}
+            />
             <SheetButton testID="add-rule-confirm-rule-only" label="Add rule only" onPress={onRuleOnly} />
             <SheetButton testID="add-rule-confirm-back" label="Back" onPress={goBack} />
-          </View>
+          </SheetMessage>
         );
       }}
     />
@@ -1797,6 +1755,72 @@ function SheetButton({ label, onPress, testID, primary = false, style }: {
   );
 }
 
+function SheetBusy({ testID, label }: { testID: string; label: string }) {
+  return (
+    <View testID={testID} style={styles.applyRulesBusy}>
+      <ActivityIndicator color={C.accent} />
+      <Text style={[styles.confirmSub, { marginTop: 14 }]}>{label}</Text>
+    </View>
+  );
+}
+
+function CategoryChip({ category }: { category: Category }) {
+  return (
+    <View style={[styles.confirmChip, { backgroundColor: tint(category.color, 0.16) }]}>
+      <Icon name={category.icon} size={26} color={category.color} />
+    </View>
+  );
+}
+
+/** A sheet arm: optional category chip, a title, a sub line, then its buttons/extras as children. */
+function SheetMessage({ title, body, testID, chip, children }: {
+  title: React.ReactNode;
+  body: React.ReactNode;
+  testID?: string;
+  chip?: Category;
+  children?: React.ReactNode;
+}) {
+  return (
+    <View testID={testID}>
+      {chip && <CategoryChip category={chip} />}
+      <Text style={styles.confirmTitle}>{title}</Text>
+      <Text style={styles.confirmSub}>{body}</Text>
+      {children}
+    </View>
+  );
+}
+
+// WHIT-560: over the per-call cap, the uncapped background sweep is the primary action and the
+// one-round instant file is demoted; at or under the cap, one instant file is all it takes.
+function FileChargesButtons({ capped, matched, testID, onApplyAll, onFile, allLabel = 'Apply to all history', upToLabel = `File up to ${APPLY_RULES_MAX_WRITES} now`, fileLabel = `File ${matched} ${chargeNoun(matched)}` }: {
+  capped: boolean;
+  matched: number;
+  testID: string;
+  onApplyAll: (matched: number) => void;
+  onFile: () => void;
+  allLabel?: string;
+  upToLabel?: string;
+  fileLabel?: string;
+}) {
+  if (!capped) return <SheetButton primary testID={testID} label={fileLabel} onPress={onFile} />;
+  return (
+    <>
+      <SheetButton primary testID={`${testID}-all`} label={allLabel} onPress={() => onApplyAll(matched)} />
+      <SheetButton testID={testID} label={upToLabel} onPress={onFile} />
+    </>
+  );
+}
+
+function SampleLines({ samples }: { samples: readonly (string | null)[] }) {
+  return (
+    <>
+      {samples.map((sample, index) => (
+        <Text key={index} style={styles.applyRulesSample} numberOfLines={1}>{sample}</Text>
+      ))}
+    </>
+  );
+}
+
 // The breakdown that makes this a preview rather than a dare: one row per rule with its count and
 // a few real descriptions, so a rule matching far more than expected is obvious before the write.
 // The server already sorts biggest-first, so the worst offender is always the first thing on screen.
@@ -1819,9 +1843,7 @@ function ApplyRulesDetail({ report, category }: {
           <Text style={styles.applyRulesRuleText}>
             "{rule.value ?? '—'}" → {categoryLabel(rule.categoryId, category)} · {rule.count} {chargeNoun(rule.count)}
           </Text>
-          {rule.samples.filter((sample) => sample).map((sample, sampleIndex) => (
-            <Text key={sampleIndex} style={styles.applyRulesSample} numberOfLines={1}>{sample}</Text>
-          ))}
+          <SampleLines samples={rule.samples.filter((sample) => sample)} />
         </View>
       ))}
 

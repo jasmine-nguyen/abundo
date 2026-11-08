@@ -164,6 +164,23 @@ it('switching a row field clears the stale value and resets the operator to the 
   });
 });
 
+// [A1] One value box serves every typed field: an amount row gets the number pad without forced
+// caps, and switching back to description brings the caps back.
+it('the value box keyboard follows the row field: number pad for amount, caps for text', async () => {
+  await mount();
+  const expectTextBox = () => {
+    const box = screen.getByTestId('rule-value-0').props;
+    expect(box).toMatchObject({ autoCapitalize: 'characters', placeholder: 'e.g. NETFLIX' });
+    expect(box.keyboardType).not.toBe('decimal-pad');
+  };
+  expectTextBox();
+  await fireEvent.press(screen.getByTestId('rule-field-0-amount'));
+  expect(screen.getByTestId('rule-value-0').props).toMatchObject({ keyboardType: 'decimal-pad', placeholder: 'e.g. 30' });
+  expect(screen.getByTestId('rule-value-0').props.autoCapitalize).not.toBe('characters');
+  await fireEvent.press(screen.getByTestId('rule-field-0-description'));
+  expectTextBox();
+});
+
 // [G3] Editing an account rule whose account_id isn't in the recent-transactions set: the picker must
 // still surface that id as a selected pill so the value is visible and editable, and round-trip on save.
 it('an editing rule account not in the recent set is surfaced and round-trips', async () => {
