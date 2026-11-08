@@ -10,7 +10,9 @@ import { renderWithApp, WithApp } from './support/renderWithApp';
 import { resetListTabs } from './support/listTabsScreen';
 import { routerSpies, setFocused } from './support/routerMock';
 import { fillLoanForm, VALID_LOAN_FORM } from './support/loanForm';
-import { styleOf } from './support/layout';
+import { styleOf, topPaddingAbove } from './support/layout';
+import { withInsets } from './support/safeAreaMock';
+import { HEADER_TOP_GAP } from '../motion/ScrollChromeHeader';
 import { GROCERIES_TOP } from './support/categories';
 import { C, tint } from '../theme';
 
@@ -90,6 +92,22 @@ describe('wide screen', () => {
     await waitFor(() => expect(screen.queryByText(LOAN_SHOWN) !== null).toBe(formStays));
     expect(screen.queryByText(EMPTY_PROMPT) !== null).toBe(!formStays);
     expect(routerSpies.back).not.toHaveBeenCalled();
+  });
+
+  // [A2] each page's header sits level with the settings list header beside it, one shared gap
+  // below the top safe area, so no page wrapper adds the gap a second time.
+  it.each([
+    ['Categories', GROCERIES_TOP.name],
+    ['Automation rules', RULES_SHOWN],
+    ['Loan details', LOAN_SHOWN],
+  ])('the %s header row starts level with the settings header row', async (row, shown) => {
+    const top = 47;
+    await renderWithApp(withInsets({ top }, <Settings />));
+    await fireEvent.press(screen.getByText(row));
+    await screen.findByText(shown);
+
+    const headerRows = screen.getAllByTestId('header-wrap').map(topPaddingAbove);
+    expect(headerRows).toEqual([top + HEADER_TOP_GAP, top + HEADER_TOP_GAP]);
   });
 
   it('folding to a narrow screen with a page open reopens it full screen', async () => {

@@ -37,8 +37,8 @@ const KEEP = txn({ transaction_id: 't2', merchant_name: 'Coles', description: 'C
 
 const detailShown = () => screen.queryByTestId('transaction-delete') !== null;
 
-async function drawAndOpen() {
-  const view = await renderWithApp(<Transactions />);
+async function drawAndOpen(insets?: Parameters<typeof withInsets>[0]) {
+  const view = await renderWithApp(insets ? withInsets(insets, <Transactions />) : <Transactions />);
   expect(await screen.findByText('Woolworths')).toBeTruthy();
   await fireEvent.press(screen.getByText('Woolworths'));
   return view;
@@ -185,8 +185,6 @@ describe('wide screen', () => {
     expect(screen.getAllByText('Coles').length).toBeGreaterThan(1);
   });
 
-  // [A13] the tab bar floats over the tab, pane included: the pane's last row must scroll clear of it,
-  // as the list's does.
   // PR 888: on the unfolded Duo the list header and the detail header beside it sit level — both
   // title rows start the same distance below the top safe area — so opening a charge never shows
   // its header lower than the list's.
@@ -194,8 +192,7 @@ describe('wide screen', () => {
     ['the Duo held sideways', DUO_SIDEWAYS_INSETS],
     ['a notched screen', { top: 47 }],
   ])('the detail header row starts level with the list header row (%s)', async (_name, insets: { top?: number; left?: number; right?: number }) => {
-    await renderWithApp(withInsets(insets, <Transactions />));
-    await fireEvent.press(await screen.findByText('Woolworths'));
+    await drawAndOpen(insets);
     await waitFor(() => expect(detailShown()).toBe(true));
 
     const expected = (insets.top ?? 0) + HEADER_TOP_GAP;
@@ -205,6 +202,8 @@ describe('wide screen', () => {
     }).toEqual({ list: expected, detail: expected });
   });
 
+  // [A13] the tab bar floats over the tab, pane included: the pane's last row must scroll clear of it,
+  // as the list's does.
   it('the pane scrolls its last row clear of the tab bar', async () => {
     await drawAndOpen();
     await waitFor(() => expect(detailShown()).toBe(true));
