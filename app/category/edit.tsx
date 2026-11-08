@@ -16,6 +16,7 @@ import { CategoryFields } from '../../src/components/CategoryFields';
 import { QuickCreateCategory } from '../../src/components/QuickCreateCategory';
 import { useInFlightGuard } from '../../src/hooks/useInFlightGuard';
 import { confirmDelete } from '../../src/confirmDelete';
+import { HEADER_TOP_GAP } from '../../src/motion/ScrollChromeHeader';
 
 export default function CategoryEdit() {
   const s = useAppContext(); // saveCategory / deleteCategory writers stay on the store
@@ -215,7 +216,7 @@ export default function CategoryEdit() {
   );
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
       <Header title={categoryId ? 'Edit category' : 'New category'} divider={edge.scrolled} />
       <ScrollView
         {...edge.scrollProps}

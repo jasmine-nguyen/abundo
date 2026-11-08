@@ -16,6 +16,7 @@ import { SectionLabel } from '../components/ui';
 import { EmptyState } from '../components/EmptyState';
 import { GoalHead, GoalProgress, GoalBalanceRow } from '../components/GoalProgress';
 import type { GoalRecord } from '../api';
+import { HEADER_TOP_GAP } from '../motion/ScrollChromeHeader';
 
 // WHIT-749: a goal's read-only page, reached by tapping its card on the Goals tab. Progress,
 // pace and each milestone (reached or "$X to go"), with Edit in the header. Delete lives only in Edit.
@@ -43,7 +44,7 @@ export function GoalDetailView({ id, onClose }: { id: string; onClose?: () => vo
   if (gone) return null;
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
       <Header
         title="Goal"
         divider={edge.scrolled}

@@ -13,6 +13,7 @@ import { useInFlightGuard } from '../../src/hooks/useInFlightGuard';
 import { useScrollEdge } from '../../src/hooks/useScrollEdge';
 import { usePageSidePadding } from '../../src/hooks/useHeaderSidePadding';
 import { cleanAmount } from '../../src/numutil';
+import { HEADER_TOP_GAP } from '../../src/motion/ScrollChromeHeader';
 
 export default function BudgetEdit() {
   const s = useAppContext(); // saveBudget writer stays on the store
@@ -53,7 +54,7 @@ export default function BudgetEdit() {
   // save is doomed to a server 400. Show a coherent "can't budget" state instead.
   if (info.category.bucket === 'Savings') {
     return (
-      <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+      <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
         <Header title="Set budget" divider={edge.scrolled} />
         <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 30 }} showsVerticalScrollIndicator={false}>
           {categoryRow}
@@ -88,7 +89,7 @@ export default function BudgetEdit() {
   });
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
       <Header title={info.title} divider={edge.scrolled} />
       <ScrollView
         {...edge.scrollProps}

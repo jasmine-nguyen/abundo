@@ -13,6 +13,7 @@ import { usePageSidePadding } from '../src/hooks/useHeaderSidePadding';
 import { EquityCard, EquityBody, EquitySetupTeaser } from '../src/components/EquityCard';
 import { formatMonthYear } from '../src/dateutil';
 import { BalanceFreshnessPill } from '../src/components/BalanceFreshnessPill';
+import { HEADER_TOP_GAP } from '../src/motion/ScrollChromeHeader';
 
 export default function Milestone() {
   const insets = useSafeAreaInsets();
@@ -34,7 +35,7 @@ export default function Milestone() {
       : C.warn;
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
       <Header title="Home loan plan" divider={edge.scrolled} />
       <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 40 }} showsVerticalScrollIndicator={false}>
         {/* hero: current balance + schedule verdict */}

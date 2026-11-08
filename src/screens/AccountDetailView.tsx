@@ -21,7 +21,7 @@ import { DetailStates } from '../components/DetailStates';
 import { EmptyState } from '../components/EmptyState';
 import { BalanceFreshnessPill } from '../components/BalanceFreshnessPill';
 import { isHomeLoanAccount } from '../homeLoanAccount';
-import { SECTION_LIST_FIRST_DRAW } from '../motion/ScrollChromeHeader';
+import { SECTION_LIST_FIRST_DRAW, HEADER_TOP_GAP } from '../motion/ScrollChromeHeader';
 import type { Transaction } from '../types';
 
 // WHIT-215: the per-account transaction list. Reached from the Accounts tab; the id in the
@@ -113,7 +113,7 @@ export function AccountDetailView({ id, onClose }: { id: string; onClose?: () =>
   );
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
       <Header title={title} divider={edge.scrolled} back={!embedded} />
       <SectionList
         {...edge.scrollProps}

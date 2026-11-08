@@ -80,7 +80,24 @@ it('pads the header and the page content by the side safe-area insets (ABU-118, 
   ));
   const header = styleOf(r.getByTestId('screen-header'));
   expect({ left: header.paddingLeft, right: header.paddingRight, top: header.paddingTop })
-    .toEqual({ left: 64, right: 79, top: 30 });
+    .toEqual({ left: 64, right: 79, top: 40 });
   const cc = contentStyle(r);
   expect({ left: cc.paddingLeft, right: cc.paddingRight }).toEqual({ left: 62, right: 77 });
+});
+
+// The header row sits 16pt below the top safe area on every device (a notch, a home-button phone,
+// the Duo sideways with top 0), and the list starts just below the 68pt-tall header body.
+it.each([
+  ['no top inset (home-button phone)', {}, 16, 68],
+  ['a notch (top 47)', { top: 47 }, 63, 115],
+  ['the Duo sideways (top 0)', DUO_SIDEWAYS_INSETS, 16, 68],
+])('with %s, the header row clears the top safe area by 16 and the list starts below the header', async (_label, insets, headerTop, listTop) => {
+  const r = await render(withInsets(insets,
+    <ScrollChromeHeader title="Budgets" onRefresh={() => {}}>
+      <Text>body</Text>
+    </ScrollChromeHeader>,
+  ));
+  expect(styleOf(r.getByTestId('screen-header')).paddingTop).toBe(headerTop);
+  expect(contentStyle(r).paddingTop).toBe(listTop);
+  expect(pullControl().props.progressViewOffset).toBe(listTop);
 });

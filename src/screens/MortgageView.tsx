@@ -18,6 +18,7 @@ import { Celebration } from '../components/Celebration';
 import { useRepaymentLanded } from '../hooks/useRepaymentLanded';
 import { repaymentLandedView } from '../repaymentLanded';
 import { usePullToRefresh } from '../hooks/usePullToRefresh';
+import { HEADER_TOP_GAP } from '../motion/ScrollChromeHeader';
 
 // WHIT-233: the home-loan detail screen, relocated out of the Goal tab (which is now the
 // Goals hub). It's a stack route under the root <Stack> — OUTSIDE NavBarsProvider — so it
@@ -61,7 +62,7 @@ export function MortgageView({ embedded = false }: { embedded?: boolean }) {
   const tooSoonHint = <Text style={styles.miniHint} testID="goal-too-aggressive-hint">That target may be too soon — try a later date.</Text>;
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
       <Header title="Home loan" divider={edge.scrolled} back={!embedded} />
       <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom }} showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.accent} />}

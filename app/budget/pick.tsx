@@ -7,6 +7,7 @@ import { useBudgetsScreenData, useCategories } from '../../src/queries';
 import { Header } from '../../src/components/Header';
 import { useScrollEdge } from '../../src/hooks/useScrollEdge';
 import { usePageSidePadding } from '../../src/hooks/useHeaderSidePadding';
+import { HEADER_TOP_GAP } from '../../src/motion/ScrollChromeHeader';
 
 export default function BudgetPick() {
   const router = useRouter();
@@ -24,7 +25,7 @@ export default function BudgetPick() {
   const list = categories.filter((c) => !budgeted.includes(c.id) && c.bucket !== 'Savings');
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
       <Header title="Add a budget" divider={edge.scrolled} />
       <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 30 }} showsVerticalScrollIndicator={false}>
         <Text style={styles.title}>Kick things off by <Text style={{ color: C.accentSoft }}>picking a category to budget</Text></Text>

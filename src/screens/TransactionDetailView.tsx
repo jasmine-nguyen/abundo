@@ -17,6 +17,7 @@ import { LARGE_TEXT_MAX_SCALE } from '../hooks/useLargeText';
 import { useScrollEdge } from '../hooks/useScrollEdge';
 import { usePageSidePadding } from '../hooks/useHeaderSidePadding';
 import { useDetailBottomPadding } from '../hooks/useDetailBottomPadding';
+import { HEADER_TOP_GAP } from '../motion/ScrollChromeHeader';
 
 // WHIT-272 / WHIT-275: the per-transaction detail screen. Reached by tapping a TransactionRow
 // or its chevron; the id in the route is the transaction_id. The transaction comes from the
@@ -111,7 +112,7 @@ export function TransactionDetailView({ id, onClose }: {
   if (gone) return null;
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
       <Header title="Transaction" divider={edge.scrolled} back={!embedded} />
       <ScrollView
         {...edge.scrollProps}

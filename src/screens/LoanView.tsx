@@ -15,6 +15,7 @@ import { parseAmount, numText } from '../numutil';
 import { useInFlightGuard } from '../hooks/useInFlightGuard';
 import { LOANFACTS_FIELD_MAX } from '../loanLimits';
 import type { LoanFacts, LoanFactsInput } from '../api';
+import { HEADER_TOP_GAP } from '../motion/ScrollChromeHeader';
 
 // ABU-112: `onClose` given = shown in the wide-screen pane beside Settings — no back arrow, and a
 // successful save calls `onClose` instead of going back.
@@ -31,7 +32,7 @@ export function LoanView({ onClose }: { onClose?: () => void }) {
   const repaymentPending = repaymentQuery.isLoading && repaymentQuery.failureCount === 0;
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
+    <View style={{ flex: 1, paddingTop: insets.top + HEADER_TOP_GAP }}>
       <Header title="Loan details" divider={edge.scrolled} back={!onClose} />
       <DetailStates
         isLoading={loanFactsQuery.isLoading || repaymentPending}
