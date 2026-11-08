@@ -9,7 +9,7 @@ import { pacePct, paceTarget } from '../budgetMath';
 import type { Budget } from '../model';
 import type { Transaction } from '../types';
 import { C, tint, MINUS } from '../theme';
-import { makeState, cat, budget, txn } from './factory';
+import { makeState, cat, budget, txn, spend, withRollup } from './factory';
 import { budgetDetailFor as detail, budgetRowFor, budgetRowsFor } from './support/budgetsTab';
 import { SALARY } from './support/categories';
 
@@ -130,6 +130,91 @@ describe('budgetViews', () => {
 
   it('[A12] $99.50 budget reads "of $99.50", not "of $100"', () => {
     expect(budgetRowFor({ budget: 99.5, posted: 10, pending: 0 }).spentLabel).toBe('$10 of $99.50');
+  });
+});
+
+describe('budgetViews — untargeted sub-categories (ABU-122)', () => {
+  const sub = (id: string, name: string, parent: string, over: Partial<ReturnType<typeof cat>> = {}) =>
+    cat({ id, name, parent, bucket: 'Lifestyle', ...over });
+  const state = makeState({
+    categories: [
+      cat({ id: 'car', name: 'Car', bucket: 'Living', parent: null }),
+      cat({ id: 'parking', name: 'Parking', bucket: 'Living', parent: 'car' }),
+      cat({ id: 'fuel', name: 'Fuel', bucket: 'Living', parent: 'car' }),
+      cat({ id: 'oneoffs', name: 'One-offs', bucket: 'Lifestyle', parent: null }),
+      sub('gifts', 'Gifts', 'oneoffs'),
+      sub('travel', 'Travel', 'oneoffs'),
+      sub('beauty', 'Beauty', 'oneoffs'),
+      sub('entertainment', 'Entertainment', 'oneoffs'),
+      sub('flights', 'Flights', 'travel'),                          // grandchild: inside Travel's row
+      sub('side', 'Side Hustle', 'oneoffs', { bucket: 'Living' }),   // cross-bucket parent link
+      sub('xfer', 'Card Payments', 'oneoffs', { transfer: true }),   // transfers never count to spend
+      cat({ id: 'hobbies', name: 'Hobbies', bucket: 'Lifestyle', parent: null }),
+      sub('crafts', 'Crafts', 'hobbies'),                            // parent has no target
+      SALARY,
+      cat({ id: 'bonus', name: 'Bonus', bucket: 'Income', parent: 'salary' }),
+    ],
+    budgets: [
+      budget({ id: 'car', budget: 200, posted: 60, pending: 15 }),
+      budget({ id: 'parking', budget: 50, posted: 20, pending: 10 }),
+      budget({ id: 'oneoffs', budget: 450, posted: 35, pending: 4 }),
+      budget({ id: 'salary', budget: 5000, posted: 1000, pending: 0 }),
+    ],
+    breakdown: withRollup(
+      {
+        travel: spend({ posted: 20, pending: 4 }),
+        flights: spend({ posted: 10, pending: 0 }),
+        entertainment: spend({ posted: 5, pending: 0 }),
+        crafts: spend({ posted: 9, pending: 0 }),
+      },
+      { nodes: { travel: { posted: 30, pending: 4 }, oneoffs: { posted: 35, pending: 4 } } },
+    ),
+    cycleLen: 14, daysLeft: 7,
+  });
+
+  it('lists every untargeted direct sub of a budgeted parent, nested, spenders first, totals unchanged', () => {
+    const { rows, ...totals } = budgetViews(state);
+    expect(rows.map((r) => r.id)).toEqual([
+      'car', 'parking', 'fuel',
+      'oneoffs', 'travel', 'entertainment', 'beauty', 'gifts',
+      'salary',
+    ]);
+    const row = (id: string) => rows.find((r) => r.id === id)!;
+    expect(row('parking').untargeted).toBe(false);
+    expect(row('oneoffs').untargeted).toBe(false);
+    expect(row('fuel')).toMatchObject({ depth: 1, parentId: 'car', untargeted: true, spentLabel: '$0 spent' });
+    // Travel is itself a parent: its row shows its subtree (Flights included), from __rollup__.nodes.
+    expect(row('travel')).toMatchObject({
+      depth: 1, parentId: 'oneoffs', untargeted: true, spentLabel: '$34 spent',
+      remainAmount: '', remainLabel: '', over: false, showTarget: false, section: 'spending',
+    });
+    expect(row('entertainment')).toMatchObject({ parentId: 'oneoffs', spentLabel: '$5 spent' });
+    expect(row('gifts')).toMatchObject({ depth: 1, parentId: 'oneoffs', untargeted: true, spentLabel: '$0 spent', remainAmount: '', unspent: true });
+
+    // The hero totals are the same as without the new inputs (parent rollups already cover subs).
+    const { categories: _c, breakdown: _b, ...bare } = state;
+    const { rows: bareRows, ...bareTotals } = budgetViews(bare);
+    expect(bareRows.map((r) => r.id)).toEqual(['car', 'parking', 'oneoffs', 'salary']);
+    expect(totals).toEqual(bareTotals);
+    expect(totals).toMatchObject({ totBudget: 650, totSpent: 114, totPending: 19 });
+  });
+
+  // [A1] An untargeted child of a budgeted SUB nests under that sub, one level deeper.
+  it('an untargeted child of a budgeted sub nests under the sub at depth 2, before the parent\'s own untargeted subs', () => {
+    const { rows } = budgetViews(makeState({
+      categories: [
+        cat({ id: 'car', name: 'Car', bucket: 'Living', parent: null }),
+        cat({ id: 'parking', name: 'Parking', bucket: 'Living', parent: 'car' }),
+        cat({ id: 'street', name: 'Street', bucket: 'Living', parent: 'parking' }),
+        cat({ id: 'fuel', name: 'Fuel', bucket: 'Living', parent: 'car' }),
+      ],
+      budgets: [budget({ id: 'car', budget: 200 }), budget({ id: 'parking', budget: 50 })],
+      breakdown: { street: spend({ posted: 7, pending: 0 }) },
+    }));
+    expect(rows.map((r) => [r.id, r.depth, r.parentId])).toEqual([
+      ['car', 0, null], ['parking', 1, 'car'], ['street', 2, 'parking'], ['fuel', 1, 'car'],
+    ]);
+    expect(rows[2].spentLabel).toBe('$7 spent');
   });
 });
 
@@ -676,7 +761,8 @@ describe('budgetViews sub-category tree + hero de-dup (WHIT-221)', () => {
     });
     const { rows, totSpent } = budgetViews(s);
     expect(totSpent).toBe(75); // petrol skipped (has a budgeted ancestor)
-    expect(rows.map((r) => r.id)).toEqual(['car', 'petrol']);
+    // ABU-122: daily (no target) is now listed too, after car's budgeted sub.
+    expect(rows.map((r) => r.id)).toEqual(['car', 'petrol', 'daily']);
     expect(rows[1]).toMatchObject({ id: 'petrol', depth: 1, parentId: 'car' });
   });
 

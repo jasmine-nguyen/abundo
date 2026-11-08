@@ -94,7 +94,8 @@ export default function Settings() {
   };
 
   const pane = useOpenDetail(settingsHref);
-  const Page = pane.selected && SETTINGS_PAGES[pane.selected];
+  const paneId = pane.selected;
+  const Page = paneId && SETTINGS_PAGES[paneId];
 
   const list = (
     <View style={{ flex: 1 }}>
@@ -147,7 +148,7 @@ export default function Settings() {
   return (
     <TwoPane
       list={list}
-      detail={Page && <Page onClose={pane.close} />}
+      detail={paneId && Page && <Page onClose={pane.close} />}
       empty={<EmptyState icon={<Glyph name="sliders" size={30} color={C.textDim} />} iconBackground={C.neutralWash} title="Choose a setting" sub="It opens here." />}
     />
   );

@@ -25,5 +25,9 @@ export const statusBarMock = () => ({ StatusBar: nothing });
 // AppProvider fires data fetches on mount.
 export const appProviderMock = () => ({ AppProvider: passthrough });
 export const overlaysMock = () => ({ Overlays: nothing });
+// The real gate needs the full auth module (unlockOrRestore etc.) and the chat sheet renders signed-in UI.
+export const authGateMock = () => ({ AuthGate: passthrough });
+export const chatProviderMock = () => ({ ChatProvider: passthrough });
+export const chatSheetMock = () => ({ ChatSheet: nothing });
 // NotificationRouter imports expo-notifications, a native module; covered by notificationRouter.screen.test.tsx.
 export const notificationRouterMock = () => ({ NotificationRouter: nothing });

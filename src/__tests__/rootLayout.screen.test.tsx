@@ -20,9 +20,9 @@ jest.mock('@expo-google-fonts/inter-tight', () => require('./support/rootLayoutM
 jest.mock('expo-splash-screen', () => require('./support/rootLayoutMock').splashScreenMock());
 jest.mock('expo-status-bar', () => require('./support/rootLayoutMock').statusBarMock());
 jest.mock('../context', () => require('./support/rootLayoutMock').appProviderMock());
-jest.mock('../AuthGate', () => ({ AuthGate: ({ children }: { children?: React.ReactNode }) => children }));
-jest.mock('../chat/ChatContext', () => ({ ChatProvider: ({ children }: { children?: React.ReactNode }) => children }));
-jest.mock('../chat/ChatSheet', () => ({ ChatSheet: () => null }));
+jest.mock('../AuthGate', () => require('./support/rootLayoutMock').authGateMock());
+jest.mock('../chat/ChatContext', () => require('./support/rootLayoutMock').chatProviderMock());
+jest.mock('../chat/ChatSheet', () => require('./support/rootLayoutMock').chatSheetMock());
 jest.mock('../components/Overlays', () => require('./support/rootLayoutMock').overlaysMock());
 jest.mock('../components/NotificationRouter', () => require('./support/rootLayoutMock').notificationRouterMock());
 
