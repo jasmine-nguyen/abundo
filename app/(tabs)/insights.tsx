@@ -10,7 +10,8 @@ import { useAiInsights } from '../../src/hooks/useAiInsights';
 import { useInsightsScreenData, usePayCycle } from '../../src/queries';
 import { dayOfCycle } from '../../src/payCycle';
 import { ScrollChromeHeader } from '../../src/motion/ScrollChromeHeader';
-import { ReadableColumn } from '../../src/components/ReadableColumn';
+import { SideBySide } from '../../src/components/SideBySide';
+import { useWideLayout } from '../../src/hooks/useWideLayout';
 import { HeroGradientFill, HeroBlobs, SectionLabel } from '../../src/components/ui';
 import { ListStates, StaleDataLine } from '../../src/components/ListStates';
 import { usePullToRefresh } from '../../src/hooks/usePullToRefresh';
@@ -111,6 +112,9 @@ export default function Insights() {
   const hasIncome = incomeRows.length > 0;
   const showToggle = !showSpinner && !showError && (hasSpend || hasIncome);
   const side = showToggle ? sideChoice : 'spending';
+  // ABU-126: the chart column only shows when there's a chart, so an empty cycle's list spans the full width.
+  const showCharts = !showSpinner && !showError && (earned > 0 || rows.length > 0);
+  const wide = useWideLayout();
 
   let heroSub = `spent across ${topLevelCount} ${topLevelCount === 1 ? 'category' : 'categories'}`;
   if (cycle === 0 && payCycleReady) heroSub += ` · day ${dayOfCycle({ cycleLen, daysLeft })} of ${cycleLen}`;
@@ -173,144 +177,149 @@ export default function Insights() {
   };
 
   return (
-    <ReadableColumn>
-      <ScrollChromeHeader
-        title="Insights"
-        subtitle={showSpinner || showError ? null : <StaleDataLine idPrefix="insights" error={refreshError} updatedAt={updatedAt} showUpdated />}
-        right={<ExportButton cycle={cycle} category={category} />}
-        refreshing={pulling && !showSpinner}
-        onRefresh={onRefresh}
-      >
-        {/* WHIT-68: look back one pay cycle. "This cycle" is spend so far; "Last cycle"
-            is the full prior cycle. Switching only moves the hero + rows (the AI coach
-            below stays about the current cycle). */}
-        <SegmentedControl
-          value={cycle}
-          onChange={setCycle}
-          options={[
-            { value: 0, label: 'This cycle', testID: 'insights-cycle-current', activeTint: tint(C.accentAlt, 0.16), activeTextColor: C.accentSoft },
-            { value: 1, label: 'Last cycle', testID: 'insights-cycle-prev', activeTint: tint(C.accentAlt, 0.16), activeTextColor: C.accentSoft },
-          ]}
-        />
+    <ScrollChromeHeader
+      title="Insights"
+      subtitle={showSpinner || showError ? null : <StaleDataLine idPrefix="insights" error={refreshError} updatedAt={updatedAt} showUpdated />}
+      right={<ExportButton cycle={cycle} category={category} />}
+      refreshing={pulling && !showSpinner}
+      onRefresh={onRefresh}
+    >
+      {/* WHIT-68: look back one pay cycle. "This cycle" is spend so far; "Last cycle"
+          is the full prior cycle. Switching only moves the hero + rows (the AI coach
+          below stays about the current cycle). ABU-126: full width, so the two top
+          cards start level. */}
+      <SegmentedControl
+        value={cycle}
+        onChange={setCycle}
+        options={[
+          { value: 0, label: 'This cycle', testID: 'insights-cycle-current', activeTint: tint(C.accentAlt, 0.16), activeTextColor: C.accentSoft },
+          { value: 1, label: 'Last cycle', testID: 'insights-cycle-prev', activeTint: tint(C.accentAlt, 0.16), activeTextColor: C.accentSoft },
+        ]}
+      />
 
-        {/* hero: where the money went in the selected cycle */}
-        <View style={styles.hero}>
-          <HeroGradientFill />
-          <HeroBlobs />
-          <Text style={styles.heroEyebrow} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{cycle === 0 ? 'THIS PAY CYCLE' : 'LAST PAY CYCLE'}</Text>
-          {/* Never show a confident "$0" over a load/error — the total reads breakdown,
-              which isn't ready yet. A legit zero-spend cycle (loaded, no rows) still
-              shows $0. WHIT-189. */}
-          {showSpinner || showError ? (
-            <>
-              <Text style={styles.heroTotal} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={HERO_BIG_MAX_SCALE}>—</Text>
-              <Text style={styles.heroSub} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{showError ? "Couldn't load" : 'Loading…'}</Text>
-            </>
-          ) : (
-            <>
-              <Text testID="insights-hero-total" style={styles.heroTotal} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={HERO_BIG_MAX_SCALE}>{fmt(total)}</Text>
-              <Text testID="insights-hero-sub" style={styles.heroSub} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{heroSub}</Text>
-            </>
+      {/* hero: where the money went in the selected cycle. Beside it, the AI "coach" card
+          (WHIT-104). WHIT-68: it's a CURRENT-cycle tool, so it's hidden while viewing a past
+          cycle rather than showing advice that contradicts the "LAST PAY CYCLE" hero.
+          Self-contained (reads the AI slice + goal itself). */}
+      <SideBySide
+        left={
+          <View style={[styles.hero, wide && styles.heroWide]}>
+            <HeroGradientFill />
+            <HeroBlobs />
+            <Text style={styles.heroEyebrow} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{cycle === 0 ? 'THIS PAY CYCLE' : 'LAST PAY CYCLE'}</Text>
+            {/* Never show a confident "$0" over a load/error — the total reads breakdown,
+                which isn't ready yet. A legit zero-spend cycle (loaded, no rows) still
+                shows $0. WHIT-189. */}
+            {showSpinner || showError ? (
+              <>
+                <Text style={styles.heroTotal} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={HERO_BIG_MAX_SCALE}>—</Text>
+                <Text style={styles.heroSub} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{showError ? "Couldn't load" : 'Loading…'}</Text>
+              </>
+            ) : (
+              <>
+                <Text testID="insights-hero-total" style={styles.heroTotal} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={HERO_BIG_MAX_SCALE}>{fmt(total)}</Text>
+                <Text testID="insights-hero-sub" style={styles.heroSub} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{heroSub}</Text>
+              </>
+            )}
+          </View>
+        }
+        right={cycle === 0 && <AiCoachCard style={wide && styles.fill} />}
+      />
+
+      <ListStates
+        showSpinner={showSpinner} showError={showError} error={error} idPrefix="insights"
+        errorText="Couldn't load your spending." retryLabel="Retry loading your insights" onRetry={refetch}
+      />
+      <SideBySide
+        left={showCharts && <>
+          {/* Pie/donut of where the cycle's money went — one wedge per top-level category, in
+              its own colour, sized by share of the total. The rows below are its legend. */}
+          {rows.length > 0 && (
+            <SpendingDonut slices={donutSlices} testID="insights-donut" />
           )}
-        </View>
 
-        {/* AI "coach" card (WHIT-104). WHIT-68: it's a CURRENT-cycle tool, so it's hidden
-            while viewing a past cycle rather than showing advice that contradicts the
-            "LAST PAY CYCLE" hero. Self-contained (reads the AI slice + goal itself). */}
-        {cycle === 0 && <AiCoachCard />}
-
-        <ListStates
-          showSpinner={showSpinner} showError={showError} error={error} idPrefix="insights"
-          errorText="Couldn't load your spending." retryLabel="Retry loading your insights" onRetry={refetch}
-        />
-        {/* Pie/donut of where the cycle's money went — one wedge per top-level category, in
-            its own colour, sized by share of the total. The rows below are its legend. */}
-        {!showSpinner && !showError && rows.length > 0 && (
-          <SpendingDonut slices={donutSlices} testID="insights-donut" />
-        )}
-
-        {/* WHIT-312: earned vs spent for the cycle — a pure summary card (WHIT-373 removed the
-            per-bar drill; the Spending/Earning toggle below is the one, consistent way to drill in).
-            Shows whenever there's income OR spend, so an income-only cycle still gets the comparison.
-            WHIT-324: surplus vs deficit only (no budget), so it hides when there was neither. */}
-        {!showSpinner && !showError && (earned > 0 || rows.length > 0) && (
+          {/* WHIT-312: earned vs spent for the cycle — a pure summary card (WHIT-373 removed the
+              per-bar drill; the Spending/Earning toggle below is the one, consistent way to drill in).
+              Shows whenever there's income OR spend, so an income-only cycle still gets the comparison.
+              WHIT-324: surplus vs deficit only (no budget), so it hides when there was neither. */}
           <EarnedVsSpent earned={earned} spent={total} cycle={cycle} testID="insights-earned-spent" />
-        )}
-
-        {/* WHIT-373: one list, a switch — Spending shows the category breakdown, Earning shows the
-            same cycle's income sources. Only shown when a side has content (else it's a dead switch). */}
-        {showToggle && (
-          <SegmentedControl
-            value={side}
-            onChange={setSideChoice}
-            options={[
-              { value: 'spending', label: 'Spending', testID: 'insights-side-spending', activeTint: tint(C.accentAlt, 0.16), activeTextColor: C.accentSoft },
-              { value: 'earning', label: 'Earning', testID: 'insights-side-earning', activeTint: tint(C.good, 0.16), activeTextColor: C.good },
-            ]}
-          />
-        )}
-
-        {!showSpinner && !showError && side === 'spending' && rows.length === 0 && (
-          <Text style={styles.empty} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>
-            {cycle === 0 ? 'No spending yet this pay cycle.' : 'No spending in that pay cycle.'}
-          </Text>
-        )}
-
-        {/* WHIT-194: suppress the row list under an error — otherwise the surviving
-            taxonomy-free Uncategorized row would render beneath the "Couldn't load" card. */}
-        {!showError && side === 'spending' && sections.map((s) => (
-          <Fragment key={s.key}>
-            <SectionLabel testID={`insights-section-${s.key}`} style={{ marginTop: 18 }}>{s.heading}</SectionLabel>
-            {s.rows.map(renderSpendRow)}
-          </Fragment>
-        ))}
-
-        {/* Earning side: one row per income source, biggest first, each with a green bar for its
-            share of total income. WHIT-373 folds in the retired /breakdown earned view. */}
-        {!showSpinner && !showError && side === 'earning' && incomeRows.length > 0 && (
-          <Text testID="insights-income-caption" style={styles.barsCaption} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>
-            Each bar shows the source's share of total income.
-          </Text>
-        )}
-        {!showSpinner && !showError && side === 'earning' && incomeRows.length === 0 && (
-          <Text style={styles.empty} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>
-            {cycle === 0 ? 'No income yet this pay cycle.' : 'No income in that pay cycle.'}
-          </Text>
-        )}
-        {!showSpinner && !showError && side === 'earning' && incomeRows.map((r) => {
-          // WHIT-375/376: amount text + colours come from the one shared convention (see
-          // breakdownLineStyle) — the same rule the spending rows use. A muted plug isn't a real
-          // source: it's dimmed, gets no bar, and doesn't drill.
-          const { amountText, amountColor, nameColor } = breakdownLineStyle({ isReversed: r.reversed, isRemainder: r.muted, spent: r.amount });
-          const barPct = incomeShareTotal > 0 && !r.muted && r.amount > 0 ? Math.min(100, (r.amount / incomeShareTotal) * 100) : 0;
-          // Each source's bar is its own chart-palette colour, so the Earning list matches the pie
-          // and the spending rows (one colour per source), not a single flat green (WHIT chart palette).
-          const body = (
-            <RowHeader
-              row={r} nameColor={nameColor} amount={amountText} amountColor={amountColor}
-              sub={r.pending > 0 ? `${fmt(r.pending)} pending` : undefined}
+        </>}
+        right={<>
+          {/* WHIT-373: one list, a switch — Spending shows the category breakdown, Earning shows the
+              same cycle's income sources. Only shown when a side has content (else it's a dead switch). */}
+          {showToggle && (
+            <SegmentedControl
+              value={side}
+              onChange={setSideChoice}
+              options={[
+                { value: 'spending', label: 'Spending', testID: 'insights-side-spending', activeTint: tint(C.accentAlt, 0.16), activeTextColor: C.accentSoft },
+                { value: 'earning', label: 'Earning', testID: 'insights-side-earning', activeTint: tint(C.good, 0.16), activeTextColor: C.good },
+              ]}
             />
-          );
-          return (
-            <View key={r.id} style={styles.row}>
-              {r.muted ? body : (
-                <Pressable
-                  onPress={() => router.push(`/category/${encodeURIComponent(r.drillId)}?cycle=${cycle}`)}
-                  accessibilityRole="button"
-                >
-                  {body}
-                </Pressable>
-              )}
-              {barPct > 0 && (
-                <View style={styles.track}>
-                  <View style={{ width: `${barPct}%`, backgroundColor: r.color, height: '100%', borderRadius: 5 }} />
-                </View>
-              )}
-            </View>
-          );
-        })}
-      </ScrollChromeHeader>
-    </ReadableColumn>
+          )}
+
+          {!showSpinner && !showError && side === 'spending' && rows.length === 0 && (
+            <Text style={styles.empty} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>
+              {cycle === 0 ? 'No spending yet this pay cycle.' : 'No spending in that pay cycle.'}
+            </Text>
+          )}
+
+          {/* WHIT-194: suppress the row list under an error — otherwise the surviving
+              taxonomy-free Uncategorized row would render beneath the "Couldn't load" card. */}
+          {!showError && side === 'spending' && sections.map((s) => (
+            <Fragment key={s.key}>
+              <SectionLabel testID={`insights-section-${s.key}`} style={{ marginTop: 18 }}>{s.heading}</SectionLabel>
+              {s.rows.map(renderSpendRow)}
+            </Fragment>
+          ))}
+
+          {/* Earning side: one row per income source, biggest first, each with a green bar for its
+              share of total income. WHIT-373 folds in the retired /breakdown earned view. */}
+          {!showSpinner && !showError && side === 'earning' && incomeRows.length > 0 && (
+            <Text testID="insights-income-caption" style={styles.barsCaption} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>
+              Each bar shows the source's share of total income.
+            </Text>
+          )}
+          {!showSpinner && !showError && side === 'earning' && incomeRows.length === 0 && (
+            <Text style={styles.empty} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>
+              {cycle === 0 ? 'No income yet this pay cycle.' : 'No income in that pay cycle.'}
+            </Text>
+          )}
+          {!showSpinner && !showError && side === 'earning' && incomeRows.map((r) => {
+            // WHIT-375/376: amount text + colours come from the one shared convention (see
+            // breakdownLineStyle) — the same rule the spending rows use. A muted plug isn't a real
+            // source: it's dimmed, gets no bar, and doesn't drill.
+            const { amountText, amountColor, nameColor } = breakdownLineStyle({ isReversed: r.reversed, isRemainder: r.muted, spent: r.amount });
+            const barPct = incomeShareTotal > 0 && !r.muted && r.amount > 0 ? Math.min(100, (r.amount / incomeShareTotal) * 100) : 0;
+            // Each source's bar is its own chart-palette colour, so the Earning list matches the pie
+            // and the spending rows (one colour per source), not a single flat green (WHIT chart palette).
+            const body = (
+              <RowHeader
+                row={r} nameColor={nameColor} amount={amountText} amountColor={amountColor}
+                sub={r.pending > 0 ? `${fmt(r.pending)} pending` : undefined}
+              />
+            );
+            return (
+              <View key={r.id} style={styles.row}>
+                {r.muted ? body : (
+                  <Pressable
+                    onPress={() => router.push(`/category/${encodeURIComponent(r.drillId)}?cycle=${cycle}`)}
+                    accessibilityRole="button"
+                  >
+                    {body}
+                  </Pressable>
+                )}
+                {barPct > 0 && (
+                  <View style={styles.track}>
+                    <View style={{ width: `${barPct}%`, backgroundColor: r.color, height: '100%', borderRadius: 5 }} />
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </>}
+      />
+    </ScrollChromeHeader>
   );
 }
 
@@ -318,6 +327,7 @@ const styles = StyleSheet.create({
   hero: { position: 'relative', overflow: 'hidden', borderRadius: 26, padding: 24, paddingTop: 26, paddingBottom: 22, marginBottom: 22, backgroundColor: C.accent },
   heroEyebrow: { fontFamily: FONT.body, fontSize: 13, fontWeight: '600', color: C.heroInkSoft, letterSpacing: 0.2 },
   heroTotal: { fontFamily: FONT.display, fontSize: 44, fontWeight: '800', color: C.heroInk, letterSpacing: -1.5, marginTop: 4 },
+  heroWide: { flex: 1, justifyContent: 'center' },
   heroSub: { fontFamily: FONT.body, fontSize: 14, fontWeight: '600', color: C.heroInk2, marginTop: 2 },
 
   row: { backgroundColor: C.card, borderWidth: 1, borderColor: C.hairline, borderRadius: 20, padding: 16, paddingBottom: 14, marginBottom: 12 },
@@ -326,5 +336,6 @@ const styles = StyleSheet.create({
   track: { flexDirection: 'row', gap: 2, height: 8, marginTop: 14, backgroundColor: C.progressTrack, borderRadius: 5, overflow: 'hidden' },
 
   barsCaption: { fontFamily: FONT.body, fontSize: 12, color: C.textDim, textAlign: 'center', marginTop: -6, marginBottom: 16 },
+  fill: { flex: 1 },
   empty: { fontFamily: FONT.body, fontSize: 14, color: C.textDim, textAlign: 'center', paddingVertical: 40 },
 });
