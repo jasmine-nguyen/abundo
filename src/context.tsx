@@ -1974,7 +1974,7 @@ export function budgetViews(s: BudgetViewsInput): { rows: BudgetView[]; totBudge
     const untargeted: { c: Category; spent: number }[] = [];
     for (const c of s.categories) {
       if (budgetedRowIds.has(c.id) || !c.parent || !budgetedRowIds.has(c.parent)) continue;
-      if (c.transfer || c.bucket === 'Income' || c.bucket === 'Savings') continue;
+      if (c.transfer || c.bucket === 'Income') continue;
       if (s.category(c.parent)?.bucket !== c.bucket) continue;
       const amount = nodes[c.id] ?? s.breakdown[c.id] ?? { posted: 0, pending: 0 };
       untargeted.push({ c, spent: amount.posted + amount.pending });

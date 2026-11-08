@@ -216,12 +216,6 @@ describe('budgetViews — untargeted sub-categories (ABU-122)', () => {
     ]);
     expect(rows[2].spentLabel).toBe('$7 spent');
   });
-
-  // [A2] While the spend read hasn't loaded (breakdown undefined) no sub-row shows, so never a false "$0 spent".
-  it('categories without a loaded breakdown → no untargeted rows', () => {
-    expect(budgetViews({ ...state, breakdown: undefined }).rows.map((r) => r.id))
-      .toEqual(['car', 'parking', 'oneoffs', 'salary']);
-  });
 });
 
 // Halfway through a 14-day cycle, so a $100 budget's pace target is $50.

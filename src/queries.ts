@@ -588,7 +588,7 @@ export function useBudgetsScreenData(): BudgetsScreenData {
   const breakdownQuery = useBreakdownQuery(0, authed);
 
   const status = useCombineScreenQueries([payCycleQuery, budgetsQuery, categoriesQuery, breakdownQuery]);
-  const core = [payCycleQuery, budgetsQuery, categoriesQuery];
+  const { isLoading, isError, error } = useCombineScreenQueries([payCycleQuery, budgetsQuery, categoriesQuery]);
   // WHIT-72: a first-load pay-cycle failure (no cached cycle) → force the error card, else
   // budgets would render against the DEFAULT cycle (wrong days-left/pace).
   const payCycleError = firstLoadError(payCycleQuery);
@@ -605,9 +605,9 @@ export function useBudgetsScreenData(): BudgetsScreenData {
     categories,
     breakdown: breakdownQuery.data,
     ...status,
-    isLoading: core.some((q) => q.isLoading),
-    isError: core.some((q) => q.isError),
-    error: core.find((q) => q.isError)?.error ?? null,
+    isLoading,
+    isError,
+    error,
   };
 }
 
