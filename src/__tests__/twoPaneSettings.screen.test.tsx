@@ -34,8 +34,8 @@ const SELECTED_WASH = tint(C.accentAlt, 0.1);
 
 const pushed = () => routerSpies.push.mock.calls.map(([href]) => href);
 
-async function drawAndOpen(row: string, insets?: Parameters<typeof withInsets>[0]) {
-  const view = await renderWithApp(insets ? withInsets(insets, <Settings />) : <Settings />);
+async function drawAndOpen(row: string, insets: Parameters<typeof withInsets>[0] = {}) {
+  const view = await renderWithApp(withInsets(insets, <Settings />));
   await fireEvent.press(screen.getByText(row));
   return view;
 }
@@ -115,7 +115,7 @@ describe('wide screen', () => {
     setFocused(true);
 
     mockWide = false;
-    await refreshInAct(() => view.rerender(<WithApp><Settings /></WithApp>));
+    await refreshInAct(() => view.rerender(<WithApp>{withInsets({}, <Settings />)}</WithApp>));
 
     expect(pushed()).toEqual(['/rules']);
     expect(screen.queryByText(RULES_SHOWN)).toBeNull();

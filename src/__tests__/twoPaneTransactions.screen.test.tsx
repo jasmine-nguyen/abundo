@@ -37,14 +37,14 @@ const KEEP = txn({ transaction_id: 't2', merchant_name: 'Coles', description: 'C
 
 const detailShown = () => screen.queryByTestId('transaction-delete') !== null;
 
-async function drawAndOpen(insets?: Parameters<typeof withInsets>[0]) {
-  const view = await renderWithApp(insets ? withInsets(insets, <Transactions />) : <Transactions />);
+async function drawAndOpen(insets: Parameters<typeof withInsets>[0] = {}) {
+  const view = await renderWithApp(withInsets(insets, <Transactions />));
   expect(await screen.findByText('Woolworths')).toBeTruthy();
   await fireEvent.press(screen.getByText('Woolworths'));
   return view;
 }
 
-const redraw = (view: Awaited<ReturnType<typeof renderWithApp>>) => redrawWithApp(view, <Transactions />);
+const redraw = (view: Awaited<ReturnType<typeof renderWithApp>>) => redrawWithApp(view, withInsets({}, <Transactions />));
 
 beforeEach(() => {
   resetListTabs(server);
