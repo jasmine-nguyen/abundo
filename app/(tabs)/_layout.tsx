@@ -12,9 +12,13 @@ import { useReduceMotion } from '../../src/motion/useReduceMotion';
 import { HEADER_TOP_GAP } from '../../src/motion/ScrollChromeHeader';
 import { AskButton, ASK_BUTTON_EDGE, ASK_BUTTON_SIZE } from '../../src/chat/AskButton';
 
-// The space above the tab icons and below the labels matches the header's top gap, so all three look even.
-// The bottom ignores the home-indicator inset on purpose: a shorter bar shows more content.
-const TAB_BAR_EDGE_GAP = HEADER_TOP_GAP;
+// The visible space above the tab icons and below the labels matches the header's top gap, so all three
+// look even. Each padding gives back the empty space the icon (top of its 24pt box) and the label (under
+// its letters) already leave. The bottom ignores the home-indicator inset on purpose: a shorter bar shows more content.
+const ICON_TOP_SPACE = 2;
+const LABEL_BOTTOM_SPACE = 3;
+const TAB_BAR_TOP_PADDING = HEADER_TOP_GAP - ICON_TOP_SPACE;
+const TAB_BAR_BOTTOM_PADDING = HEADER_TOP_GAP - LABEL_BOTTOM_SPACE;
 
 const TABS = [
   { name: 'budgets', label: 'Budgets', icon: 'navBudgets' },
@@ -54,7 +58,7 @@ export function TabBar({ state, emitter, navigateToTab }: Pick<BottomTabBarProps
 
   return (
     <>
-      <Animated.View testID="tab-bar" onLayout={onLayout} style={[styles.bar, { paddingTop: TAB_BAR_EDGE_GAP, paddingBottom: TAB_BAR_EDGE_GAP, transform: [{ translateY }] }]}>
+      <Animated.View testID="tab-bar" onLayout={onLayout} style={[styles.bar, { paddingTop: TAB_BAR_TOP_PADDING, paddingBottom: TAB_BAR_BOTTOM_PADDING, transform: [{ translateY }] }]}>
         {state.routes.map((route, idx) => {
           const meta = TABS.find((t) => t.name === route.name);
           if (!meta) return null;

@@ -144,15 +144,15 @@ describe('the dot trusts the server count once it resolves', () => {
   });
 });
 
-// The tab bar keeps a 16pt gap above the icons and below the labels on every phone, matching the
-// header's top gap, so a home-indicator inset no longer makes the bar taller.
+// The tab bar's padding is the same on every phone, so a home-indicator inset no longer makes the bar
+// taller. With the space the icons and labels leave themselves, the visible gaps match the header's 16pt.
 it.each([
   ['a home-button phone', 0],
   ['a landscape home indicator', 21],
   ['a Face ID phone in portrait', 34],
-])('on %s (bottom inset %i) the tab bar pads 16pt above the icons and below the labels', async (_label, bottom) => {
+])('on %s (bottom inset %i) the tab bar pads 14pt above the icons and 13pt below the labels', async (_label, bottom) => {
   await renderWithQueries(withInsets({ bottom }, <TabBar {...fiveTabs} />));
   const style = styleOf(screen.getByTestId('tab-bar'));
-  expect(style.paddingTop).toBe(16);
-  expect(style.paddingBottom).toBe(16);
+  expect(style.paddingTop).toBe(14);
+  expect(style.paddingBottom).toBe(13);
 });
