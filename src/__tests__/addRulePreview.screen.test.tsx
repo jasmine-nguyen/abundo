@@ -12,7 +12,7 @@
 //   - a 409 clash surfaced by the preview shows the clash card and no file button.
 import { it, expect, jest, beforeEach } from '@jest/globals';
 import { screen, fireEvent, act } from '@testing-library/react-native';
-import type { AppContext, FilingResult, FilingTarget, FilingWhen } from '../context';
+import type { AppContext, FilingResult } from '../context';
 import { APPLY_RULES_MAX_WRITES } from '../context';
 import { ApiError } from '../apiError';
 
@@ -24,20 +24,14 @@ import { resetAuth } from './support/authMock';
 import { installFakeServer } from './support/fakeServer';
 import { GROCERIES_TOP_RECORD } from './support/categories';
 import { useTestQueryClient } from './support/renderWithQueries';
-import { openOverlays, overlaysTree } from './support/openOverlays';
-import { previewReport as report } from './support/applyRulesReport';
+import { openPreviewSheet, overlaysTree } from './support/openOverlays';
+import { previewReport as report, filingSheetFns } from './support/applyRulesReport';
 import { startTaps } from './support/tap';
 
 const server = installFakeServer();
 useTestQueryClient();
 
-const fns = {
-  setSheet: jest.fn(),
-  showToast: jest.fn(),
-  saveManualRule: jest.fn(),
-  previewFiling: jest.fn<(target: FilingTarget) => Promise<FilingResult>>(),
-  fileCharges: jest.fn<(target: FilingTarget, when: FilingWhen) => Promise<FilingResult>>(),
-};
+const fns = { ...filingSheetFns(), saveManualRule: jest.fn() };
 
 const CATEGORIES = [
   GROCERIES_TOP_RECORD,
@@ -50,13 +44,8 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-async function mountConfirm(pattern = 'COLES', categoryId = 'groceries', budgetExcluded?: boolean) {
-  server.seed('/categories', CATEGORIES);
-  const state = { sheet: { mode: 'addRuleConfirm', pattern, categoryId, budgetExcluded }, toast: null, ...fns } as unknown as AppContext;
-  const utils = await openOverlays(state, (next) => { mockState = next; });
-  await act(async () => {}); // let the mount-time preview resolve
-  return utils;
-}
+const mountConfirm = (pattern = 'COLES', categoryId = 'groceries', budgetExcluded?: boolean) =>
+  openPreviewSheet(server, CATEGORIES, { mode: 'addRuleConfirm', pattern, categoryId, budgetExcluded }, fns, (next) => { mockState = next; });
 
 beforeEach(() => {
   jest.clearAllMocks();

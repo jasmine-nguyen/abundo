@@ -14,7 +14,7 @@ import { installFakeServer } from './support/fakeServer';
 import { DINING, GROCERIES } from './support/categories';
 import { invalidatedKeys } from './support/queryClient';
 import { colesTxn } from './factory';
-import { appProviderWrapper as wrapper } from './support/renderWithApp';
+import { appProviderWrapper as wrapper, mountAppContext } from './support/renderWithApp';
 
 const server = installFakeServer();
 const ruleMints = () => server.sent('POST', '/rules');
@@ -39,14 +39,7 @@ afterEach(() => {
 
 // WHIT-192: seed the ['transactions'] + ['categories'] caches applyCategory reads (the
 // provider no longer eager-loads), then mount.
-async function mount(transactions: Transaction[] = [txn('t1'), txn('t2')]) {
-  seedTransactionsCache(queryClient, transactions);
-  queryClient.setQueryData(['categories'], [{ ...CAT }]);
-  // ['budgets', cycleLen] caches the RAW Record<categoryId, BudgetRollup> (select maps it).
-  queryClient.setQueryData(['budgets', 14], {});
-  const { result } = await renderHook(() => useAppContext(), { wrapper });
-  return result;
-}
+const mount = (transactions: Transaction[] = [txn('t1'), txn('t2')]) => mountAppContext(transactions);
 
 it('applyCategory(one) writes the tx cache AND invalidates budgets/breakdown but NOT the feed', async () => {
   const result = await mount();

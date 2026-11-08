@@ -12,7 +12,7 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import React from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react-native';
 import { makeClient, wrapper } from './support/queryClient';
-import type { Transaction } from '../types';
+import { blankTxn as tx, transactionIds as ids } from './factory';
 import { installFakeServer, seedFeedPage } from './support/fakeServer';
 import { refreshInAct } from './support/renderWithQueries';
 
@@ -24,12 +24,6 @@ import { accountFeedKey, budgetTransactionsKey, categoryTransactionsKey, transac
 
 const server = installFakeServer();
 
-const tx = (id: string, over: Partial<Transaction> = {}): Transaction => ({
-  transaction_id: id, date: '2026-07-01', authorized_date: '2026-07-01',
-  description: 'X', merchant_name: 'X', amount: -1, account_id: 'a1',
-  account_name: 'ANZ', category: null, status: 'posted', type: 'purchase', counts_to_budget: true, ...over,
-});
-const ids = (list: Transaction[]) => list.map((t) => t.transaction_id);
 const emptyFeed = () => seedFeedPage(server, '/transactions/feed', []);
 
 beforeEach(() => {

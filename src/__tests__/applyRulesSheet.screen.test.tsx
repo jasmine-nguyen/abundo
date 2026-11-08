@@ -10,7 +10,7 @@
 //   - `failed` rows sit outside `remaining` but are still unfiled, so "still to go" is the sum.
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { screen, fireEvent, act, waitFor } from '@testing-library/react-native';
-import type { AppContext, ApplyRulesResult, FilingResult, FilingTarget, FilingWhen } from '../context';
+import type { AppContext, ApplyRulesResult, FilingResult } from '../context';
 
 let mockState: AppContext;
 jest.mock('../context', () => require('./support/contextMock').realContextWith(() => mockState));
@@ -21,18 +21,13 @@ import { installFakeServer } from './support/fakeServer';
 import { GROCERIES_TOP_RECORD } from './support/categories';
 import { useTestQueryClient } from './support/renderWithQueries';
 import { openOverlays, overlaysTree } from './support/openOverlays';
-import { applyRulesReport } from './support/applyRulesReport';
+import { applyRulesReport, filingSheetFns } from './support/applyRulesReport';
 import { startTaps } from './support/tap';
 
 const server = installFakeServer();
 useTestQueryClient();
 
-const fns = {
-  setSheet: jest.fn(),
-  showToast: jest.fn(),
-  previewFiling: jest.fn<(target: FilingTarget) => Promise<FilingResult>>(),
-  fileCharges: jest.fn<(target: FilingTarget, when: FilingWhen) => Promise<FilingResult>>(),
-};
+const fns = filingSheetFns();
 
 const filed = (result: ApplyRulesResult): FilingResult => ({ status: 'filed', report: result });
 const FAILED: FilingResult = { status: 'failed', background: false };

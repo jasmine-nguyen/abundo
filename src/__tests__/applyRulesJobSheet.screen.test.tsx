@@ -8,7 +8,7 @@
 // view and their own uncapped starts. Context is mocked, like the sync sheet.
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { screen, fireEvent, act } from '@testing-library/react-native';
-import type { AppContext, ApplyRulesResult, ApplyRulesJob, FilingResult, FilingTarget, FilingWhen } from '../context';
+import type { AppContext, ApplyRulesResult, ApplyRulesJob, FilingResult } from '../context';
 import { APPLY_RULES_MAX_WRITES } from '../context';
 import type { UncategorizedMerchantGroup } from '../api';
 import { ApiError } from '../apiError';
@@ -22,17 +22,14 @@ import { installFakeServer } from './support/fakeServer';
 import { GROCERIES_TOP_RECORD } from './support/categories';
 import { useTestQueryClient } from './support/renderWithQueries';
 import { openOverlays } from './support/openOverlays';
-import { applyRulesJob, applyRulesReport } from './support/applyRulesReport';
+import { applyRulesJob, applyRulesReport, filingSheetFns } from './support/applyRulesReport';
 import { startTaps } from './support/tap';
 
 const server = installFakeServer();
 useTestQueryClient();
 
 const fns = {
-  setSheet: jest.fn(),
-  showToast: jest.fn(),
-  previewFiling: jest.fn<(target: FilingTarget) => Promise<FilingResult>>(),
-  fileCharges: jest.fn<(target: FilingTarget, when: FilingWhen) => Promise<FilingResult>>(),
+  ...filingSheetFns(),
   saveManualRule: jest.fn(),
   retryApplyRulesJob: jest.fn<() => Promise<FilingResult>>(),
 };

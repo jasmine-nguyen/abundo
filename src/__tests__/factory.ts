@@ -50,6 +50,12 @@ export function txn(over: Partial<Transaction> = {}): Transaction {
   };
 }
 
+// A plain unfiled charge, for tests that only care which ids come back.
+export const blankTxn = (id: string, over: Partial<Transaction> = {}): Transaction =>
+  txn({ transaction_id: id, description: 'X', merchant_name: 'X', amount: -1, account_name: 'ANZ', category: null, ...over });
+
+export const transactionIds = (list: Transaction[]) => list.map((transaction) => transaction.transaction_id);
+
 // Charges on the ANZ account, as the bank sends them.
 const anzTxn = (over: Partial<Transaction>): Transaction => txn({ account_name: 'ANZ', type: 'PAYMENT', ...over });
 

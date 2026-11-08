@@ -11,19 +11,14 @@ import { hostsOfType, isWithin } from './support/layout';
 
 jest.mock('expo-router', () => require('./support/routerMock').routerMockModule());
 
-const mockSignInWithPassword = jest.fn<(e: string, p: string) => Promise<unknown>>();
-const mockSignInWithGoogle = jest.fn<() => Promise<import('../auth').OAuthSignInResult>>();
-jest.mock('../../src/auth', () => ({
-  signInWithPassword: (...a: unknown[]) => mockSignInWithPassword(...(a as [string, string])),
-  signInWithGoogle: () => mockSignInWithGoogle(),
-}));
+jest.mock('../../src/auth', () => require('./support/loginAuthMock').loginAuthMockModule());
+import { signInWithPasswordMock as mockSignInWithPassword, signInWithGoogleMock as mockSignInWithGoogle, resetLoginAuth } from './support/loginAuthMock';
 
 import Login from '../../app/index';
 
 beforeEach(() => {
   resetRouter();
-  mockSignInWithPassword.mockReset();
-  mockSignInWithGoogle.mockReset();
+  resetLoginAuth();
 });
 
 it('Log in calls signInWithPassword with the entered creds and enters the app on success', async () => {

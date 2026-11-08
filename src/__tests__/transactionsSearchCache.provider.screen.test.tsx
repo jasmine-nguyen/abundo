@@ -12,22 +12,19 @@
 // Fail-on-revert: drop readSearchRows from readTransactionsCache → [1] fails; drop the
 // setQueriesData arm from patchTransactionsCache → [1]/[3]/[4] fail; drop an invalidate → [6]/[7] fail; drop the name-changed check → [8] fails.
 import { it, expect, jest, beforeEach, afterEach } from '@jest/globals';
-import { renderHook, act } from '@testing-library/react-native';
-import { useAppContext } from '../context';
+import { act } from '@testing-library/react-native';
 import type { Transaction } from '../types';
 import type { TransactionSearchResult } from '../api';
 import { queryClient } from '../queryClient';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
 import { installFakeServer } from './support/fakeServer';
-import { GROCERIES } from './support/categories';
 import { invalidatedKeys } from './support/queryClient';
-import { appProviderWrapper as wrapper } from './support/renderWithApp';
+import { mountAppContext } from './support/renderWithApp';
 import { stevenTxn } from './factory';
 
 const server = installFakeServer();
 
-const CAT = GROCERIES;
 const SEARCH_KEY = ['transactionsSearch', 'all', 'steven'];
 const txn = (over: Partial<Transaction> = {}) => stevenTxn({ transaction_id: 'deep1', ...over });
 
@@ -37,16 +34,10 @@ function seedSearch(transactions: Transaction[]) {
 function searchRow(id = 'deep1'): Transaction | undefined {
   return queryClient.getQueryData<TransactionSearchResult>(SEARCH_KEY)?.transactions.find((t) => t.transaction_id === id);
 }
-beforeEach(() => {
-  queryClient.clear();
-  queryClient.setQueryData(['categories'], [{ ...CAT }]);
-  queryClient.setQueryData(['budgets', 14], {});
-});
+beforeEach(() => { queryClient.clear(); });
 afterEach(() => { queryClient.clear(); });
 
-async function mount() {
-  return (await renderHook(() => useAppContext(), { wrapper })).result;
-}
+const mount = () => mountAppContext();
 
 it('[1] files a deep-history row that lives ONLY in a search result', async () => {
   seedSearch([txn()]);

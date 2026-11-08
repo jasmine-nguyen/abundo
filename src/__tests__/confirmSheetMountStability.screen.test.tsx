@@ -8,7 +8,7 @@
 // once and never re-render the provider underneath the settled preview card.
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { screen, act } from '@testing-library/react-native';
-import type { AppContext, FilingResult, FilingTarget, FilingWhen } from '../context';
+import type { AppContext } from '../context';
 
 let mockState: AppContext;
 jest.mock('../context', () => require('./support/contextMock').realContextWith(() => mockState));
@@ -19,18 +19,12 @@ import { installFakeServer } from './support/fakeServer';
 import { GROCERIES_TOP_RECORD } from './support/categories';
 import { useTestQueryClient } from './support/renderWithQueries';
 import { openOverlays, overlaysTree } from './support/openOverlays';
-import { previewReport as report } from './support/applyRulesReport';
+import { previewReport as report, filingSheetFns } from './support/applyRulesReport';
 
 const server = installFakeServer();
 useTestQueryClient();
 
-const fns = {
-  setSheet: jest.fn(),
-  showToast: jest.fn(),
-  saveManualRule: jest.fn(),
-  previewFiling: jest.fn<(target: FilingTarget) => Promise<FilingResult>>(),
-  fileCharges: jest.fn<(target: FilingTarget, when: FilingWhen) => Promise<FilingResult>>(),
-};
+const fns = { ...filingSheetFns(), saveManualRule: jest.fn() };
 
 const CATEGORIES = [
   GROCERIES_TOP_RECORD,

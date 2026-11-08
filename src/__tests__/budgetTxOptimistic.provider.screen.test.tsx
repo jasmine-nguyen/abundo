@@ -18,7 +18,6 @@ import { queryClient } from '../queryClient';
 import { seedTransactionsCache, readTransactionsCache } from './support/transactionsCache';
 import { installFakeServer } from './support/fakeServer';
 import { refreshInAct } from './support/renderWithQueries';
-import { GROCERIES } from './support/categories';
 import { invalidatedKeys } from './support/queryClient';
 
 // Live auth store (superset). The static-'authed' siblings never touch the status, so it stays
@@ -27,13 +26,12 @@ jest.mock('../auth', () => require('./support/authMock').authMockModule());
 import { resetAuth } from './support/authMock';
 import { signOut } from './support/signOut';
 import { cafeTxn, colesTxn } from './factory';
-import { appProviderWrapper as wrapper } from './support/renderWithApp';
+import { appProviderWrapper as wrapper, mountAppContext } from './support/renderWithApp';
 
 const server = installFakeServer();
 
 const sentBodies = (path: string) => server.sent('PATCH', path).map((request) => request.body);
 
-const CAT = GROCERIES;
 const txn = (over: Partial<Transaction> = {}) => colesTxn({ category: 'groceries', ...over });
 
 beforeEach(() => {
@@ -42,13 +40,7 @@ beforeEach(() => {
 });
 afterEach(() => { queryClient.clear(); }); // clear the singleton's gcTime timers
 
-async function mount(transactions: Transaction[] = [txn()]) {
-  seedTransactionsCache(queryClient, transactions);
-  queryClient.setQueryData(['categories'], [{ ...CAT }]);
-  queryClient.setQueryData(['budgets', 14], {});
-  const { result } = await renderHook(() => useAppContext(), { wrapper });
-  return result;
-}
+const mount = (transactions: Transaction[] = [txn()]) => mountAppContext(transactions);
 
 // [O-exclude-sync] excluding a charge MARKS the row in the cached budget-detail list SYNCHRONOUSLY,
 // before the server call resolves. WHIT-525: the row stays present (so the detail screen can still
@@ -183,14 +175,6 @@ describe('budgetTxInvalidation (folded)', () => {
 
   beforeEach(() => { queryClient.clear(); });
   afterEach(() => { queryClient.clear(); jest.restoreAllMocks(); }); // clear the singleton + restore spies (config has clearMocks, not restoreMocks)
-
-  async function mount(transactions: Transaction[] = [txn()]) {
-    seedTransactionsCache(queryClient, transactions);
-    queryClient.setQueryData(['categories'], [{ ...CAT }]);
-    queryClient.setQueryData(['budgets', 14], {});
-    const { result } = await renderHook(() => useAppContext(), { wrapper });
-    return result;
-  }
 
   // [A-inval-exclude] excluding a charge must refresh the budget-detail LIST too, so the header
   // (which now drops it) and the rows below it stay reconciled. FAIL-ON-REVERT: removing the

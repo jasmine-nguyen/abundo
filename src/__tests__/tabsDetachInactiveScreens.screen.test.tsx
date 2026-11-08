@@ -13,27 +13,15 @@ import { render } from '@testing-library/react-native';
 let mockReduceMotion = false;
 jest.mock('../motion/useReduceMotion', () => ({ useReduceMotion: () => mockReduceMotion }));
 
-let captured: { detachInactiveScreens?: boolean; animation?: string } | undefined;
-jest.mock('expo-router', () => {
-  const React2 = require('react');
-  const Tabs = ({ screenOptions, detachInactiveScreens, children }: {
-    screenOptions: { animation?: string };
-    detachInactiveScreens?: boolean;
-    children: React.ReactNode;
-  }) => {
-    captured = { detachInactiveScreens, animation: screenOptions?.animation };
-    return React2.createElement(React2.Fragment, null, children);
-  };
-  Tabs.Screen = () => null;
-  return { ...require('./support/routerMock').routerMockModule(), Tabs };
-});
+jest.mock('expo-router', () => require('./support/tabsMock').tabsRouterMockModule());
+import { capturedTabs, resetCapturedTabs } from './support/tabsMock';
 
 import TabsLayout from '../../app/(tabs)/_layout';
 
-beforeEach(() => { captured = undefined; });
+beforeEach(resetCapturedTabs);
 
 it('keeps inactive tab screens attached so the fade never leaves a blank scene', async () => {
   mockReduceMotion = false;
   await render(<TabsLayout />);
-  expect(captured?.detachInactiveScreens).toBe(false);
+  expect(capturedTabs()?.detachInactiveScreens).toBe(false);
 });

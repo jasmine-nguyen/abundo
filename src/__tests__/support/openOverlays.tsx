@@ -5,12 +5,15 @@
 // so the goal-balance sheet prefills from the saved goal.
 // (Not a *.test file, so the jest testMatch never runs it as a suite.)
 import React from 'react';
+import { jest } from '@jest/globals';
 import { act } from '@testing-library/react-native';
+import type { AppContext } from '../../context';
 import { Overlays } from '../../components/Overlays';
 import {
   useCategories, useGoalsQuery, useIsAuthed, useRecentTransactionsScreenData, useRulesScreenData, useTransactionResolver,
 } from '../../queries';
 import { renderWithQueries, WithQueries } from './renderWithQueries';
+import type { installFakeServer } from './fakeServer';
 
 // Stands in for the tab screens under the overlay layer.
 function ScreensUnderneath() {
@@ -47,5 +50,26 @@ export async function openOverlays<S extends { sheet?: unknown }>(state: S, setS
   const view = await renderWithQueries(<OverlaysOverScreens />);
   setState(state);
   await act(async () => view.rerender(overlaysTree()));
+  return view;
+}
+
+/** The context calls a sheet that keeps a draft makes. Clear them with clearFns in beforeEach. */
+export const draftSheetFns = () => ({
+  setSheet: jest.fn(), readSheetDraft: jest.fn(() => undefined), writeSheetDraft: jest.fn(),
+});
+
+export const clearFns = (fns: Record<string, { mockClear: () => void }>) => {
+  Object.values(fns).forEach((f) => f.mockClear());
+};
+
+/** Seed the categories, open `sheet` over the given context calls, and let its mount-time preview resolve. */
+export async function openPreviewSheet(
+  server: ReturnType<typeof installFakeServer>, categories: unknown[], sheet: unknown, fns: object,
+  setState: (next: AppContext) => void,
+) {
+  server.seed('/categories', categories);
+  const state = { sheet, toast: null, ...fns } as unknown as AppContext;
+  const view = await openOverlays(state, setState);
+  await act(async () => {});
   return view;
 }

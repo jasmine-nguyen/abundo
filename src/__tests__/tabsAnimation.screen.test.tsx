@@ -10,23 +10,15 @@ import { render } from '@testing-library/react-native';
 let mockReduceMotion = false;
 jest.mock('../motion/useReduceMotion', () => ({ useReduceMotion: () => mockReduceMotion }));
 
-let captured: { animation?: string; headerShown?: boolean } | undefined;
-jest.mock('expo-router', () => {
-  const React2 = require('react');
-  const Tabs = ({ screenOptions, children }: { screenOptions: unknown; children: React.ReactNode }) => {
-    captured = screenOptions as { animation?: string };
-    return React2.createElement(React2.Fragment, null, children);
-  };
-  Tabs.Screen = () => null;
-  return { ...require('./support/routerMock').routerMockModule(), Tabs };
-});
+jest.mock('expo-router', () => require('./support/tabsMock').tabsRouterMockModule());
+import { capturedTabs, resetCapturedTabs } from './support/tabsMock';
 
 import TabsLayout from '../../app/(tabs)/_layout';
 
-beforeEach(() => { captured = undefined; });
+beforeEach(resetCapturedTabs);
 
 it('disables the tab-switch animation when reduce-motion is ON', async () => {
   mockReduceMotion = true;
   await render(<TabsLayout />);
-  expect(captured?.animation).toBe('none');
+  expect(capturedTabs()?.animation).toBe('none');
 });
