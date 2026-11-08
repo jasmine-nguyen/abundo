@@ -93,8 +93,8 @@ export async function registerForPushNotificationsAsync(): Promise<void> {
 
 /**
  * Re-register the device's Expo push token whenever the push service rotates it
- * mid-session (WHIT-145). Registration otherwise runs once per launch, so a rotation
- * would leave the server holding a stale token until the next launch.
+ * mid-session (WHIT-145). Registration otherwise runs on each sign-in, so a rotation
+ * would leave the server holding a stale token until the next sign-in.
  *
  * The listener receives the RAW DEVICE token ({ type, data } — an FCM/APNs value),
  * NOT the Expo token the server wants; we hand that object straight to
@@ -113,7 +113,7 @@ export function registerPushTokenRotation(): Notifications.EventSubscription | u
   try {
     return Notifications.addPushTokenListener((token) => {
       // The listener signature is sync (void), so fire-and-forget; the inner try/catch
-      // keeps a failed re-register silent (the next launch re-registers anyway).
+      // keeps a failed re-register silent (the next sign-in re-registers).
       void (async () => {
         try {
           const projectId = Constants.expoConfig?.extra?.eas?.projectId;
@@ -121,8 +121,8 @@ export function registerPushTokenRotation(): Notifications.EventSubscription | u
           await fetchAndRegisterExpoToken(projectId, token);
         } catch (err) {
           // Offline / no token / permission gone — best-effort, never crash; log the
-          // reason so a rotation re-register failure is diagnosable (the next launch
-          // re-registers anyway).
+          // reason so a rotation re-register failure is diagnosable (the next sign-in
+          // re-registers).
           console.warn('[push] token-rotation re-register failed:', err);
         }
       })();

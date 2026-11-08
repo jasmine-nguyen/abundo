@@ -3,7 +3,7 @@
 // delete/picker actions stubbed, and large text is off unless a describe turns it on.
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import React from 'react';
-import { screen, fireEvent, waitFor, within } from '@testing-library/react-native';
+import { screen, fireEvent, waitFor, within, act } from '@testing-library/react-native';
 import { routerSpies, resetRouter, setParams } from './support/routerMock';
 import { resetAuth } from './support/authMock';
 import { installFakeServer } from './support/fakeServer';
@@ -51,6 +51,19 @@ describe('WHIT-706 Budgets top card', () => {
     expect(screen.queryByText('Add a budget')).toBeNull();  // the duplicate dashed button is hidden
     await fireEvent.press(screen.getByTestId('budgets-hero-add'));
     expect(routerSpies.push).toHaveBeenCalledWith('/budget/pick');
+  });
+
+  // ABU-122: the sub-category spend read only feeds the sub-rows; its failure never shows the error card.
+  it('no budgets and the spend-by-category read fails → still the "Add a spending budget" prompt, no error card', async () => {
+    server.seed('/budgets', {});
+    server.fail('/breakdown', 500);
+    const held = server.hold('/breakdown');
+    await renderBudgets();
+    expect(await screen.findByText('Add a spending budget')).toBeTruthy();
+    await act(async () => { held.release(); });
+    expect(server.sentUnder('GET', '/breakdown')).not.toHaveLength(0);
+    expect(screen.queryByTestId('budgets-error')).toBeNull();
+    expect(screen.getByText('Add a spending budget')).toBeTruthy();
   });
 
   it('[A1] under budget shows the left-to-spend amount (summed across rows) and the spent line', async () => {
@@ -254,4 +267,60 @@ it('lifts only the over-budget row; a fully used mortgage keeps its place and no
   await pullAndSettle();
   expect(rowOrder()).toEqual(['budget-row-groceries', 'budget-row-coffee', 'budget-row-mortgage']);
   expect(server.sentUnder('GET', '/budgets/')).toEqual([]);
+});
+
+// ABU-122 — under a budgeted parent, every sub-category without its own target is listed as a
+// slim "$X spent" row (no bar, no "left"); the hero still shows the parent-only numbers, and a
+// tap opens that sub-category's transactions for this pay cycle.
+function seedOneOffs() {
+  const lifestyle = { bucket: 'Lifestyle', icon: 'gift' };
+  seedBudgetsTab(server, { oneoffs: { target: 450, posted: 20, pending: 4 } }, [
+    { id: 'oneoffs', name: 'One-offs', ...lifestyle },
+    { id: 'travel', name: 'Travel', parent: 'oneoffs', ...lifestyle },
+    { id: 'gifts', name: 'Gifts', parent: 'oneoffs', ...lifestyle },
+  ]);
+  server.seed('/breakdown', { travel: { posted: 20, pending: 4 } });
+}
+
+it('lists the untargeted sub-categories under their budgeted parent and opens their transactions', async () => {
+  seedOneOffs();
+  await renderBudgets();
+
+  const travel = await screen.findByTestId('budget-row-travel');
+  const gifts = screen.getByTestId('budget-row-gifts');
+  expect(within(travel).getByText('$24 spent')).toBeTruthy();
+  expect(within(gifts).getByText('$0 spent')).toBeTruthy();
+  for (const row of [travel, gifts]) {
+    expect(within(row).queryByText(/left/i)).toBeNull();
+    expect(within(row).queryByTestId('budget-bar')).toBeNull();
+  }
+  expect(screen.queryAllByTestId('budget-bar')).toHaveLength(1); // only One-offs
+  expect(heroTotals()).toMatchObject({ spent: '$24', budget: '$450' });
+
+  await fireEvent.press(travel);
+  expect(routerSpies.push).toHaveBeenCalledWith('/category/travel?cycle=0');
+  expect(routerSpies.push).not.toHaveBeenCalledWith('/budget/travel');
+});
+
+// [A3] Until the spend-by-category read answers, the sub-rows stay hidden instead of reading "$0.00 spent".
+it('shows the sub-rows only once their spend has loaded, never a false $0', async () => {
+  seedOneOffs();
+  const held = server.hold('/breakdown');
+  await renderBudgets();
+  await screen.findByTestId('budget-row-oneoffs');
+  expect(screen.queryByTestId('budget-row-travel')).toBeNull();
+  expect(screen.queryByTestId('budget-row-gifts')).toBeNull();
+  await act(async () => { held.release(); });
+  expect(within(await screen.findByTestId('budget-row-travel')).getByText('$24 spent')).toBeTruthy();
+  expect(screen.getByTestId('budget-row-gifts')).toBeTruthy();
+});
+
+// [A5] A pull-to-refresh re-reads the sub-categories' spend too.
+it("a pull-to-refresh updates a sub-row's spend", async () => {
+  seedOneOffs();
+  await renderBudgets();
+  expect(within(await screen.findByTestId('budget-row-gifts')).getByText('$0 spent')).toBeTruthy();
+  server.seed('/breakdown', { travel: { posted: 20, pending: 4 }, gifts: { posted: 15, pending: 0 } });
+  await pullAndSettle();
+  expect(within(screen.getByTestId('budget-row-gifts')).getByText('$15 spent')).toBeTruthy();
 });

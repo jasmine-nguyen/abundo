@@ -49,6 +49,7 @@ export default function Accounts() {
   const { pulling, onRefresh } = usePullToRefresh(refetchList, refreshLiveBalances, showToast, 'Balances up to date', syncBankTransactions);
   // ABU-111: on a wide screen an account's detail opens in the pane beside the list.
   const pane = useOpenDetail(accountHref);
+  const paneId = pane.selected;
 
   const list = (
     <ScrollChromeHeader
@@ -127,7 +128,7 @@ export default function Accounts() {
   return (
     <TwoPane
       list={list}
-      detail={pane.selected && <AccountDetailView id={pane.selected} onClose={pane.close} />}
+      detail={paneId && <AccountDetailView id={paneId} onClose={pane.close} />}
       empty={<EmptyState icon={<Glyph name="wallet" size={30} color={C.textDim} />} iconBackground={C.neutralWash} title="Select an account" sub="Its transactions show here." />}
     />
   );

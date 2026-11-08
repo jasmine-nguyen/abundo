@@ -135,10 +135,10 @@ export default function TabsLayout() {
 
 const styles = StyleSheet.create({
   // Floats over the scene (absolute) so the list reclaims the space when the bar hides.
-  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', paddingTop: 10, paddingHorizontal: 8, backgroundColor: C.bg, borderTopWidth: 1, borderTopColor: C.hairline },
+  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', paddingTop: 6, paddingHorizontal: 8, backgroundColor: C.bg, borderTopWidth: 1, borderTopColor: C.hairline },
   // flex:1 (not a fixed width) so the five items share the row evenly (WHIT-495 dropped
   // Settings to a header gear); a fixed width overflowed narrow phones at six.
-  item: { flex: 1, minWidth: 0, alignItems: 'center', gap: 5 },
+  item: { flex: 1, minWidth: 0, alignItems: 'center', gap: 3 },
   label: { fontFamily: FONT.body, fontSize: 11, fontWeight: '600' },
   dot: { position: 'absolute', top: -3, right: 4, width: 8, height: 8, borderRadius: 4, backgroundColor: C.bad, borderWidth: 2, borderColor: C.bg },
 });
