@@ -141,15 +141,19 @@ describe('picker tree — gaps (WHIT-273)', () => {
 
 // ===== WHIT-238 inline-create (folded from pickerSheetInlineCreate). Own fns with a tracked
 // createCategoryInline. =====
+const NEW_CAT: Category = { id: 'gym', name: 'Gym', bucket: 'Lifestyle', icon: 'dumbbell', color: '#fff', parent: null };
+
+// Sheet fns whose inline create answers with NEW_CAT.
+const inlineCreateFns = () => ({
+  createCategoryInline: jest.fn(async (_form: unknown) => NEW_CAT as Category | null),
+  chooseCategory: jest.fn(),
+  setSheet: jest.fn(),
+  readSheetDraft: () => undefined,
+  writeSheetDraft: () => {},
+});
+
 describe('picker inline-create (WHIT-238)', () => {
-  const NEW_CAT: Category = { id: 'gym', name: 'Gym', bucket: 'Lifestyle', icon: 'dumbbell', color: '#fff', parent: null };
-  const fns = {
-    createCategoryInline: jest.fn(async (_form: unknown) => NEW_CAT as Category | null),
-    chooseCategory: jest.fn(),
-    setSheet: jest.fn(),
-    readSheetDraft: () => undefined,
-    writeSheetDraft: () => {},
-  };
+  const fns = inlineCreateFns();
 
   beforeEach(() => { fns.createCategoryInline.mockClear(); fns.chooseCategory.mockClear(); });
 
@@ -180,14 +184,7 @@ describe('picker inline-create (WHIT-238)', () => {
 // beforeEach installs a persistent createCategoryInline impl and its afterEach restores the
 // console.error spy — both stay INSIDE this block. =====
 describe('picker create&file throw re-enable (WHIT-249)', () => {
-  const NEW_CAT: Category = { id: 'gym', name: 'Gym', bucket: 'Lifestyle', icon: 'dumbbell', color: '#fff', parent: null };
-  const fns = {
-    createCategoryInline: jest.fn(async (_form: unknown) => NEW_CAT as Category | null),
-    chooseCategory: jest.fn(),
-    setSheet: jest.fn(),
-    readSheetDraft: () => undefined,
-    writeSheetDraft: () => {},
-  };
+  const fns = inlineCreateFns();
 
   beforeEach(() => {
     fns.createCategoryInline.mockClear();

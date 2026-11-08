@@ -504,10 +504,8 @@ describe('categoryEditParentReason', () => {
 describe('categoryEditSignOutGuard', () => {
   beforeEach(() => { resetMocks({}); });
 
-  // [A-EDIT-PARENT] A session change lands during the parent UPDATE write, which then fails. The
-  // epoch guard must bail silently: NO toast, NO router.back().
-  // Fail-on-revert: drop the epoch guard after the update → the `if (!ok)` generic toast fires.
-  it('a session change on the parent update write shows no toast and does not navigate', async () => {
+  // Saves an edit of Transport with its update write held, then signs out; returns the held write.
+  async function saveTransportThenSignOut() {
     setParams({ categoryId: 'transport' });
     categories = [LIVING('transport', 'Transport')];
     await drawEdit();
@@ -515,6 +513,14 @@ describe('categoryEditSignOutGuard', () => {
 
     await save();
     await act(() => setAuthStatus('anon'));
+    return held;
+  }
+
+  // [A-EDIT-PARENT] A session change lands during the parent UPDATE write, which then fails. The
+  // epoch guard must bail silently: NO toast, NO router.back().
+  // Fail-on-revert: drop the epoch guard after the update → the `if (!ok)` generic toast fires.
+  it('a session change on the parent update write shows no toast and does not navigate', async () => {
+    const held = await saveTransportThenSignOut();
     await act(async () => { held.fail('PATCH', { status: 500 }); });
 
     expect(server.sent('PATCH', '/categories/transport')).toHaveLength(1);
@@ -546,13 +552,7 @@ describe('categoryEditSignOutGuard', () => {
   // bail: NO 'Category updated' summary toast, NO router.back() into the new session.
   // Fail-on-revert: restore `getStatus() === 'anon'` → status 'authed' → guard passes → toast fires.
   it('a different-account sign-in mid-save (epoch bumped, status authed) shows no toast and does not navigate', async () => {
-    setParams({ categoryId: 'transport' });
-    categories = [LIVING('transport', 'Transport')];
-    await drawEdit();
-    const held = server.hold('/categories/transport');
-
-    await save();
-    await act(() => setAuthStatus('anon'));
+    const held = await saveTransportThenSignOut();
     await act(() => setAuthStatus('authed'));
     await act(async () => { held.release(); });
 

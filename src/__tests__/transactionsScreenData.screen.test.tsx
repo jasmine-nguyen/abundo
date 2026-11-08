@@ -43,6 +43,7 @@ import {
 import { accountBalancesKey, transactionsSearchKey } from '../queryKeys';
 import Transactions from '../../app/(tabs)/transactions';
 import { GROCERIES_RECORD } from './support/categories';
+import { blankTxn as tx, transactionIds as ids } from './factory';
 
 const server = installFakeServer();
 const FEED = '/transactions/feed';
@@ -145,15 +146,9 @@ describe('useTransactionsScreenData composite (WHIT-190a gaps)', () => {
 // hasMore flips false at end-of-history, a manual pull snaps back to the newest page (no N-page
 // storm), a focus refresh leaves paged-in history untouched, and the bounded recent hook reads
 // its OWN endpoint (Decision 2 — the dot/account counts can't drift with feed depth).
-describe('the Transactions tab feed composite — pagination + refresh', () => {
-  const tx = (id: string): Transaction => ({
-    transaction_id: id, date: '2026-07-01', authorized_date: '2026-07-01',
-    description: 'X', merchant_name: 'X', amount: -1, account_id: 'a1',
-    account_name: 'ANZ', category: null, status: 'posted', type: 'purchase', counts_to_budget: true,
-  });
-  const ids = (list: Transaction[]) => list.map((t) => t.transaction_id);
-  const page = (transactions: Transaction[], nextCursor: string | null) => ({ body: { transactions, nextCursor } });
+const page = (transactions: Transaction[], nextCursor: string | null) => ({ body: { transactions, nextCursor } });
 
+describe('the Transactions tab feed composite — pagination + refresh', () => {
   beforeEach(() => {
     resetAuth();
   });
@@ -204,14 +199,6 @@ describe('the Transactions tab feed composite — pagination + refresh', () => {
 // Load More, and loading/error all swap to the server-filtered uncategorized feed. This is the fix:
 // the tab lists real uncategorized rows from history (paged), not the general feed filtered down.
 describe('the Uncategorized tab feed composite — server-side paged uncategorized', () => {
-  const tx = (id: string): Transaction => ({
-    transaction_id: id, date: '2026-07-01', authorized_date: '2026-07-01',
-    description: 'X', merchant_name: 'X', amount: -1, account_id: 'a1',
-    account_name: 'ANZ', category: null, status: 'posted', type: 'purchase', counts_to_budget: true,
-  });
-  const ids = (list: Transaction[]) => list.map((t) => t.transaction_id);
-  const page = (transactions: Transaction[], nextCursor: string | null) => ({ body: { transactions, nextCursor } });
-
   beforeEach(() => {
     resetAuth();
     seedFeedPage(server, FEED, []);

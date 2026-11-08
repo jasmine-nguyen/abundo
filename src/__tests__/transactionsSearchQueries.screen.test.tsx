@@ -40,6 +40,17 @@ function mountScreenData(client: QueryClient, initialProps: Props) {
   });
 }
 
+// Pull-to-refresh under a search: it re-asks the search and leaves the feed alone.
+async function expectRefetchAsksSearchOnly(refetchList: () => Promise<unknown>) {
+  const feedCalls = server.sentUnder('GET', FEED).length;
+  const searchCalls = server.sent('GET', ALL_STEVEN).length;
+
+  await act(async () => { await refetchList(); });
+
+  expect(server.sent('GET', ALL_STEVEN).length).toBeGreaterThan(searchCalls);
+  expect(server.sentUnder('GET', FEED)).toHaveLength(feedCalls);
+}
+
 it('[Q1] searches the tab + query and leaves `transactions` as the normal feed', async () => {
   seedSearch('all', 'steven');
   const { result } = await mountScreenData(makeClient(), { tab: 'all', query: 'steven' });
@@ -85,13 +96,7 @@ it('[Q4] pull-to-refresh under a search refetches the search, not the feed', asy
   seedSearch('all', 'steven');
   const { result } = await mountScreenData(makeClient(), { tab: 'all', query: 'steven' });
   await waitFor(() => expect(result.current.search.answered).toBe(true));
-  const feedCalls = server.sentUnder('GET', FEED).length;
-  const searchCalls = server.sent('GET', ALL_STEVEN).length;
-
-  await act(async () => { await result.current.refetchList(); });
-
-  expect(server.sent('GET', ALL_STEVEN).length).toBeGreaterThan(searchCalls);
-  expect(server.sentUnder('GET', FEED)).toHaveLength(feedCalls);
+  await expectRefetchAsksSearchOnly(result.current.refetchList);
 });
 
 it('[Q4b] Retry under a search still reloads a FAILED feed (its error screen hides the search)', async () => {
@@ -116,13 +121,7 @@ it('[Q4d] with rows still on screen, a failed feed refresh does not stop a pull 
   server.once('GET', FEED, 'dropped');
   await refreshInAct(() => client.refetchQueries({ queryKey: ['transactions'] }));
   await waitFor(() => expect(result.current.isError).toBe(true));
-  const feedCalls = server.sentUnder('GET', FEED).length;
-  const searchCalls = server.sent('GET', ALL_STEVEN).length;
-
-  await act(async () => { await result.current.refetchList(); });
-
-  expect(server.sent('GET', ALL_STEVEN).length).toBeGreaterThan(searchCalls);
-  expect(server.sentUnder('GET', FEED)).toHaveLength(feedCalls);
+  await expectRefetchAsksSearchOnly(result.current.refetchList);
 });
 
 // A search that already had an answer and then failed a refresh keeps its error flag while a

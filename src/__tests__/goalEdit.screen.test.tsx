@@ -137,11 +137,8 @@ beforeEach(() => {
 afterEach(() => { jest.spyOn(console, 'error').mockRestore(); });
 
 describe('create', () => {
-  it('a synced grow goal → saveGoal(null, {…account_id}) with no manual arm, then back', async () => {
-    await renderForm();
-    await fireEvent.changeText(screen.getByPlaceholderText('e.g. Emergency fund'), 'Holiday');
-    await fireEvent.press(screen.getByTestId('goal-source-synced'));
-    await fireEvent.press(screen.getByTestId('goal-account-acc-1'));
+  // Types a 5000 target, picks a date and saves; checks it saved once as a NEW goal and returns the body.
+  async function saveNewGoalWith5000Target() {
     await fireEvent.changeText(screen.getByPlaceholderText('e.g. 10000'), '5000');
     await setTargetDate();
     await press('goal-save');
@@ -149,6 +146,16 @@ describe('create', () => {
     expect(mockSaveGoal).toHaveBeenCalledTimes(1);
     const [editId, body] = mockSaveGoal.mock.calls[0] as [string | null, Record<string, unknown>];
     expect(editId).toBeNull();
+    return body;
+  }
+
+  it('a synced grow goal → saveGoal(null, {…account_id}) with no manual arm, then back', async () => {
+    await renderForm();
+    await fireEvent.changeText(screen.getByPlaceholderText('e.g. Emergency fund'), 'Holiday');
+    await fireEvent.press(screen.getByTestId('goal-source-synced'));
+    await fireEvent.press(screen.getByTestId('goal-account-acc-1'));
+    const body = await saveNewGoalWith5000Target();
+
     expect(body).toMatchObject({ name: 'Holiday', icon: 'star', direction: 'grow', target_amount: 5000, account_id: 'acc-1', baseline: null });
     expect(body).not.toHaveProperty('manual_balance');
     expect(body.target_date).toMatch(ISO);
@@ -160,13 +167,8 @@ describe('create', () => {
     await fireEvent.changeText(screen.getByPlaceholderText('e.g. Emergency fund'), 'Cash pot');
     await fireEvent.press(screen.getByTestId('goal-source-manual'));
     await fireEvent.changeText(screen.getByPlaceholderText('e.g. 2500'), '800');
-    await fireEvent.changeText(screen.getByPlaceholderText('e.g. 10000'), '5000');
-    await setTargetDate();
-    await press('goal-save');
+    const body = await saveNewGoalWith5000Target();
 
-    expect(mockSaveGoal).toHaveBeenCalledTimes(1);
-    const [editId, body] = mockSaveGoal.mock.calls[0] as [string | null, Record<string, unknown>];
-    expect(editId).toBeNull();
     expect(body).toMatchObject({ name: 'Cash pot', manual_balance: 800 });
     expect(body.manual_as_of).toMatch(ISO);
     expect(body).not.toHaveProperty('account_id');
