@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { C, FONT, fmt, tint } from '../theme';
@@ -272,36 +272,26 @@ export function MortgageView({ embedded = false }: { embedded?: boolean }) {
             or a graceful empty state. Independent of the loan-facts form. */}
         {!justLanded && <View style={cardStyle}>
           {lr.present ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View style={styles.repayChip}><Glyph name="arrowDown" size={22} color={C.good} /></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.repayTitle}>Last repayment · {lr.whenLabel}</Text>
-                <Text style={styles.repaySub}>{lr.splitLabel ?? 'toward your home loan'}</Text>
-              </View>
-              <Text style={styles.repayAmount}>{lr.amountLabel}</Text>
-            </View>
+            <RepaymentRow
+              found
+              title={`Last repayment · ${lr.whenLabel}`}
+              subtitle={lr.splitLabel ?? 'toward your home loan'}
+              right={<Text style={styles.repayAmount}>{lr.amountLabel}</Text>}
+            />
           ) : repaymentError || lr.malformed ? (
             // WHIT-121: the repayment read FAILED (repaymentError, no cached value) OR the
             // server sent an unusable half-payload (lr.malformed — amount xor date). Either
             // way show an error + Retry instead of the empty state, which would falsely tell a
             // user they have no repayment. lr.present takes precedence above, so a cached
             // repayment surviving a background-refetch failure still shows the real card.
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View style={[styles.repayChip, { backgroundColor: C.neutralWash }]}><Glyph name="arrowDown" size={22} color={C.textFaint} /></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.repayTitle}>Last repayment</Text>
-                <Text style={styles.repaySub} accessibilityLiveRegion="polite">Couldn't load your last repayment.</Text>
-              </View>
-              <RetryButton onPress={() => refetch()} label="Retry loading your last repayment" testID="repayment-retry" style={styles.repayRetryBtn} textStyle={styles.repayRetryText} />
-            </View>
+            <RepaymentRow
+              title="Last repayment"
+              subtitle="Couldn't load your last repayment."
+              announce
+              right={<RetryButton onPress={() => refetch()} label="Retry loading your last repayment" testID="repayment-retry" style={styles.repayRetryBtn} textStyle={styles.repayRetryText} />}
+            />
           ) : (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View style={[styles.repayChip, { backgroundColor: C.neutralWash }]}><Glyph name="arrowDown" size={22} color={C.textFaint} /></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.repayTitle}>Last repayment</Text>
-                <Text style={styles.repaySub}>No repayment on record yet — it'll show here when one lands.</Text>
-              </View>
-            </View>
+            <RepaymentRow title="Last repayment" subtitle="No repayment on record yet — it'll show here when one lands." />
           )}
         </View>}
 
@@ -340,6 +330,19 @@ export function MortgageView({ embedded = false }: { embedded?: boolean }) {
         </>)}
       </ScrollView>
       <Celebration celebrationKey={celebrationKey} label="Repayment landed" />
+    </View>
+  );
+}
+
+function RepaymentRow({ found = false, title, subtitle, announce = false, right }: { found?: boolean; title: string; subtitle: string; announce?: boolean; right?: ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={[styles.repayChip, !found && { backgroundColor: C.neutralWash }]}><Glyph name="arrowDown" size={22} color={found ? C.good : C.textFaint} /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.repayTitle}>{title}</Text>
+        <Text style={styles.repaySub} accessibilityLiveRegion={announce ? 'polite' : undefined}>{subtitle}</Text>
+      </View>
+      {right}
     </View>
   );
 }

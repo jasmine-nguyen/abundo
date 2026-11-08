@@ -28,6 +28,7 @@ on:
       - "jest.config.js"
       - "jest.setup.js"
       - "tsconfig.json"
+      - ".jscpd.json"
       # Bundling config (WHIT-411): these decide how Metro resolves, so the bundle job has
       # to run when they change. metro.config.js does not exist yet — listed so that adding
       # one, the most likely reason to add resolution config, cannot skip the workflow.
@@ -79,6 +80,10 @@ jobs:
       # offline sandbox is blind to. Runs once here (not per shard). Regression gate.
       - name: Typecheck
         run: npm run typecheck
+
+      # Copy-paste check (ABU-121): fails on any copied block in app/ or src/.
+      - name: Copy-paste check
+        run: npm run dupes
 
       # The fast `logic` project (node env), whole, with coverage. Its selector/mapper
       # coverage MUST be in the merged total or those files read 0% and drag the floor.
@@ -137,8 +142,7 @@ jobs:
   # dependency only Jest's mocks were covering — passes both and surfaces at release, where it is
   # most expensive.
   # NOT in that set: a file shadowing a same-named folder. Metro resolves that one silently
-  # (verified — the WHIT-408 collision exports clean), so it is guarded by
-  # src/__tests__/themeLayout.logic.test.ts instead, not here.
+  # (verified — the WHIT-408 collision exports clean); it is no longer guarded (ABU-121).
   # Two exports, one Metro resolver, two flavours:
   #   - WEB (WHIT-411): react-native-web substitutes in and .web.ts wins over .native.ts.
   #   - PHONE (WHIT-414): the native resolver — react-native, and .native.ts/.ios.ts win — so a

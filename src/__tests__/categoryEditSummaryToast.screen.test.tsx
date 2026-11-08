@@ -28,7 +28,7 @@ jest.mock('expo-router', () => require('./support/routerMock').routerMockModule(
 import CategoryEdit from '../../app/category/edit';
 import { COFFEE, COFFEE_RECORD } from './support/categories';
 import { spyOnAlert, pressAlertButton, expectConfirmDeletePopUp } from './support/alertSpy';
-import { styleOf } from './support/layout';
+import { expectScrollEdge, hostsOfType, styleOf } from './support/layout';
 import { startTaps } from './support/tap';
 
 const server = installFakeServer();
@@ -835,4 +835,11 @@ describe('categoryFullParent', () => {
     // re-pick is a no-op → save writes parent:null → this assertion fails.
     await waitFor(() => expect(patchBodies('coffee')).toEqual([expect.objectContaining({ parent: 'treats' })]));
   });
+});
+
+// ABU-99: content scrolling under the title gets a clean edge.
+it('scrolling the form draws the title bar edge, and scrolling back to the top removes it', async () => {
+  resetMocks({});
+  await drawEdit();
+  await expectScrollEdge(hostsOfType('RCTScrollView')[0]);
 });

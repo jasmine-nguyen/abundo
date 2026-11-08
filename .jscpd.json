@@ -1,0 +1,14 @@
+{
+  "path": ["app", "src"],
+  "format": ["typescript", "tsx", "javascript"],
+  "minLines": 8,
+  "minTokens": 60,
+  "maxLines": 10000,
+  "maxSize": "1mb",
+  "ignorePattern": ["(^|\\n)import [^;]*;", "jest\\.mock\\([^\\n]*"],
+  "ignore": ["src/components/Overlays.tsx", "src/__tests__/**"],
+  "reporters": ["console"],
+  "exitCode": 1,
+  "gitignore": true,
+  "noTips": true
+}

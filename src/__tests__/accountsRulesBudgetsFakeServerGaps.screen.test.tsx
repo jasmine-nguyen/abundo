@@ -12,6 +12,7 @@ import { renderWithApp, resetAppProbe } from './support/renderWithApp';
 import { resetAuth } from './support/authMock';
 import { setParams, resetRouter } from './support/routerMock';
 import { accountBalance as bal } from './support/accountBalance';
+import { expectScrollEdge, virtualLists } from './support/layout';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
 jest.mock('expo-router', () => require('./support/routerMock').routerMockModule());
@@ -119,6 +120,15 @@ describe('Rules', () => {
     expect(screen.getByText('Subscriptions')).toBeTruthy();
     expect(screen.queryByText('Could not load your rules.')).toBeNull();
     expect(screen.getByText(/You have 1 active rule/)).toBeTruthy();
+    await settle();
+  });
+
+  // ABU-99: content scrolling under the title gets a clean edge.
+  it('scrolling the rules list draws the title bar edge, and scrolling back to the top removes it', async () => {
+    server.seed('/categories', [SUBSCRIPTIONS]);
+    server.seed('/rules', [{ id: 'e1', field: 'description', operator: 'contains', value: 'NETFLIX', categoryId: 'subs' }]);
+    await renderWithApp(<Rules />);
+    await expectScrollEdge(virtualLists()[0]);
     await settle();
   });
 });

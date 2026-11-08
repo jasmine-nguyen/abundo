@@ -18,6 +18,7 @@ jest.mock('../../src/auth', () => ({
 }));
 
 import Login from '../../app/index';
+import { styleOf } from './support/layout';
 
 // Open the forgot flow and get to the confirm form (code sent).
 async function reachConfirm(api: RenderResult) {
@@ -80,4 +81,36 @@ it('a bad code stays on the confirm form with the error', async () => {
   await fireEvent.press(api.getByTestId('forgot-submit'));
   expect(await api.findByText(/code isn.t right/i)).toBeTruthy();
   expect(api.getByTestId('forgot-confirm-form')).toBeTruthy();
+});
+
+// [A4] "← Back to sign in" leaves either reset form for the sign-in form.
+it.each([
+  ['the request form', async (api: RenderResult) => { await fireEvent.press(api.getByTestId('login-forgot')); }],
+  ['the confirm form', reachConfirm],
+])('Back to sign in from %s returns to the sign-in form', async (_form, reach) => {
+  const api = await render(<Login />);
+  await reach(api);
+  await fireEvent.press(api.getByTestId('forgot-back'));
+  expect(api.getByTestId('signin-form')).toBeTruthy();
+});
+
+// [A5] each reset button stays dimmed and inert until its own fields are filled.
+it('Send reset code and Reset password are dimmed until their fields are filled', async () => {
+  const api = await render(<Login />);
+  await fireEvent.press(api.getByTestId('login-forgot'));
+  await fireEvent.changeText(api.getByTestId('forgot-email'), '');
+  expect(styleOf(api.getByTestId('forgot-send')).opacity).toBe(0.6);
+  await fireEvent.press(api.getByTestId('forgot-send'));
+  expect(mockRequestReset).not.toHaveBeenCalled();
+  await fireEvent.changeText(api.getByTestId('forgot-email'), 'me@x.com');
+  expect(styleOf(api.getByTestId('forgot-send')).opacity).toBe(1);
+
+  mockRequestReset.mockResolvedValue({ ok: true });
+  await fireEvent.press(api.getByTestId('forgot-send'));
+  await waitFor(() => expect(api.getByTestId('forgot-confirm-form')).toBeTruthy());
+  expect(styleOf(api.getByTestId('forgot-submit')).opacity).toBe(0.6);
+  await fireEvent.changeText(api.getByTestId('forgot-code'), '123456');
+  await fireEvent.changeText(api.getByTestId('forgot-new'), 'Str0ng#Pass');
+  await fireEvent.changeText(api.getByTestId('forgot-confirm-pass'), 'Str0ng#Pass');
+  expect(styleOf(api.getByTestId('forgot-submit')).opacity).toBe(1);
 });

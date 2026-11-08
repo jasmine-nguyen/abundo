@@ -11,7 +11,7 @@ import { resetAuth } from './support/authMock';
 import { routerSpies, resetRouter, fireFocus } from './support/routerMock';
 import { queryClient } from '../queryClient';
 import { StyleSheet } from 'react-native';
-import { hostsOfType } from './support/layout';
+import { expectScrollEdge, hostsOfType } from './support/layout';
 import { withInsets, DUO_SIDEWAYS_INSETS } from './support/safeAreaMock';
 
 jest.mock('expo-router', () => require('./support/routerMock').routerMockModule());
@@ -93,4 +93,10 @@ it('pads the page content by the side safe-area insets (ABU-119)', async () => {
   await renderWithQueries(withInsets(DUO_SIDEWAYS_INSETS, <Settings />));
   const content = StyleSheet.flatten(hostsOfType('RCTScrollView')[0].props.contentContainerStyle);
   expect({ left: content.paddingLeft, right: content.paddingRight }).toEqual({ left: 62, right: 77 });
+});
+
+// ABU-99: content scrolling under the title gets a clean edge.
+it('scrolling the page draws the title bar edge, and scrolling back to the top removes it', async () => {
+  await renderWithQueries(<Settings />);
+  await expectScrollEdge(hostsOfType('RCTScrollView')[0]);
 });

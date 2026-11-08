@@ -28,7 +28,7 @@ jest.mock('@react-native-community/datetimepicker', () => require('./support/moc
 import { setPickedDate, resetPickedDate, FUTURE } from './support/mockDatePicker';
 import { routerSpies, setParams, resetRouter } from './support/routerMock';
 import { spyOnAlert, pressAlertButton, expectConfirmDeletePopUp } from './support/alertSpy';
-import { styleOf } from './support/layout';
+import { expectScrollEdge, hostsOfType, styleOf } from './support/layout';
 import { startTaps } from './support/tap';
 
 const mockSaveGoal = jest.fn(async (_editId: string | null, _body: unknown) => true);
@@ -730,4 +730,10 @@ describe('editing waits for the real goals read', () => {
     expect(mockSaveGoal).toHaveBeenCalledTimes(1);
     expect((mockSaveGoal.mock.calls[0] as [string, unknown])[0]).toBe('g1');
   });
+});
+
+// ABU-99: content scrolling under the title gets a clean edge.
+it('scrolling the form draws the title bar edge, and scrolling back to the top removes it', async () => {
+  await renderForm();
+  await expectScrollEdge(hostsOfType('RCTScrollView')[0]);
 });

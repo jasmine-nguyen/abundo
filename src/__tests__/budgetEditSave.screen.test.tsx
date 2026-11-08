@@ -13,7 +13,7 @@ import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals
 import { routerSpies, setParams, resetRouter } from './support/routerMock';
 import React from 'react';
 import { screen, fireEvent, act, waitFor } from '@testing-library/react-native';
-import { hostsOfType, isWithin } from './support/layout';
+import { expectScrollEdge, hostsOfType, isWithin } from './support/layout';
 
 // Hoisted module-scope mock so the writer is assertable across renders.
 const mockSaveBudget = jest.fn(async (_id: string, _amount: number, _rollover?: boolean) => true);
@@ -114,6 +114,18 @@ it('wraps the form in a keyboard-inset, tap-persisting scroll so Save stays reac
   expect(formScroll).toBeTruthy();
   // Save must live INSIDE that insetted scroll — that's what keeps it reachable over the keyboard.
   expect(isWithin(screen.getByText('Add budget'), formScroll!)).toBe(true);
+});
+
+// ABU-99: content scrolling under the title gets a clean edge, on every scroll path of both screens.
+it.each([
+  ['the budget form', 'coffee', () => <BudgetEdit />],
+  ["a Savings category's can't-budget note", 'nest_egg', () => <BudgetEdit />],
+  ['the category picker', 'coffee', () => <BudgetPick />],
+])('scrolling %s draws the title bar edge, and scrolling back to the top removes it', async (_page, categoryId, page) => {
+  setParams({ categoryId });
+  seedServer([SPEND, { id: 'nest_egg', name: 'Nest Egg', icon: 'piggy', color: '#8fd4c0', bucket: 'Savings' }]);
+  await renderWithQueries(page());
+  await expectScrollEdge(hostsOfType('RCTScrollView')[0]);
 });
 
 // ===== WHIT-169 (folded from budgetEditIncome.screen.test.tsx) =====

@@ -61,6 +61,7 @@ in CI only.
 
 ```checks
 npm run typecheck
+npm run dupes
 npm test
 .venv/bin/python -m pytest -q
 ```
@@ -140,6 +141,11 @@ Check these before changing the touched area:
 - Plans must say "use / add a shared helper" — never "copy the pattern
   from <other file>".
 - Reviewers treat copied code as a must-fix, not a follow-up card.
+- `npm run dupes` (jscpd, `.jscpd.json`) enforces the no-copy rule at zero copies.
+  Its `ignore` list is a temporary skip for code not cleaned up yet; the follow-up
+  cards remove it. Don't add to it.
+- Every test checks behaviour a user or caller would notice. No tests that only add
+  coverage, scan source text or pin a constant.
 
 ## Hot shared files
 

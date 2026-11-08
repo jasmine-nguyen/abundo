@@ -3,7 +3,10 @@ import type { ViewStyle } from 'react-native';
 
 // Convert a #rrggbb hex + alpha into an rgba() string (port of prototype `tint`).
 // Declared above C so the tokens below can build themselves from a base hex.
+// An rgba() input keeps its rgb; `a` replaces its alpha rather than multiplying it.
 export function tint(hex: string, a: number): string {
+  const rgb = hex.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (rgb) return `rgba(${rgb[1]},${rgb[2]},${rgb[3]},${a})`;
   const h = hex.replace('#', '');
   const r = parseInt(h.slice(0, 2), 16);
   const g = parseInt(h.slice(2, 4), 16);
