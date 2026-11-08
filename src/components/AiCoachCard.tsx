@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { View, Text, Pressable, StyleSheet, ActivityIndicator, AccessibilityInfo } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ActivityIndicator, AccessibilityInfo, type StyleProp, type ViewStyle } from 'react-native';
 import { C, FONT, tint, agoLabel } from '../theme';
 import { Glyph } from '../icons';
 import { aiGoalSignal } from '../context';
@@ -15,7 +15,7 @@ import { LARGE_TEXT_MAX_SCALE } from '../hooks/useLargeText';
 // nothing. Because it only mounts on the current cycle, the loading→done screen-reader announce
 // below can never fire for an off-screen card (the WHIT-68 look-back hazard): switching to a
 // past cycle unmounts this component, so its effect simply doesn't run.
-export function AiCoachCard() {
+export function AiCoachCard({ style }: { style?: StyleProp<ViewStyle> }) {
   const { insights: ai, isLoading, isError, generate } = useAiInsights();
   // WHIT-203: the goal signal's inputs (loan facts + live balance) come off the query layer.
   const { loanFacts, homeLoan } = useGoalScreenData();
@@ -62,7 +62,7 @@ export function AiCoachCard() {
     : `Sends your ${noteSends} to Anthropic to generate advice. Suggestions, not financial advice.`;
 
   return (
-    <View style={styles.aiCard}>
+    <View style={[styles.aiCard, style]}>
       <View style={styles.aiHeadRow}>
         <View style={styles.aiHeadLeft}>
           <Text style={styles.aiEmoji} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>👀</Text>
