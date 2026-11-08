@@ -116,7 +116,7 @@ export default function Goals() {
 
   let detail = null;
   if (mortgageSelected) detail = <MortgageView embedded />;
-  else if (paneId) detail = <GoalDetailView id={paneId} onClose={() => pane.close(paneId)} />;
+  else if (paneId) detail = <GoalDetailView id={paneId} onClose={pane.close} />;
 
   const list = (
     <ScrollChromeHeader
