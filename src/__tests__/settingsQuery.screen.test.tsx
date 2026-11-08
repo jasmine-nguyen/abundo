@@ -69,11 +69,7 @@ function seedTwoCategoriesReadyLoanOneRule() {
 // on the real query layer: not fetched before login, fires on auth flip, self-heals a
 // transient 5xx, and shows "…" (never a misleading "0") while first-loading.
 describe('WHIT-191a — Settings server rows on the real query layer', () => {
-  const CATS = [
-    { id: 'a', name: 'A', bucket: 'Living', icon: 'cart', color: '#7FD49B' },
-    { id: 'b', name: 'B', bucket: 'Lifestyle', icon: 'coffee', color: '#E8A87C' },
-    { id: 'c', name: 'C', bucket: 'Living', icon: 'home', color: '#8AB4F8' },
-  ];
+  const CATS = [...TWO_CATS, { id: 'c', name: 'C', bucket: 'Living', icon: 'home', color: '#8AB4F8' }];
   const EMPTY_FACTS = { original: null, homeValue: null, lvr: null, ratePct: null, baseRepay: null, extra: null };
 
   function renderSettings(client = makeClient()) {
