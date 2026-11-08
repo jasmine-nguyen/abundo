@@ -13,7 +13,10 @@ Tests that define "done" are already written and failing (for a bug: a test that
 reproduces it). Make them pass in small steps. Add a test only for behaviour they
 don't already cover.
 
-Your own tests follow the same rules: test behaviour through public interfaces,
+Code needed in two places, app or test, goes in one shared helper, never a copy.
+
+Your own tests follow the same rules: test behaviour a user or caller would notice
+(never source text or coverage for its own sake) through public interfaces,
 take expected values from independent literals, and mock only at system boundaries
 (external APIs, time, randomness, filesystem, databases).
 

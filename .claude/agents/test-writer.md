@@ -20,7 +20,8 @@ your tests pass.
   component's props, a CLI's output.
 - If you're given a slice, test only that slice's behaviour.
 - Describe capabilities ("user can checkout with valid cart"), not internals
-  ("calls _validate").
+  ("calls _validate"). Each test checks behaviour a user or caller would notice: never
+  source text, a pinned constant, or coverage for its own sake.
 - Expected values come from the card, the plan, or known-good literals — never
   recomputed the way the code will compute them.
 - Only mock at system boundaries — external APIs, time, randomness, filesystem,
