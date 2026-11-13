@@ -135,7 +135,7 @@ export function removeFromAllCopies(txId: string): () => void {
 // What to mark for a refresh after each kind of change. The feed and the account feeds are never
 // here: each is an InfiniteData of loaded pages, so invalidating it would refetch every page (a storm); the
 // optimistic patch already wrote the change into it.
-const REFRESH_BY_CHANGE: Record<'refile' | 'budgetExclusion' | 'transactionDeleted' | 'categoryDeleted' | 'rulesApplied' | 'categoryTransfer', QueryKey[]> = {
+const REFRESH_BY_CHANGE: Record<'refile' | 'budgetExclusion' | 'transactionDeleted' | 'categoryDeleted' | 'rulesApplied' | 'categoryTransfer' | 'categoryMoved', QueryKey[]> = {
   // A re-file changes the totals, which budget/category list a charge belongs to, and the
   // uncategorized tally (WHIT-501). Search is patched in place, so it is skipped.
   refile: [budgetsKey, breakdownKey, budgetTransactionsKey, categoryTransactionsKey, uncategorizedCountKey],
@@ -164,6 +164,9 @@ const REFRESH_BY_CHANGE: Record<'refile' | 'budgetExclusion' | 'transactionDelet
   ],
   // "Transfer, not spending" (ABU-83) moves every server spend total, the AI summary included.
   categoryTransfer: [budgetsKey, breakdownKey, budgetTransactionsKey, categoryTransactionsKey, aiInsightsKey],
+  // A new parent or bucket moves the category's charges into or out of a budgeted parent's
+  // subtree, so the rolled-up totals and the charge lists change (ABU-128).
+  categoryMoved: [budgetsKey, breakdownKey, budgetTransactionsKey, categoryTransactionsKey],
 };
 
 export type ChangeKind = keyof typeof REFRESH_BY_CHANGE;

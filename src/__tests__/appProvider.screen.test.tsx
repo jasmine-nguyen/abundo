@@ -15,7 +15,7 @@ import { queryClient } from '../queryClient';
 import { seedTransactionsCache, readTransactionsCache } from './support/transactionsCache';
 import { installFakeServer, type LoggedRequest } from './support/fakeServer';
 import { GROCERIES } from './support/categories';
-import { DELETE_GROCERIES } from './support/deleteCategorySeed';
+import { DELETE_DINING, DELETE_GROCERIES } from './support/deleteCategorySeed';
 import { invalidatedKeys } from './support/queryClient';
 import { colesTxn } from './factory';
 import { appProviderWrapper as wrapper } from './support/renderWithApp';
@@ -474,18 +474,51 @@ it('saveCategory threads a chosen parent through (create + edit); omitting it le
   ]);
 });
 
+// Saves Groceries with a warm categories cache and returns the query keys marked for reload.
+// ABU-83: a transfer flip, ABU-128: a new parent or bucket — each moves the server's spend totals.
+async function saveGroceriesAndSpy(response: Category, form: Parameters<ReturnType<typeof useAppContext>['saveCategory']>[1]) {
+  server.once('PATCH', '/categories/groceries', { body: response });
+  seed();
+  queryClient.setQueryData(['categories'], [{ ...CAT }, { ...DELETE_DINING }]);
+  const result = await mount();
+  const spy = jest.spyOn(queryClient, 'invalidateQueries');
+  await act(async () => { await result.current.saveCategory('groceries', form); });
+  const keys = invalidatedKeys(spy);
+  spy.mockRestore();
+  return keys;
+}
+
+const SPEND_KEYS = ['budgets', 'breakdown', 'budgetTransactions', 'categoryTransactions'];
+
 it('[A2] saveCategory that flips "Transfer, not spending" refreshes Budgets and Insights (ABU-83)', async () => {
   // The flag changes the server's totals, so the cached budgets, breakdown and budget-detail
   // lists must refetch — else Insights keeps showing the repayment as spending.
-  server.once('PATCH', '/categories/groceries', { body: { ...DELETE_GROCERIES, transfer: true } });
-  seed();
-  const result = await mount();
-  const spy = jest.spyOn(queryClient, 'invalidateQueries');
+  const keys = await saveGroceriesAndSpy({ ...DELETE_GROCERIES, transfer: true }, { name: 'Groceries', bucket: 'Living', icon: 'cart', transfer: true });
+  expect(keys).toEqual(expect.arrayContaining([...SPEND_KEYS, 'aiInsights']));
+});
 
-  await act(async () => { await result.current.saveCategory('groceries', { name: 'Groceries', bucket: 'Living', icon: 'cart', transfer: true }); });
+it('saveCategory that moves a category under a new parent refreshes Budgets (ABU-128)', async () => {
+  const keys = await saveGroceriesAndSpy(
+    { ...DELETE_GROCERIES, parent: 'dining' },
+    { name: 'Groceries', bucket: 'Living', icon: 'cart', parent: 'dining' },
+  );
+  expect(keys).toEqual(expect.arrayContaining(SPEND_KEYS));
+});
 
-  expect(invalidatedKeys(spy)).toEqual(expect.arrayContaining(['budgets', 'breakdown', 'budgetTransactions', 'categoryTransactions', 'aiInsights']));
-  spy.mockRestore();
+it('saveCategory that changes bucket refreshes Budgets (ABU-128)', async () => {
+  const keys = await saveGroceriesAndSpy(
+    { ...DELETE_GROCERIES, bucket: 'Lifestyle' },
+    { name: 'Groceries', bucket: 'Lifestyle', icon: 'cart' },
+  );
+  expect(keys).toEqual(expect.arrayContaining(SPEND_KEYS));
+});
+
+it('saveCategory rename-only leaves Budgets alone (ABU-128)', async () => {
+  const keys = await saveGroceriesAndSpy(
+    { ...DELETE_GROCERIES, name: 'Food' },
+    { name: 'Food', bucket: 'Living', icon: 'cart' },
+  );
+  expect(keys).not.toContain('budgets');
 });
 
 it('saveCategory returns false + toasts on failure', async () => {
