@@ -474,22 +474,8 @@ it('saveCategory threads a chosen parent through (create + edit); omitting it le
   ]);
 });
 
-it('[A2] saveCategory that flips "Transfer, not spending" refreshes Budgets and Insights (ABU-83)', async () => {
-  // The flag changes the server's totals, so the cached budgets, breakdown and budget-detail
-  // lists must refetch — else Insights keeps showing the repayment as spending.
-  server.once('PATCH', '/categories/groceries', { body: { ...DELETE_GROCERIES, transfer: true } });
-  seed();
-  const result = await mount();
-  const spy = jest.spyOn(queryClient, 'invalidateQueries');
-
-  await act(async () => { await result.current.saveCategory('groceries', { name: 'Groceries', bucket: 'Living', icon: 'cart', transfer: true }); });
-
-  expect(invalidatedKeys(spy)).toEqual(expect.arrayContaining(['budgets', 'breakdown', 'budgetTransactions', 'categoryTransactions', 'aiInsights']));
-  spy.mockRestore();
-});
-
-// ABU-128: a new parent or bucket moves the category's charges into or out of a budgeted
-// parent's rolled-up spend, so Budgets must refetch without a pull to refresh.
+// Saves Groceries with a warm categories cache and returns the query keys marked for reload.
+// ABU-83: a transfer flip, ABU-128: a new parent or bucket — each moves the server's spend totals.
 async function saveGroceriesAndSpy(response: Category, form: Parameters<ReturnType<typeof useAppContext>['saveCategory']>[1]) {
   server.once('PATCH', '/categories/groceries', { body: response });
   seed();
@@ -503,6 +489,13 @@ async function saveGroceriesAndSpy(response: Category, form: Parameters<ReturnTy
 }
 
 const SPEND_KEYS = ['budgets', 'breakdown', 'budgetTransactions', 'categoryTransactions'];
+
+it('[A2] saveCategory that flips "Transfer, not spending" refreshes Budgets and Insights (ABU-83)', async () => {
+  // The flag changes the server's totals, so the cached budgets, breakdown and budget-detail
+  // lists must refetch — else Insights keeps showing the repayment as spending.
+  const keys = await saveGroceriesAndSpy({ ...DELETE_GROCERIES, transfer: true }, { name: 'Groceries', bucket: 'Living', icon: 'cart', transfer: true });
+  expect(keys).toEqual(expect.arrayContaining([...SPEND_KEYS, 'aiInsights']));
+});
 
 it('saveCategory that moves a category under a new parent refreshes Budgets (ABU-128)', async () => {
   const keys = await saveGroceriesAndSpy(
