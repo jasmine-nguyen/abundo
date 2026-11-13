@@ -1276,14 +1276,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const previous = cachedCategory(editId);
           const previousName = previous?.name;
           const previousTransfer = previous?.transfer === true;
-          queryClient.setQueryData<Category[]>(categoriesKey, (prev) => (prev ? prev.map((c) => (c.id === editId ? toCategory(updated) : c)) : prev));
+          const saved = toCategory(updated);
+          queryClient.setQueryData<Category[]>(categoriesKey, (prev) => (prev ? prev.map((c) => (c.id === editId ? saved : c)) : prev));
           // WHIT-203: the setQueryData shows the change instantly on the migrated screens /
           // pickers; the invalidate then reconciles with the server.
           queryClient.invalidateQueries({ queryKey: categoriesKey });
           // WHIT-576: a rename changes the category text a search matches on.
           if (updated.name !== previousName) queryClient.invalidateQueries({ queryKey: transactionsSearchKey });
           // ABU-83: "Transfer, not spending" moves the server's spend totals, so refetch them.
-          if (toCategory(updated).transfer !== previousTransfer) refreshAfter('categoryTransfer');
+          // ABU-128: a new parent or bucket moves its charges into or out of a budgeted parent's rollup.
+          const moved = saved.parent !== (previous?.parent ?? null) || saved.bucket !== previous?.bucket;
+          if (saved.transfer !== previousTransfer) refreshAfter('categoryTransfer');
+          else if (moved) refreshAfter('categoryMoved');
           if (!opts?.silent) showToast('Category updated.');
           return true;
         },
