@@ -58,7 +58,7 @@ def _month_of(target_date: str) -> str:
         return "your target date"
 
 
-def _format_pace(amount: Decimal) -> str:
+def format_whole_dollars(amount: Decimal) -> str:
     """Whole dollars with thousands separators, rounded HALF-UP to match the client's
     Math.round (fmt in src/theme.ts) so the push figure equals the app's Goal screen.
     (Decimal's default `:,.0f` is banker's rounding, which diverges at exact half-dollars —
@@ -173,7 +173,7 @@ def notify_behind_goals(
 
         body = _BODY.format(
             name=goal.get("name") or "goal",
-            pace=_format_pace(pace["pace_per_payday"]),
+            pace=format_whole_dollars(pace["pace_per_payday"]),
             month=_month_of(goal.get("target_date", "")),
         )
         sent += send_and_mark(_TITLE, body, behind_marker)

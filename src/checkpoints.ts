@@ -8,7 +8,6 @@ import type { GoalCheckpoint, GoalCheckpointInput, GoalRecord } from './api';
 import type { BalanceGoalView } from './context';
 
 export const CHECKPOINT_MAX_COUNT = 20;
-export const CHECKPOINT_LABEL_MAX_LEN = 100;
 export const CHECKPOINT_AMOUNT_MAX = 1_000_000_000;
 
 export type Direction = GoalRecord['direction'];
@@ -40,8 +39,7 @@ export function checkpointOutOfBoundsRows(
   return checkpoints.map((cp) => amountOutOfBounds(cp.amount, direction, targetAmount));
 }
 
-// Validate a ladder the way the server does: at most 20 rungs, each with a non-empty label
-// (≤100 chars) and an in-bounds amount, and — after sorting into the goal's direction — strictly
+// Validate a ladder the way the server does: at most 20 rungs, each with an in-bounds amount, and — after sorting into the goal's direction — strictly
 // monotonic (so no two rungs share an amount, matching the server's strict ordering). An EMPTY
 // ladder is valid (a goal may have none, unlike a mortgage plan). Returns a plain-language
 // message, or null when the ladder is fine.
@@ -56,11 +54,6 @@ export function checkpointsError(
   }
 
   for (const cp of checkpoints) {
-    const label = cp.label.trim();
-    if (label === '') return 'Give every checkpoint a name.';
-    if (label.length > CHECKPOINT_LABEL_MAX_LEN) {
-      return `A checkpoint name can be at most ${CHECKPOINT_LABEL_MAX_LEN} characters.`;
-    }
     if (amountOutOfBounds(cp.amount, direction, targetAmount)) {
       return direction === 'grow'
         ? 'Each checkpoint must be above $0 and below the target amount.'

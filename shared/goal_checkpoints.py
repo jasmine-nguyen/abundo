@@ -10,12 +10,37 @@ because crossed_milestones is downward-only and structurally can't detect an upw
 import logging
 from decimal import Decimal
 
+from goal_nudge import format_whole_dollars
 from push import send_push
 
 logger = logging.getLogger(__name__)
 
-_TITLE = "\U0001f389 Checkpoint reached — {label}!"
-_BODY = "You hit {label} on your {name}. Keep going! \U0001f4aa"
+_TITLE = "\U0001f389 Checkpoint reached — {amount}!"
+_BODY = "You hit {amount} on your {name}. Keep going! \U0001f4aa"
+
+
+def _scaled_or_full(amount: Decimal, unit: int, suffix: str) -> str:
+    if (amount * 10) % unit != 0:
+        return f"${format_whole_dollars(amount)}"
+    scaled = amount / unit
+    if scaled == scaled.to_integral_value():
+        return f"${int(scaled)}{suffix}"
+    return f"${scaled.quantize(Decimal('0.1'))}{suffix}"
+
+
+def format_checkpoint_amount(amount) -> str:
+    """A checkpoint's short money label (ABU-129): "$200", "$1.5k", "$150k", "$2.5M". The exact
+    twin of fmtShort in src/theme.ts, so the push names the rung the way the app does. Whole
+    dollars round half-up like the app's Math.round; a scaled figure only when one decimal says
+    it exactly."""
+    amount = abs(Decimal(str(amount)))
+    if amount < 1000:
+        return f"${format_whole_dollars(amount)}"
+    if amount < 1_000_000:
+        return _scaled_or_full(amount, 1000, "k")
+    if amount < 1_000_000_000:
+        return _scaled_or_full(amount, 1_000_000, "M")
+    return _scaled_or_full(amount, 1_000_000_000, "B")
 
 
 def normalise_goal_balance(value: Decimal, direction: str, synced: bool) -> Decimal:
@@ -99,9 +124,10 @@ def notify_goal_checkpoint_crossing(
     # (grow -> highest last, paydown -> lowest-owed last). If a future write path stored an unordered
     # ladder this would name the wrong rung; the ordering invariant lives at write time, not here.
     furthest = fresh[-1]
+    amount = format_checkpoint_amount(furthest["amount"])  # never the stored label (ABU-129)
     send_push(
-        _TITLE.format(label=furthest["label"]),
-        _BODY.format(label=furthest["label"], name=goal.get("name") or "goal"),
+        _TITLE.format(amount=amount),
+        _BODY.format(amount=amount, name=goal.get("name") or "goal"),
         tokens,
         data={"type": "goalcheckpoint", "goalId": goal_id},  # deep-link a tap to the goals screen
     )

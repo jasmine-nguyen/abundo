@@ -968,17 +968,20 @@ export const syncBankTransactions = endpoint((send): Promise<{ status: BankSyncS
   send({ path: "/transactions/sync", method: "POST", timeoutMs: BANK_SYNC_TIMEOUT_MS }));
 
 /**
- * One step on the way to a goal's target (WHIT-476) — a labelled amount the balance passes
+ * One step on the way to a goal's target (WHIT-476) — an amount the balance passes
  * through. Amounts are ABSOLUTE (not deltas), ordered in the goal's own direction: a grow
  * ladder climbs toward the target, a paydown ladder falls toward it.
  *
  * `id` is permanent: the once-ever celebration keys on it, so it has to survive a rename or a
  * reorder. Like the goal's own id the client mints it; the server mints one for any row that
  * arrives without, and rejects a blank.
+ *
+ * `label` is legacy (ABU-129): the app shows the amount and never sends a name; the server
+ * fills one in for older app builds.
  */
 export interface GoalCheckpoint {
   id: string;
-  label: string;
+  label?: string;
   amount: number;
 }
 

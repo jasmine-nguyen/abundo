@@ -512,42 +512,47 @@ describe('WHIT-477: the checkpoint editor', () => {
 
     const [, body] = mockSaveGoal.mock.calls[0] as [string | null, Record<string, unknown>];
     expect(body).toMatchObject({ name: 'Rainy day fund' });
-    expect(body.checkpoints).toEqual(LADDER);   // same rows, same permanent ids
+    // same rows, same permanent ids; old names are dropped (ABU-129)
+    expect(body.checkpoints).toEqual([{ id: 'cp-1', amount: 1000 }, { id: 'cp-2', amount: 5000 }]);
   });
 
   it('adds a rung and saves it sorted, with a minted id', async () => {
     goals = [RAINY_DAY]; // no existing ladder
     await renderForm();
     await fireEvent.press(screen.getByTestId('goal-cp-add'));
-    await fireEvent.changeText(screen.getByTestId('goal-cp-label-0'), 'Halfway');
     await fireEvent.changeText(screen.getByTestId('goal-cp-amount-0'), '5000');
     await press('goal-save');
 
     const [, body] = mockSaveGoal.mock.calls[0] as [string | null, Record<string, unknown>];
-    const rungs = body.checkpoints as { id: string; label: string; amount: number }[];
+    const rungs = body.checkpoints as { id: string; amount: number }[];
     expect(rungs).toHaveLength(1);
-    expect(rungs[0]).toMatchObject({ label: 'Halfway', amount: 5000 });
+    expect(rungs[0]).toMatchObject({ amount: 5000 });
     expect(rungs[0].id).toMatch(/^test-uuid-/);   // client-minted (auto-mocked randomUUID)
   });
 
-  it('editing a rung label keeps its id', async () => {
+  // ABU-129: a checkpoint row is just an amount box, and it takes "k" shorthand.
+  it('a checkpoint is amount-only: shorthand amounts save as numbers, no name sent, ids kept', async () => {
     await renderForm();
-    await fireEvent.changeText(screen.getByTestId('goal-cp-label-0'), 'First grand');
+    expect(screen.queryByTestId('goal-cp-label-0')).toBeNull();
+    await fireEvent.changeText(screen.getByTestId('goal-cp-amount-0'), '2k');   // edit an existing rung
+    await fireEvent.press(screen.getByTestId('goal-cp-add'));
+    await fireEvent.changeText(screen.getByTestId('goal-cp-amount-2'), '7.5K');
     await press('goal-save');
 
     const [, body] = mockSaveGoal.mock.calls[0] as [string | null, Record<string, unknown>];
-    const rungs = body.checkpoints as { id: string; label: string; amount: number }[];
-    expect(rungs[0]).toEqual({ id: 'cp-1', label: 'First grand', amount: 1000 });
+    const rungs = body.checkpoints as { id: string; amount: number }[];
+    expect(rungs.map(r => r.amount)).toEqual([2000, 5000, 7500]);
+    expect(rungs.slice(0, 2)).toEqual([{ id: 'cp-1', amount: 2000 }, { id: 'cp-2', amount: 5000 }]);
+    expect(rungs[2].id).toMatch(/^test-uuid-/);
+    expect(rungs[2]).not.toHaveProperty('label');
   });
 
   it('saves rungs SORTED even when entered out of order', async () => {
     goals = [RAINY_DAY];
     await renderForm();
     await fireEvent.press(screen.getByTestId('goal-cp-add'));
-    await fireEvent.changeText(screen.getByTestId('goal-cp-label-0'), 'Later');
     await fireEvent.changeText(screen.getByTestId('goal-cp-amount-0'), '4000');
     await fireEvent.press(screen.getByTestId('goal-cp-add'));
-    await fireEvent.changeText(screen.getByTestId('goal-cp-label-1'), 'Earlier');
     await fireEvent.changeText(screen.getByTestId('goal-cp-amount-1'), '1000');
     await press('goal-save');
 
@@ -570,12 +575,29 @@ describe('WHIT-477: the checkpoint editor', () => {
     goals = [RAINY_DAY];
     await renderForm();
     await fireEvent.press(screen.getByTestId('goal-cp-add'));
-    await fireEvent.changeText(screen.getByTestId('goal-cp-label-0'), 'Too big');
     await fireEvent.changeText(screen.getByTestId('goal-cp-amount-0'), '15000');   // ≥ 10000 target
     await press('goal-save');
 
     expect(mockShowToast).toHaveBeenCalledWith(expect.stringMatching(/below the target/i));
     expect(mockSaveGoal).not.toHaveBeenCalled();
+  });
+});
+
+// ABU-129 — the live per-row warning and the save guard read the shorthand, not just digits.
+describe('ABU-129: shorthand checkpoint amounts in the editor', () => {
+  beforeEach(() => { setParams({ id: 'g1' }); goals = [RAINY_DAY]; });   // grow, $10k target
+
+  // [A1]
+  it.each([
+    { text: '15k', warns: true },    // shorthand past the target
+    { text: '9.5k', warns: false },
+    { text: '$9,500', warns: false },
+    { text: '', warns: false },      // a blank row doesn't nag
+  ])('typing "$text" shows the out-of-bounds warning: $warns', async ({ text, warns }) => {
+    await renderForm();
+    await fireEvent.press(screen.getByTestId('goal-cp-add'));
+    await fireEvent.changeText(screen.getByTestId('goal-cp-amount-0'), text);
+    expect(screen.queryByText('Must be above $0 and below the target amount.') != null).toBe(warns);
   });
 });
 
@@ -590,15 +612,14 @@ describe('WHIT-477 QA gaps: checkpoint editor edges', () => {
     await renderForm();
 
     await fireEvent.press(screen.getByTestId('goal-cp-add'));
-    await fireEvent.changeText(screen.getByTestId('goal-cp-label-0'), 'Half');
     await fireEvent.changeText(screen.getByTestId('goal-cp-amount-0'), '2500');
     await press('goal-save');
 
     const [editId, body] = mockSaveGoal.mock.calls[0] as [string | null, Record<string, unknown>];
     expect(editId).toBe('g2');
-    const rungs = body.checkpoints as { label: string; amount: number }[];
+    const rungs = body.checkpoints as { amount: number }[];
     expect(rungs).toHaveLength(1);
-    expect(rungs[0]).toMatchObject({ label: 'Half', amount: 2500 });
+    expect(rungs[0]).toMatchObject({ amount: 2500 });
     // still the manual arm, not smuggled into a synced body
     expect(body.manual_balance).toBe(800);
     expect(body.account_id).toBeUndefined();

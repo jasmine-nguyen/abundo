@@ -327,7 +327,7 @@ def test_batched_delta_drives_a_real_goal_checkpoint_crossing_end_to_end(handler
     assert stored == len(handler.BALANCE_SOURCES)
     assert len(sent) == 1
     title, data = sent[0]
-    assert "Halfway" in title
+    assert "$95k" in title  # the amount, not the old label (ABU-129)
     assert data == {"type": "goalcheckpoint", "goalId": "g1"}
     # marked once-ever so the same crossing can't re-fire next poll.
     assert notify_repo.marked == ["g:g1:cp:cp1:bal:95000.00"]

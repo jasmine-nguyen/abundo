@@ -61,8 +61,7 @@ describe('goal page milestones', () => {
     expect(reached('m15')).toBeTruthy();
     expect(reached('m10')).toBeTruthy();
     expect(reached('m5')).toBeNull();
-    expect(within(screen.getByTestId('goal-milestone-m5')).getByText('Under five')).toBeTruthy();
-    expect(within(screen.getByTestId('goal-milestone-m5')).getByText('$5,000')).toBeTruthy();
+    expect(within(screen.getByTestId('goal-milestone-m5')).getByText('$5k')).toBeTruthy();
   });
 
   // [A3] balance unknown → the list still shows, nothing ticked, the foot waits honestly.
@@ -72,7 +71,7 @@ describe('goal page milestones', () => {
       checkpoints: [{ id: 'c1', label: 'Flights', amount: 1 }],
     });
     await openPage([goal], 'g');
-    expect(screen.getByText('Flights')).toBeTruthy();
+    expect(within(screen.getByTestId('goal-milestone-c1')).getByText('$1')).toBeTruthy();
     expect(reached('c1')).toBeNull();
     expect(screen.queryByTestId('goal-milestone-togo-c1')).toBeNull();
     expect(screen.queryByTestId('goal-detail-next')).toBeNull();
@@ -130,7 +129,7 @@ describe('goal page Next line', () => {
   // [N2] every milestone reached → "All milestones reached".
   // [N3] no milestones → no Next line at all.
   it.each([
-    { name: 'pay-down mid-ladder', goal: CARD_CLIMB, next: 'Next: Under five · $4,000 to go' },
+    { name: 'pay-down mid-ladder', goal: CARD_CLIMB, next: 'Next: $5k · $4,000 to go' },
     { name: 'pay-down every milestone reached', goal: { ...CARD_CLIMB, manual_balance: 4999.5 }, next: 'All milestones reached' },
     { name: 'no milestones', goal: { ...CARD_CLIMB, checkpoints: [] }, next: null },
   ])('$name', async ({ goal, next }) => {

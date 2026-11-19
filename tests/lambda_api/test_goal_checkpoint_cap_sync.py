@@ -1,8 +1,7 @@
 """WHIT-477: guard that the goal-checkpoint caps stay in sync between client and server.
 
-`CHECKPOINT_MAX_COUNT` / `CHECKPOINT_LABEL_MAX_LEN` / `CHECKPOINT_AMOUNT_MAX` in
-src/checkpoints.ts are the same rules as `_GOAL_CHECKPOINT_MAX_COUNT` /
-`_GOAL_CHECKPOINT_LABEL_MAX_LEN` / `_GOAL_AMOUNT_MAX` in lambda_api/handler.py, written
+`CHECKPOINT_MAX_COUNT` / `CHECKPOINT_AMOUNT_MAX` in src/checkpoints.ts are the same rules as
+`_GOAL_CHECKPOINT_MAX_COUNT` / `_GOAL_AMOUNT_MAX` in lambda_api/handler.py, written
 twice — the client blocks a bad ladder with a friendly message before saving, the server
 rejects it again on the way in. A one-sided edit drifts silently: the client either blocks
 ladders the server would accept, or waves through ones the server 400s on.
@@ -26,7 +25,6 @@ _CLIENT_CHECKPOINTS = _ROOT / "src" / "checkpoints.ts"
 # (client const, server handler attribute)
 _CAPS = [
     ("CHECKPOINT_MAX_COUNT", "_GOAL_CHECKPOINT_MAX_COUNT"),
-    ("CHECKPOINT_LABEL_MAX_LEN", "_GOAL_CHECKPOINT_LABEL_MAX_LEN"),
     ("CHECKPOINT_AMOUNT_MAX", "_GOAL_AMOUNT_MAX"),
 ]
 

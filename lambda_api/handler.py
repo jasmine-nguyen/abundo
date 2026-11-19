@@ -141,7 +141,7 @@ from transaction_search import SEARCH_QUERY_MAX_LEN, search_transactions
 from milestones import notify_homeloan_milestone
 from rule_engine import is_unfiled_category, existing_at_least_as_specific, rule_id_for
 from repository_notify import NotifyRepository
-from goal_checkpoints import check_goal_checkpoints, notify_goal_checkpoint_crossing
+from goal_checkpoints import check_goal_checkpoints, format_checkpoint_amount, notify_goal_checkpoint_crossing
 import base64
 import boto3
 import hashlib
@@ -3310,6 +3310,10 @@ def _validate_goal_checkpoints(raw, direction: str, target_amount: Decimal):
     the goal's OWN direction — a grow ladder climbs (each above the last, under the target),
     a paydown ladder falls (each below the last, above the target).
 
+    `label` is optional (ABU-129): the app now sends only an amount, so a missing or blank label
+    is stored as the short amount ("$150k"). A sent label (older app builds) is still validated
+    and kept, so every stored rung stays {id, label, amount} for those builds.
+
     `id` is permanent and preserved as sent: the client normally mints it (like the goal's own
     id) and this only mints one for a row that arrives without. The
     once-ever celebration marker keys on it, so it has to outlive a rename or a reorder.
@@ -3329,15 +3333,19 @@ def _validate_goal_checkpoints(raw, direction: str, target_amount: Decimal):
         if not isinstance(item, dict):
             return [], _json_response(400, {"error": "each checkpoint must be an object"})
 
-        label, error = _validate_label(item.get("label"), _GOAL_CHECKPOINT_LABEL_MAX_LEN, "checkpoint")
-        if error:
-            return [], error
-
         amount = item.get("amount")
         if not _finite_number(amount, low=0, high=_GOAL_AMOUNT_MAX):
             return [], _json_response(
                 400, {"error": f"checkpoint amount must be a number between 0 and {_GOAL_AMOUNT_MAX}"})
         amount = Decimal(str(amount))
+
+        raw_label = item.get("label")
+        if raw_label is None or (isinstance(raw_label, str) and not raw_label.strip()):
+            label = format_checkpoint_amount(amount)
+        else:
+            label, error = _validate_label(raw_label, _GOAL_CHECKPOINT_LABEL_MAX_LEN, "checkpoint")
+            if error:
+                return [], error
 
         # Strictly INSIDE the goal: a checkpoint at or past the target is the goal itself,
         # not a step toward it. A grow rung of 0 isn't a step toward a positive target either.

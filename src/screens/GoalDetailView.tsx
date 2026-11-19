@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
-import { C, FONT, fmt, tint } from '../theme';
+import { C, FONT, fmt, fmtShort, tint } from '../theme';
 import { Glyph } from '../icons';
 import { balanceGoalView, useAppContext, type BalanceGoalView } from '../context';
 import { useGoalsScreenData } from '../queries';
@@ -92,13 +92,10 @@ function GoalBody({ goal, view, onEdit }: { goal: GoalRecord; view: BalanceGoalV
                     </View>
                   )}
                 </View>
-                <Text style={styles.milestoneLabel} numberOfLines={2}>{cp.label}</Text>
-                <View style={styles.milestoneRight}>
-                  <Text style={styles.milestoneAmount}>{fmt(cp.amount)}</Text>
-                  {toGo != null && (
-                    <Text testID={`goal-milestone-togo-${cp.id}`} style={styles.milestoneToGo}>{fmt(toGo)} to go</Text>
-                  )}
-                </View>
+                <Text style={styles.milestoneLabel} numberOfLines={2}>{fmtShort(cp.amount)}</Text>
+                {toGo != null && (
+                  <Text testID={`goal-milestone-togo-${cp.id}`} style={styles.milestoneToGo}>{fmt(toGo)} to go</Text>
+                )}
               </View>
             ))}
           </View>
@@ -108,11 +105,11 @@ function GoalBody({ goal, view, onEdit }: { goal: GoalRecord; view: BalanceGoalV
   );
 }
 
-// WHIT-812: "Next: <label> · $X to go", or "All milestones reached". Hidden with no milestones, or
+// WHIT-812: "Next: <short amount> · $X to go", or "All milestones reached". Hidden with no milestones, or
 // while the balance is unknown (nothing is reached or next yet).
 function NextLine({ next, allReached }: { next: CheckpointProgressRow | null; allReached: boolean }) {
   if (next == null && !allReached) return null;
-  const text = next ? `Next: ${next.checkpoint.label} · ${fmt(next.toGo ?? 0)} to go` : 'All milestones reached';
+  const text = next ? `Next: ${fmtShort(next.checkpoint.amount)} · ${fmt(next.toGo ?? 0)} to go` : 'All milestones reached';
   return <Text testID="goal-detail-next" style={styles.next}>{text}</Text>;
 }
 
@@ -125,7 +122,5 @@ const styles = StyleSheet.create({
   tick: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: C.textDim, alignItems: 'center', justifyContent: 'center' },
   tickReached: { borderColor: tint(C.good, 0.4), backgroundColor: tint(C.good, 0.14) },
   milestoneLabel: { flex: 1, fontFamily: FONT.body, fontSize: 14.5, fontWeight: '600', color: C.text },
-  milestoneRight: { alignItems: 'flex-end' },
-  milestoneAmount: { fontFamily: FONT.display, fontSize: 14, fontWeight: '700', color: C.textMid },
   milestoneToGo: { fontFamily: FONT.body, fontSize: 11.5, fontWeight: '600', color: C.textDim, marginTop: 2 },
 });

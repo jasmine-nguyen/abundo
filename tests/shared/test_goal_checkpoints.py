@@ -87,6 +87,31 @@ def test_marker_rearms_when_the_amount_is_re_pointed_but_not_on_rename(gc):
     assert repointed != base        # a new amount -> a fresh marker (re-arms the celebration)
 
 
+# --- format_checkpoint_amount: the twin of fmtShort (src/theme.ts) — same example table ------
+
+
+@pytest.mark.parametrize("amount, expected", [
+    (200, "$200"),
+    (200.5, "$201"),          # half-up like the app's Math.round
+    (1000, "$1k"),
+    (1500, "$1.5k"),
+    (1250, "$1,250"),         # one decimal can't say it exactly -> spelled out
+    (95000, "$95k"),
+    (150000, "$150k"),
+    (999_999, "$999,999"),
+    (2_500_000, "$2.5M"),
+    (1_000_000_000, "$1B"),
+    (0, "$0"),
+    (999.5, "$1,000"),        # rounds up past the k boundary, still spelled out
+    (999_950, "$999,950"),
+    (1_000_000, "$1M"),       # the k -> M boundary
+    (1_250_000, "$1,250,000"),
+    (1500.25, "$1,500"),      # cents never abbreviate
+])
+def test_format_checkpoint_amount(gc, amount, expected):
+    assert gc.format_checkpoint_amount(Decimal(str(amount))) == expected
+
+
 # --- notify_goal_checkpoint_crossing (with fakes) --------------------------------------------
 
 
@@ -108,12 +133,14 @@ def _notify(gc, monkeypatch, goal, old, new, *, synced=True, fired=None, tokens=
 
 
 def test_notify_sends_one_push_and_marks_the_crossed_rung(gc, monkeypatch):
+    # ABU-129: the push names the amount, never an old stored label like "Halfway".
     goal = _goal("grow", [_cp("cp1", "Halfway", 4000)])
     n, sent, notify = _notify(gc, monkeypatch, goal, Decimal("1000"), Decimal("5000"))
     assert n == 1
     assert len(sent) == 1
     title, body, _toks, data = sent[0]
-    assert "Halfway" in title
+    assert title == "\U0001f389 Checkpoint reached — $4k!"
+    assert body == "You hit $4k on your Holiday. Keep going! \U0001f4aa"
     assert data == {"type": "goalcheckpoint", "goalId": "g1"}
     assert checkpoints_marked(notify) == ["g:g1:cp:cp1:bal:4000.00"]
 
@@ -122,7 +149,7 @@ def test_notify_multi_rung_jump_sends_one_push_for_the_furthest_marks_all(gc, mo
     goal = _goal("grow", [_cp("cp1", "A", 2000), _cp("cp2", "B", 4000), _cp("cp3", "C", 6000)])
     n, sent, notify = _notify(gc, monkeypatch, goal, Decimal("1000"), Decimal("7000"))
     assert n == 1
-    assert "C" in sent[0][0]  # the furthest-along rung names the push
+    assert "$6k" in sent[0][0]  # the furthest-along rung names the push
     assert set(checkpoints_marked(notify)) == {
         "g:g1:cp:cp1:bal:2000.00", "g:g1:cp:cp2:bal:4000.00", "g:g1:cp:cp3:bal:6000.00",
     }
@@ -156,7 +183,7 @@ def test_notify_multi_jump_skips_already_fired_rung_marks_only_fresh(gc, monkeyp
     n, sent, notify = _notify(gc, monkeypatch, goal, Decimal("1000"), Decimal("5000"),
                               fired=["g:g1:cp:cp2:bal:4000.00"])
     assert n == 1
-    assert "A" in sent[0][0]                       # furthest-along FRESH rung, not the fired one
+    assert "$2k" in sent[0][0]                     # furthest-along FRESH rung, not the fired one
     assert checkpoints_marked(notify) == ["g:g1:cp:cp1:bal:2000.00"]  # only the fresh rung is marked
 
 

@@ -241,6 +241,16 @@ export function fmtCompact(n: number): string {
   return fmt(abs);
 }
 
+// A checkpoint's short money label (ABU-129): "$200", "$1.5k", "$150k", "$2.5M". Thousands only
+// abbreviate when one decimal says them exactly ($1,250 stays full). Twin of
+// shared/goal_checkpoints.py format_checkpoint_amount (the push text).
+export function fmtShort(n: number): string {
+  const abs = Math.abs(n);
+  if (abs < 1000) return fmt(abs);
+  if (abs < 1_000_000) return scaledOrFull(abs, 1000, 'k');
+  return fmtCompact(abs);
+}
+
 // A short "when did this happen" label from an ISO timestamp (e.g. "just now",
 // "5m ago", "3h ago", "2d ago"). `now` is injectable so it can be unit-tested
 // deterministically. Returns '' for a null/blank/unparseable input so callers can

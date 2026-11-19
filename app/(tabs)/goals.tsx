@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { useRouter, useFocusEffect, useIsFocused } from 'expo-router';
-import { C, FONT, fmt, tint, PRESSED } from '../../src/theme';
+import { C, FONT, fmt, fmtShort, tint, PRESSED } from '../../src/theme';
 import { Glyph } from '../../src/icons';
 import { balanceGoalView, goalView, milestoneView, useAppContext } from '../../src/context';
 import { useGoalsScreenData } from '../../src/queries';
@@ -77,7 +77,7 @@ export default function Goals() {
         ({ checkpoint: cp, reached }) => ({
           key: stepKey(cp.id, cp.amount),
           reached: reached ?? false,
-          label: `${goal.name} · ${cp.label} reached`,
+          label: `${goal.name} · ${fmtShort(cp.amount)} reached`,
         }),
       );
       const targetStep = {

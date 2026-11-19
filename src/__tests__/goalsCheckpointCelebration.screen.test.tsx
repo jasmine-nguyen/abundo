@@ -83,7 +83,7 @@ describe('checkpoint celebration on the Goals hub (WHIT-481)', () => {
     seedHub([HOLIDAY], { 'up-spending': 6000 });
     await refresh();
     expect(screen.getByTestId('checkpoint-celebration')).toBeTruthy();
-    expect(screen.getByText(/Holiday · B reached/)).toBeTruthy();
+    expect(screen.getByText(/Holiday · \$5k reached/)).toBeTruthy();
   });
 });
 
@@ -108,7 +108,7 @@ describe('Goals celebrations that stick (WHIT-747 / WHIT-811)', () => {
     queryClient.clear();                                     // the app is closed: nothing in memory survives
     seedHub([HOLIDAY], { 'up-spending': 6000 });             // the bank syncs past $5,000 meanwhile
     await renderWithQueries(<Goals />);
-    expect(await screen.findByTestId('checkpoint-celebration-label')).toHaveTextContent(/Holiday · B reached/);
+    expect(await screen.findByTestId('checkpoint-celebration-label')).toHaveTextContent(/Holiday · \$5k reached/);
   });
 
   it('[A3] a goal with NO checkpoints celebrates reaching its target (sign-off Q2)', async () => {
@@ -171,7 +171,7 @@ describe('Goals celebrations that stick (WHIT-747 / WHIT-811)', () => {
 
     setFocused(true);
     await act(async () => { await view.rerender(<WithQueries><Goals /></WithQueries>); });
-    expect(await screen.findByTestId('checkpoint-celebration-label')).toHaveTextContent(/Holiday · B reached/);
+    expect(await screen.findByTestId('checkpoint-celebration-label')).toHaveTextContent(/Holiday · \$5k reached/);
   });
 
   it('[A11] a slow milestones read holds the comparison, then celebrates the cleared mortgage milestone', async () => {
@@ -242,6 +242,6 @@ describe('Goals-tab celebration for milestones saved out of order (WHIT-817)', (
 
     seedOwed(4000); // crosses 8000 and 5000 at once
     await refresh();
-    expect(screen.getByText(/Car loan · Under five reached/)).toBeTruthy();
+    expect(screen.getByText(/Car loan · \$5k reached/)).toBeTruthy();
   });
 });

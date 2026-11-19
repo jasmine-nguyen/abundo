@@ -241,8 +241,9 @@ _FULL_GROW_LADDER_WITH_A_DIP = [_cp(f"Step {n}", 50 if n == 10 else n * 100) for
     "not json",
     _grow_body(checkpoints=5),
     _grow_body(checkpoints=["halfway"]),
-    _grow_body(checkpoints=[_cp("   ", 1000)]),
     _grow_body(checkpoints=[_cp("x" * 101, 1000)]),
+    _grow_body(checkpoints=[_cp(123, 1000)]),           # ABU-129: a sent label must still be a string
+    _grow_body(checkpoints=[{"amount": 0}]),            # ABU-129: no label doesn't skip the bounds
     _grow_body(checkpoints=[_cp("Some", "lots")]),
     _grow_body(checkpoints=[_cp("Some", True)]),
     _grow_body(checkpoints=[_cp("Some", -100)]),
@@ -425,6 +426,23 @@ def test_omitted_checkpoints_store_no_key_at_all(handler):
     # Existing-goal compatibility: a goal saved without a ladder is stored exactly as before.
     goal = _saved_goal(handler, _grow_body())
     assert "checkpoints" not in goal
+
+
+@pytest.mark.parametrize("rung, stored_label", [
+    ({"amount": 1500}, "$1.5k"),                       # new app: amount only, no name
+    ({"label": None, "amount": 1500}, "$1.5k"),
+    ({"label": "   ", "amount": 1500}, "$1.5k"),        # blank name counts as none
+    ({"label": "Halfway", "amount": 2500}, "Halfway"),  # older app builds still send a name
+])
+def test_checkpoint_name_is_optional_and_defaults_to_the_short_amount(handler, rung, stored_label):
+    # ABU-129: a checkpoint is just an amount. With no name the server stores the short amount
+    # as its label, so every stored rung stays {id, label, amount} for older app builds.
+    goal = _saved_goal(handler, _grow_body(checkpoints=[rung]))
+
+    [saved] = goal["checkpoints"]
+    assert saved["label"] == stored_label
+    assert saved["amount"] == Decimal(str(rung["amount"]))
+    assert set(saved) == {"id", "label", "amount"}
 
 
 def test_client_supplied_id_is_kept_and_trimmed(handler):
@@ -699,6 +717,6 @@ def test_legacy_negative_grow_later_valid_save_treats_it_as_zero(handler, monkey
     resp, notify, sent = _run_manual_crossing(handler, monkeypatch, old_goal=old, new_body=new)
     assert resp["statusCode"] == 200
     assert len(sent) == 1                         # one push (the furthest GENUINE rung)
-    assert "Halfway" in sent[0][0]                # 4000 is furthest crossed (0 -> 5000), not 8000
+    assert "$4k" in sent[0][0]                    # 4000 is furthest crossed (0 -> 5000), not 8000
     assert set(checkpoints_marked(notify)) == {"g:g1:cp:cp1:bal:2000.00", "g:g1:cp:cp2:bal:4000.00"}
     assert "g:g1:cp:cp3:bal:8000.00" not in checkpoints_marked(notify)   # 8000 above new -> not crossed, no burst
