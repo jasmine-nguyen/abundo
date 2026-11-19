@@ -2,7 +2,7 @@
 // form/sheet now routes through (reject blanks / exponents / signs / trailing garbage a paste
 // slips past the decimal-pad keyboard); numText seeds an input from a stored number.
 import { describe, it, expect } from '@jest/globals';
-import { parseAmount, numText, cleanAmount } from '../numutil';
+import { parseAmount, parseShorthandAmount, numText, cleanAmount } from '../numutil';
 
 describe('parseAmount', () => {
   it('accepts clean decimals (incl. leading-dot and surrounding whitespace)', () => {
@@ -17,6 +17,26 @@ describe('parseAmount', () => {
     for (const bad of ['', '   ', '80abc', '1e3', '-5', '+5', '.', '1.2.3', 'abc']) {
       expect(Number.isNaN(parseAmount(bad))).toBe(true);
     }
+  });
+});
+
+// ABU-129: a checkpoint amount accepts "k" shorthand, commas and a leading "$".
+describe('parseShorthandAmount', () => {
+  it.each([
+    ['150k', 150000],
+    ['150K', 150000],
+    ['1.5k', 1500],
+    ['1.1k', 1100],
+    ['150000', 150000],
+    ['150,000', 150000],
+    ['$150k', 150000],
+    [' 200 ', 200],
+  ])('%s -> %d', (text, expected) => {
+    expect(parseShorthandAmount(text)).toBe(expected);
+  });
+
+  it.each(['', 'abc', 'k', '1.2.3k', '-5k', '150kk'])('%s -> NaN', (text) => {
+    expect(Number.isNaN(parseShorthandAmount(text))).toBe(true);
   });
 });
 

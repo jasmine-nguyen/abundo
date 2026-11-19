@@ -7,7 +7,6 @@ import {
   checkpointsError,
   checkpointOutOfBoundsRows,
   CHECKPOINT_MAX_COUNT,
-  CHECKPOINT_LABEL_MAX_LEN,
   CHECKPOINT_AMOUNT_MAX,
 } from '../checkpoints';
 import type { GoalCheckpointInput } from '../api';
@@ -45,12 +44,8 @@ describe('checkpointsError', () => {
     expect(checkpointsError([], 'grow', 5000)).toBeNull();
   });
 
-  it('rejects a blank label', () => {
-    expect(checkpointsError([cp('   ', 1000)], 'grow', 5000)).toMatch(/name/i);
-  });
-
-  it('rejects a label over the length cap', () => {
-    expect(checkpointsError([cp('x'.repeat(CHECKPOINT_LABEL_MAX_LEN + 1), 1000)], 'grow', 5000)).toMatch(/characters/i);
+  it('accepts an amount-only ladder (ABU-129: no names)', () => {
+    expect(checkpointsError([{ amount: 1000 }, { amount: 2500 }], 'grow', 5000)).toBeNull();
   });
 
   it('rejects a grow rung at or above the target', () => {
@@ -83,10 +78,6 @@ describe('checkpointsError', () => {
   it('accepts exactly the max number of rungs', () => {
     const ladder = Array.from({ length: CHECKPOINT_MAX_COUNT }, (_, n) => cp(`S${n}`, (n + 1) * 100));
     expect(checkpointsError(ladder, 'grow', 100000)).toBeNull();
-  });
-
-  it('accepts a label of EXACTLY the max length', () => {
-    expect(checkpointsError([cp('x'.repeat(CHECKPOINT_LABEL_MAX_LEN), 1000)], 'grow', 5000)).toBeNull();
   });
 
   it('rejects a rung ABOVE the amount cap even when below the target', () => {

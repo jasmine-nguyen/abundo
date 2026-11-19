@@ -16,7 +16,7 @@ import { DeleteLink } from '../../src/components/ui';
 import { useInFlightGuard } from '../../src/hooks/useInFlightGuard';
 import { confirmDelete } from '../../src/confirmDelete';
 import { toISODate } from '../../src/dateutil';
-import { parseAmount, numText } from '../../src/numutil';
+import { parseAmount, parseShorthandAmount, numText } from '../../src/numutil';
 import { sortCheckpointsForDirection, checkpointsError, checkpointOutOfBoundsRows, CHECKPOINT_MAX_COUNT } from '../../src/checkpoints';
 import type { Direction } from '../../src/checkpoints';
 import type { GoalWriteBody, GoalCheckpoint, GoalCheckpointInput } from '../../src/api';
@@ -24,13 +24,13 @@ type Source = 'synced' | 'manual';
 
 // A checkpoint row while editing: the amount is raw input text (parsed on save), like the goal's
 // own amount fields, so a mid-edit blank/partial value doesn't corrupt a number.
-interface CpRow { id: string; label: string; amountText: string }
+interface CpRow { id: string; amountText: string }
 
 // The rows the editor opens with: each saved checkpoint mapped to a row, or [] when the goal has
 // none. A cold cache re-seeds via the `seeded` effect.
 function seedCpRows(checkpoints: GoalCheckpoint[] | null | undefined): CpRow[] {
   if (!checkpoints) return [];
-  return checkpoints.map((cp) => ({ id: cp.id, label: cp.label, amountText: numText(cp.amount) }));
+  return checkpoints.map((cp) => ({ id: cp.id, amountText: numText(cp.amount) }));
 }
 
 // The add/edit goal form (WHIT-234). Fleshes out the WHIT-233 stub. A pushed screen reached
@@ -122,7 +122,7 @@ export default function GoalEdit() {
   // write the default fields back over the real ones (mirrors category/edit.tsx:77).
   const editingUnloaded = editing && !existing;
 
-  const addCpRow = () => setCpRows((prev) => [...prev, { id: Crypto.randomUUID(), label: '', amountText: '' }]);
+  const addCpRow = () => setCpRows((prev) => [...prev, { id: Crypto.randomUUID(), amountText: '' }]);
   const updateCpRow = (rowId: string, patch: Partial<CpRow>) =>
     setCpRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, ...patch } : row)));
   const deleteCpRow = (rowId: string) => setCpRows((prev) => prev.filter((row) => row.id !== rowId));
@@ -132,7 +132,7 @@ export default function GoalEdit() {
   // paydown target may be 0 = "pay it off"). Both are recomputed each render — cheap, pure.
   const checkpointTarget = parseAmount(targetAmount);
   const checkpointInputs: GoalCheckpointInput[] = cpRows.map((row) => ({
-    id: row.id, label: row.label.trim(), amount: parseAmount(row.amountText),
+    id: row.id, amount: parseShorthandAmount(row.amountText),
   }));
   const checkpointOutOfBounds = checkpointOutOfBoundsRows(checkpointInputs, direction, checkpointTarget);
   const targetReadyForCheckpoints = direction === 'grow' ? checkpointTarget > 0 : checkpointTarget >= 0;
@@ -335,28 +335,21 @@ export default function GoalEdit() {
               return (
               <View key={row.id} style={[styles.cpRow, showWarn && styles.cpRowWarn]}>
                 <View style={styles.cpRowTop}>
-                  <View style={styles.cpFields}>
+                  <View style={styles.cpAmountRow}>
+                    <Text style={styles.affix}>$</Text>
+                    {/* ABU-129: a text keyboard so "150k" can be typed. */}
                     <TextInput
-                      testID={`goal-cp-label-${index}`}
-                      style={styles.cpLabelInput}
-                      value={row.label}
-                      onChangeText={(label) => updateCpRow(row.id, { label })}
-                      placeholder="e.g. Halfway"
+                      testID={`goal-cp-amount-${index}`}
+                      style={styles.rowInput}
+                      value={row.amountText}
+                      onChangeText={(amountText) => updateCpRow(row.id, { amountText })}
+                      placeholder={grow ? 'e.g. 150k' : 'e.g. 300k'}
                       placeholderTextColor={C.placeholder}
+                      keyboardType="default"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      accessibilityLabel="Checkpoint amount"
                     />
-                    <View style={styles.cpAmountRow}>
-                      <Text style={styles.affix}>$</Text>
-                      <TextInput
-                        testID={`goal-cp-amount-${index}`}
-                        style={styles.rowInput}
-                        value={row.amountText}
-                        onChangeText={(amountText) => updateCpRow(row.id, { amountText })}
-                        placeholder={grow ? 'e.g. 2500' : 'e.g. 3000'}
-                        placeholderTextColor={C.placeholder}
-                        keyboardType="decimal-pad"
-                        inputMode="decimal"
-                      />
-                    </View>
                   </View>
                   <Pressable
                     testID={`goal-cp-delete-${index}`}
@@ -463,10 +456,7 @@ const styles = StyleSheet.create({
   cpRowWarn: { borderColor: tint(C.warn, 0.5) },
   cpRowTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   cpWarn: { fontFamily: FONT.body, fontSize: 11.5, color: C.warn, marginTop: 8 },
-  // WHIT-485: label + amount on one row — label takes the space left of the fixed-width amount box.
-  cpFields: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cpLabelInput: { flex: 1, minWidth: 0, fontFamily: FONT.body, fontSize: 15, color: C.text, backgroundColor: C.bg, borderWidth: 1, borderColor: C.hairline, borderRadius: 12, paddingHorizontal: 12, height: 44 },
-  cpAmountRow: { width: 120, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.bg, borderWidth: 1, borderColor: C.hairline, borderRadius: 12, paddingHorizontal: 12, height: 44 },
+  cpAmountRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.bg, borderWidth: 1, borderColor: C.hairline, borderRadius: 12, paddingHorizontal: 12, height: 44 },
   cpDelete: { width: 34, height: 34, borderRadius: 10, borderWidth: 1, borderColor: C.hairline, alignItems: 'center', justifyContent: 'center' },
   cpDeleteText: { fontFamily: FONT.body, fontSize: 16, fontWeight: '700', color: C.bad },
   addBtn: { marginTop: 10, paddingVertical: 13, borderRadius: 14, borderWidth: 1, borderColor: C.hairline, borderStyle: 'dashed', alignItems: 'center' },

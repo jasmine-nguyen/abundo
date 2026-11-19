@@ -65,13 +65,11 @@ describe('goal page', () => {
     expect(screen.getByText('3 paydays left')).toBeTruthy();
 
     const first = within(screen.getByTestId('goal-milestone-c1'));
-    expect(first.getByText('First buffer')).toBeTruthy();
-    expect(first.getByText('$2,000')).toBeTruthy();
+    expect(first.getByText('$2k')).toBeTruthy();   // ABU-129: the amount, not the stored name
     expect(screen.getByTestId('goal-milestone-reached-c1')).toBeTruthy();
 
     const second = within(screen.getByTestId('goal-milestone-c2'));
-    expect(second.getByText('Nearly there')).toBeTruthy();
-    expect(second.getByText('$7,500')).toBeTruthy();
+    expect(second.getByText('$7.5k')).toBeTruthy();
     expect(screen.queryByTestId('goal-milestone-reached-c2')).toBeNull();
 
     expect(screen.queryByText(/Delete/)).toBeNull();
@@ -101,7 +99,7 @@ describe('goal page milestones', () => {
     setParams({ id: 'buf' });
     await renderWithQueries(<GoalDetail />);
 
-    expect(screen.getByTestId('goal-detail-next')).toHaveTextContent('Next: Big buffer · $2,001 to go');
+    expect(screen.getByTestId('goal-detail-next')).toHaveTextContent('Next: $5k · $2,001 to go');
     expect(screen.queryByTestId('goal-checkpoints-buf')).toBeNull();
 
     expect(screen.getByTestId('goal-milestone-reached-c1')).toBeTruthy();

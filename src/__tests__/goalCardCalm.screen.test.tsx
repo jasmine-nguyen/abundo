@@ -109,13 +109,13 @@ describe('goal card: pay-down with no start balance', () => {
 });
 
 describe('goal card: milestones count', () => {
-  it('names the next milestone: "Next: Halfway"', async () => {
+  it('names the next milestone by its amount: "Next: $5k"', async () => {
     const goal: GoalRecord = {
       id: 'cp', name: 'Emergency fund', icon: 'wallet', direction: 'grow', target_amount: 10000, target_date: '2026-08-15', account_id: 'up-spending',
       checkpoints: [{ id: 'c1', label: 'First buffer', amount: 2000 }, { id: 'c2', label: 'Halfway', amount: 5000 }],
     };
     seedHub({ goals: [goal] });
     await renderWithQueries(<Goals />);
-    expect(within(screen.getByTestId('goal-card-cp')).getByText('Next: Halfway')).toBeTruthy();
+    expect(within(screen.getByTestId('goal-card-cp')).getByText('Next: $5k')).toBeTruthy();
   });
 });

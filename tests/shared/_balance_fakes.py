@@ -54,7 +54,7 @@ def fetch_all_but_homeloan(bid, aid, key, **kw):
 CHECKPOINT_GOAL = {"direction": "grow", "name": "Holiday", "account_id": "up-spending",
                    "target_amount": Decimal("120000"),
                    "checkpoints": [{"id": "cp1", "label": "Halfway", "amount": Decimal("95000")}]}
-CHECKPOINT_PUSH_TITLE = "\U0001f389 Checkpoint reached — Halfway!"
+CHECKPOINT_PUSH_TITLE = "\U0001f389 Checkpoint reached — $95k!"  # the amount, not the old label (ABU-129)
 
 
 class BrokenGoalsRepo:

@@ -3,7 +3,7 @@
 import { describe, it, expect } from '@jest/globals';
 import { cleanName, merchantLabel } from '../context';
 import { cycleName } from '../payCycle';
-import { fmt, fmt2, fmtBalance, fmtExact, fmtSignedExact, MINUS, fmtCompact, agoLabel, breakdownLineStyle, C } from '../theme';
+import { fmt, fmt2, fmtBalance, fmtExact, fmtSignedExact, MINUS, fmtCompact, fmtShort, agoLabel, breakdownLineStyle, C } from '../theme';
 import { txn } from './factory';
 
 describe('cleanName / merchantLabel', () => {
@@ -57,6 +57,25 @@ describe('fmtCompact', () => {
     expect(fmtCompact(900_000)).toBe('$900,000');
     expect(fmtCompact(0)).toBe('$0');
     expect(fmtCompact(-1_000_000_000)).toBe('$1B');
+  });
+});
+
+// ABU-129: a checkpoint's label. Same table as format_checkpoint_amount (the push text) in
+// tests/shared/test_goal_checkpoints.py.
+describe('fmtShort', () => {
+  it.each([
+    [200, '$200'],
+    [200.5, '$201'],
+    [1000, '$1k'],
+    [1500, '$1.5k'],
+    [1250, '$1,250'],
+    [95000, '$95k'],
+    [150000, '$150k'],
+    [999_999, '$999,999'],
+    [2_500_000, '$2.5M'],
+    [1_000_000_000, '$1B'],
+  ])('%d -> %s', (amount, expected) => {
+    expect(fmtShort(amount)).toBe(expected);
   });
 });
 

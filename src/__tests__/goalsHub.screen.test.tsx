@@ -98,13 +98,13 @@ describe('goal cards (real balanceGoalView)', () => {
   });
 
   // WHIT-478 / WHIT-813: the checkpoint line names the next unreached step.
-  it('shows "Next: <label>" for a goal with checkpoints (grow, balance 4000)', async () => {
+  it('shows "Next: <amount>" for a goal with checkpoints (grow, balance 4000)', async () => {
     // GROW balance 4000; rungs 2000/4000/6000/8000 → 2000 and 4000 reached.
     const withLadder = { ...GROW, checkpoints: [{ id: 'a', label: 'A', amount: 2000 }, { id: 'b', label: 'B', amount: 4000 }, { id: 'c', label: 'C', amount: 6000 }, { id: 'd', label: 'D', amount: 8000 }] };
     seedHub({ goals: [withLadder] });
     await renderWithQueries(<Goals />);
     const card = within(screen.getByTestId('goal-card-g1'));
-    expect(card.getByTestId('goal-checkpoints-g1')).toHaveTextContent('Next: C');
+    expect(card.getByTestId('goal-checkpoints-g1')).toHaveTextContent('Next: $6k');
   });
 
   // WHIT-486: checkpoint dots on the progress bar (bar-dot = hollow/not reached, bar-dot-reached = filled).
@@ -115,7 +115,7 @@ describe('goal cards (real balanceGoalView)', () => {
     const card = within(screen.getByTestId('goal-card-g1'));
     expect(card.getAllByTestId('bar-dot-reached')).toHaveLength(2);       // filled dots
     expect(card.getAllByTestId('bar-dot')).toHaveLength(2);               // hollow dots
-    expect(card.getByTestId('goal-checkpoints-g1')).toHaveTextContent('Next: C'); // agrees
+    expect(card.getByTestId('goal-checkpoints-g1')).toHaveTextContent('Next: $6k'); // agrees
   });
 
   it('renders no dots (and no count line) for a synced goal not yet polled', async () => {

@@ -12,6 +12,16 @@ export function parseAmount(text: string): number {
   return parseFloat(trimmed);
 }
 
+// Like parseAmount, plus "k" shorthand ("150k", "1.5K"), commas and one leading "$" (ABU-129).
+// Rounded to cents so "1.1k" is exactly 1100, not float dust.
+export function parseShorthandAmount(text: string): number {
+  const cleaned = text.trim().replace(/^\$/, '').replace(/,/g, '');
+  const match = /^(\d*\.?\d+)\s*([kK])?$/.exec(cleaned);
+  if (!match) return NaN;
+  const amount = parseFloat(match[1]) * (match[2] ? 1000 : 1);
+  return Math.round(amount * 100) / 100;
+}
+
 // A stored number -> the text an input starts with ('' when unset). 0 seeds as "0".
 export function numText(n: number | null | undefined): string {
   return n == null ? '' : String(n);

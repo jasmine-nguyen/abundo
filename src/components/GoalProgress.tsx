@@ -1,5 +1,5 @@
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { C, FONT, fmt, tint } from '../theme';
+import { C, FONT, fmt, fmtShort, tint } from '../theme';
 import { formatMonthYear, formatDayMonthYear, isoToUtcDayMs, dateToUtcDayMs, wholeDaysBetween } from '../dateutil';
 import type { BalanceGoalStatus, BalanceGoalView } from '../context';
 import type { GoalRecord } from '../api';
@@ -54,7 +54,9 @@ function footLeft(view: BalanceGoalView): string {
 // Only call once view.checkpointReached is known.
 function nextMilestoneLabel(goal: GoalRecord, view: BalanceGoalView): string | null {
   const unreached = (goal.checkpoints ?? []).filter((_, i) => !view.checkpointReached![i]);
-  return sortCheckpointsForDirection(unreached, goal.direction)[0]?.label ?? null;
+  const next = sortCheckpointsForDirection(unreached, goal.direction)[0];
+  if (!next) return null;
+  return fmtShort(next.amount);
 }
 
 function footRight(view: BalanceGoalView): string | null {
