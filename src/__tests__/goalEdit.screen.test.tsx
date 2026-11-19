@@ -583,6 +583,24 @@ describe('WHIT-477: the checkpoint editor', () => {
   });
 });
 
+// ABU-129 — the live per-row warning and the save guard read the shorthand, not just digits.
+describe('ABU-129: shorthand checkpoint amounts in the editor', () => {
+  beforeEach(() => { setParams({ id: 'g1' }); goals = [RAINY_DAY]; });   // grow, $10k target
+
+  // [A1]
+  it.each([
+    { text: '15k', warns: true },    // shorthand past the target
+    { text: '9.5k', warns: false },
+    { text: '$9,500', warns: false },
+    { text: '', warns: false },      // a blank row doesn't nag
+  ])('typing "$text" shows the out-of-bounds warning: $warns', async ({ text, warns }) => {
+    await renderForm();
+    await fireEvent.press(screen.getByTestId('goal-cp-add'));
+    await fireEvent.changeText(screen.getByTestId('goal-cp-amount-0'), text);
+    expect(screen.queryByText('Must be above $0 and below the target amount.') != null).toBe(warns);
+  });
+});
+
 // WHIT-477 QA gaps — the MANUAL body-assembly arm carrying rungs.
 describe('WHIT-477 QA gaps: checkpoint editor edges', () => {
   // [A-G12] The MANUAL arm of the body assembly must carry the sorted ladder (it spreads `common`,

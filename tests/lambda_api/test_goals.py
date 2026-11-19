@@ -242,6 +242,8 @@ _FULL_GROW_LADDER_WITH_A_DIP = [_cp(f"Step {n}", 50 if n == 10 else n * 100) for
     _grow_body(checkpoints=5),
     _grow_body(checkpoints=["halfway"]),
     _grow_body(checkpoints=[_cp("x" * 101, 1000)]),
+    _grow_body(checkpoints=[_cp(123, 1000)]),           # ABU-129: a sent label must still be a string
+    _grow_body(checkpoints=[{"amount": 0}]),            # ABU-129: no label doesn't skip the bounds
     _grow_body(checkpoints=[_cp("Some", "lots")]),
     _grow_body(checkpoints=[_cp("Some", True)]),
     _grow_body(checkpoints=[_cp("Some", -100)]),

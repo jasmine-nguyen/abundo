@@ -101,6 +101,12 @@ def test_marker_rearms_when_the_amount_is_re_pointed_but_not_on_rename(gc):
     (999_999, "$999,999"),
     (2_500_000, "$2.5M"),
     (1_000_000_000, "$1B"),
+    (0, "$0"),
+    (999.5, "$1,000"),        # rounds up past the k boundary, still spelled out
+    (999_950, "$999,950"),
+    (1_000_000, "$1M"),       # the k -> M boundary
+    (1_250_000, "$1,250,000"),
+    (1500.25, "$1,500"),      # cents never abbreviate
 ])
 def test_format_checkpoint_amount(gc, amount, expected):
     assert gc.format_checkpoint_amount(Decimal(str(amount))) == expected

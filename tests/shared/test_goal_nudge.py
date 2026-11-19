@@ -175,8 +175,8 @@ class TestCopyHelpers:
         # WHIT-236 F1: an exact half-dollar must round HALF-UP (Decimal('120.50') -> '121'),
         # matching the client's Math.round — NOT Decimal's default banker's rounding, which
         # would give '120' and disagree with the app's Goal screen by $1.
-        assert shared.goal_nudge._format_pace(Decimal("120.50")) == "121"
-        assert shared.goal_nudge._format_pace(Decimal("0.50")) == "1"
+        assert shared.goal_nudge.format_whole_dollars(Decimal("120.50")) == "121"
+        assert shared.goal_nudge.format_whole_dollars(Decimal("0.50")) == "1"
 
 
 class TestNotifyMultiAndCollisions:

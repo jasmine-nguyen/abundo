@@ -31,11 +31,15 @@ describe('parseShorthandAmount', () => {
     ['150,000', 150000],
     ['$150k', 150000],
     [' 200 ', 200],
+    ['.5k', 500],
+    ['0.25k', 250],
+    ['1 k', 1000],
+    ['1.2345', 1.23],
   ])('%s -> %d', (text, expected) => {
     expect(parseShorthandAmount(text)).toBe(expected);
   });
 
-  it.each(['', 'abc', 'k', '1.2.3k', '-5k', '150kk'])('%s -> NaN', (text) => {
+  it.each(['', 'abc', 'k', '1.2.3k', '-5k', '150kk', '1e3', '5m', '$$5k', '5k$'])('%s -> NaN', (text) => {
     expect(Number.isNaN(parseShorthandAmount(text))).toBe(true);
   });
 });

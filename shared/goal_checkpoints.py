@@ -8,8 +8,9 @@ because crossed_milestones is downward-only and structurally can't detect an upw
 """
 
 import logging
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
+from goal_nudge import format_whole_dollars
 from push import send_push
 
 logger = logging.getLogger(__name__)
@@ -18,13 +19,9 @@ _TITLE = "\U0001f389 Checkpoint reached — {amount}!"
 _BODY = "You hit {amount} on your {name}. Keep going! \U0001f4aa"
 
 
-def _whole_dollars(amount: Decimal) -> str:
-    return f"${amount.quantize(Decimal(0), rounding=ROUND_HALF_UP):,}"
-
-
 def _scaled_or_full(amount: Decimal, unit: int, suffix: str) -> str:
     if (amount * 10) % unit != 0:
-        return _whole_dollars(amount)
+        return f"${format_whole_dollars(amount)}"
     scaled = amount / unit
     if scaled == scaled.to_integral_value():
         return f"${int(scaled)}{suffix}"
@@ -38,7 +35,7 @@ def format_checkpoint_amount(amount) -> str:
     it exactly."""
     amount = abs(Decimal(str(amount)))
     if amount < 1000:
-        return _whole_dollars(amount)
+        return f"${format_whole_dollars(amount)}"
     if amount < 1_000_000:
         return _scaled_or_full(amount, 1000, "k")
     if amount < 1_000_000_000:
