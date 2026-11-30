@@ -116,7 +116,8 @@ Check these before changing the touched area:
 - **An answer-first chat history means "insights seed"** (WHIT-609) — `ai_chat.to_model_messages`
   puts a fixed "here's the summary" user turn in front of a history that starts with an answer.
   Any trim or filter of the history (client `chatHistory`, server `_validate_chat_messages`) must
-  never leave an answer at the front.
+  never leave an answer at the front, except the thread's own first-message analysis, which both
+  trims pin.
 - **Screen tests are deterministic, never timing-dependent** (ABU-114) — `jest.setup.js` makes
   React Query hand results to the screen at once (`notifyManager.setScheduler`), so every run,
   local or CI, behaves the same. A test that checks a loading state holds that read

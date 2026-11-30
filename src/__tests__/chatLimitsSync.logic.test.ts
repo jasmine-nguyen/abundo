@@ -2,8 +2,8 @@
 //
 // - CHAT_MESSAGE_MAX_LEN: the server 400s any longer message, so a longer client cap (composer or
 //   follow-up seed) would make every question in the thread fail.
-// - CHAT_MAX_HISTORY: the client trims to the same count the server keeps, so the "start on a
-//   question" trim happens here and the server never has to drop the thread's first turns.
+// - CHAT_MAX_HISTORY: the client trims to the same count the server keeps, the pinned analysis
+//   included, so a history the client trimmed is never over the server's limit and arrives whole.
 // - CHAT_MAX_WAIT_MS: the app must keep checking past the worker's Lambda timeout, or an answer
 //   the server finishes (and pays for) is never shown.
 //
@@ -32,7 +32,7 @@ describe('the chat client limits match the server', () => {
       .toBe(num(server, /^CHAT_MESSAGE_MAX_LEN\s*=\s*(\d+)/m));
   });
 
-  it('trims the history to the same count the server keeps', () => {
+  it('trims the history, pinned analysis included, to the same count the server keeps', () => {
     expect(num(client, /^const CHAT_MAX_HISTORY = ([\d_]+);/m))
       .toBe(num(server, /^CHAT_MAX_MESSAGES\s*=\s*(\d+)/m));
   });

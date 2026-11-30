@@ -282,6 +282,8 @@ def test_a_row_sent_twice_in_one_message_is_stored_once_and_acked(lam, monkeypat
 def test_a_repeated_posted_row_settles_one_pending_and_leaves_the_other(lam, monkeypatch):
     # Posted P is the exact twin of pending A; pending B only matches P through the looser tip
     # tier. A second copy of P must not claim (and delete) B as well.
+    from datetime import date
+    monkeypatch.setattr(lam.repository, "melbourne_today", lambda: date(2026, 10, 13))
     repo = _ingest_repo(lam, monkeypatch)
     row = {**_delivery_row("P", _UP_SPENDING), "merchantName": "WOOLWORTHS METRO",
            "description": "WOOLWORTHS METRO"}

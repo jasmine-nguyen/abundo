@@ -1,7 +1,8 @@
 // Card 609 — Ask Abundo's chat state: the conversation, the "is it answering" flag, the live
 // "Looking at …" line, and the one-time consent. Its OWN provider (like NavBarsContext), not the
 // hot src/context.tsx AppProvider. Mounted at the root so the thread survives tab switches and
-// closing the sheet; the messages live in memory only, the consent is saved on the device.
+// closing the sheet. The thread and the consent are saved on the device, so the thread also
+// survives an app relaunch; only New chat or sign-out clear it (ABU-131).
 //
 // Answers come from a background job the app checks every second (the server can't stream),
 // through the shared job poller (WHIT-629). Stop / New chat / sign-out stop the poller, and a
@@ -15,6 +16,7 @@ import { pollJob } from '../jobPoller';
 import type { PollHandle } from '../jobPoller';
 
 export const CHAT_CONSENT_KEY = 'abundo.chatConsent';
+export const CHAT_THREAD_KEY = 'abundo.chatThread';
 export const CHAT_ERROR_TEXT = "Couldn't reach the assistant. Try again.";
 // How often the app checks the job, and when it gives up: after this many dropped network calls
 // in a row, or this long overall. 240s outlasts the chat worker's 210s timeout, so an answer the
@@ -45,11 +47,12 @@ export function chatHistory(messages: ChatMessage[]): ChatTurn[] {
     }
   }
   if (turns.length <= CHAT_MAX_HISTORY) return turns;
-  // A trimmed history must start with a question: the server reads an answer-first history as the
-  // insights summary seed, and the seed is only ever the thread's very first message.
-  const kept = turns.slice(-CHAT_MAX_HISTORY);
-  while (kept.length > 0 && kept[0].role === 'assistant') kept.shift();
-  return kept;
+  // The server reads an answer-first history as the insights analysis seed, which only the
+  // thread's first message can be. The trim pins that seed, and the rest starts on a question.
+  const seed = turns[0].role === 'assistant' ? turns.slice(0, 1) : [];
+  const recent = turns.slice(-(CHAT_MAX_HISTORY - seed.length));
+  while (recent.length > 0 && recent[0].role === 'assistant') recent.shift();
+  return [...seed, ...recent];
 }
 
 export interface ChatContextValue {
@@ -98,14 +101,42 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const poller = useRef<PollHandle | null>(null);
   const nextId = useRef(0);
   const newId = () => `m${nextId.current++}`;
+  const errorMessage = (): ChatMessage => ({ id: newId(), role: 'assistant', status: 'error', text: CHAT_ERROR_TEXT });
+
+  // A saved thread ending on a question was cut off mid-answer (the app closed): show the error
+  // bubble so Retry can ask again.
+  const loadThread = (raw: string | null): ChatMessage[] => {
+    let saved: ChatMessage[];
+    try { saved = raw ? JSON.parse(raw) : []; } catch { return []; }
+    const loaded = saved.map((message) => ({ ...message, id: newId() }));
+    if (loaded.length > 0 && loaded[loaded.length - 1].role === 'user') loaded.push(errorMessage());
+    return loaded;
+  };
 
   useEffect(() => {
-    // A failed read just shows the consent step again — never a blank sheet.
-    AsyncStorage.getItem(CHAT_CONSENT_KEY).catch(() => null).then((value) => {
-      setConsentedAt(value);
+    // A failed read just shows the consent step again and an empty thread — never a blank sheet.
+    Promise.all([
+      AsyncStorage.getItem(CHAT_CONSENT_KEY).catch(() => null),
+      AsyncStorage.getItem(CHAT_THREAD_KEY).catch(() => null),
+    ]).then(([consent, thread]) => {
+      const loaded = getStatus() === 'anon' ? [] : loadThread(thread);
+      // A chat started while the read was in the air wins over the saved one.
+      setMessages((prev) => (prev.length > 0 ? prev : loaded));
+      setConsentedAt(consent);
       setConsentLoaded(true);
     });
   }, []);
+
+  // consentLoaded flips in the same load as the thread, so nothing is saved over the device's copy
+  // before it's read, and a chat started during that read is saved once it finishes.
+  useEffect(() => {
+    if (!consentLoaded) return;
+    if (messages.length === 0) {
+      AsyncStorage.removeItem(CHAT_THREAD_KEY).catch(() => {});
+      return;
+    }
+    AsyncStorage.setItem(CHAT_THREAD_KEY, JSON.stringify(messages)).catch(() => {});
+  }, [messages, consentLoaded]);
 
   const halt = useCallback(() => {
     generation.current += 1;
@@ -120,7 +151,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const fail = useCallback((gen: number) => {
     if (gen !== generation.current) return;
     halt();
-    setMessages((prev) => [...prev, { id: newId(), role: 'assistant', status: 'error', text: CHAT_ERROR_TEXT }]);
+    setMessages((prev) => [...prev, errorMessage()]);
   }, [halt]);
 
   const run = useCallback(async (history: ChatTurn[]) => {
@@ -177,17 +208,18 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     setMessages([]);
   }, [halt]);
 
-  // "Ask a follow-up": a fresh thread that starts with the insights summary as the first answer.
+  // "Ask a follow-up": an empty thread starts with the insights analysis as the first answer; an
+  // existing thread is reopened as is.
   const openChat = useCallback((options?: { seed?: string }) => {
     const seed = options?.seed;
     if (seed) {
-      halt();
-      // Capped so a long summary can't make every question in the thread fail the server's check.
-      setMessages([{ id: newId(), role: 'assistant', status: 'done', text: seed.slice(0, CHAT_MESSAGE_MAX_LEN) }]);
+      // Capped so a long analysis can't make every question in the thread fail the server's check.
+      const seedMessage: ChatMessage = { id: newId(), role: 'assistant', status: 'done', text: seed.slice(0, CHAT_MESSAGE_MAX_LEN) };
+      setMessages((prev) => (prev.length > 0 ? prev : [seedMessage]));
     }
     setAutoFocus(!!seed);
     setOpen(true);
-  }, [halt]);
+  }, []);
 
   const closeChat = useCallback(() => {
     setOpen(false);
@@ -200,10 +232,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.setItem(CHAT_CONSENT_KEY, now).catch(() => {});
   }, []);
 
-  // Signing out clears the conversation (it's the user's spending). Consent stays on the device.
+  // Signing out clears the conversation, saved copy included (it's the user's spending). Consent
+  // stays on the device.
   useEffect(() => subscribe(() => {
     if (getStatus() !== 'anon') return;
     halt();
+    AsyncStorage.removeItem(CHAT_THREAD_KEY).catch(() => {});
     setMessages([]);
     setOpen(false);
   }), [halt]);

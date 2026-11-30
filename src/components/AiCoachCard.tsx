@@ -125,13 +125,13 @@ export function AiCoachCard({ style }: { style?: StyleProp<ViewStyle> }) {
           goal is actually attached (WHIT-134). */}
       <Text style={styles.aiNote} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{noteText}</Text>
 
-      {/* Card 609: carry on from this summary in the Ask Abundo chat — a fresh thread that opens
-          with the summary as its first answer, keyboard up. */}
+      {/* Card 609: carry on from this analysis in the Ask Abundo chat, keyboard up. An empty thread
+          opens with the summary and bulleted suggestions as its first answer (ABU-131). */}
       {hasAi && (
         <View style={styles.aiFooter}>
           <Pressable
             testID="ai-ask-follow-up"
-            onPress={() => openChat({ seed: ai!.summary || ai!.suggestions.join('\n') })}
+            onPress={() => openChat({ seed: [ai!.summary, ...ai!.suggestions.map((tip) => `• ${tip}`)].filter(Boolean).join('\n') })}
             accessibilityRole="button"
             hitSlop={8}
             style={styles.aiFollowUpTarget}

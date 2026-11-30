@@ -12,7 +12,7 @@ jest.mock('../auth', () => require('./support/authMock').authMockModule());
 import { setAuthStatus, resetAuth } from './support/authMock';
 
 import {
-  CHAT_CONSENT_KEY, CHAT_ERROR_TEXT, CHAT_MAX_NET_ERRORS, CHAT_MAX_WAIT_MS, CHAT_MESSAGE_MAX_LEN, CHAT_POLL_DELAY_MS,
+  CHAT_CONSENT_KEY, CHAT_ERROR_TEXT, CHAT_THREAD_KEY, CHAT_MAX_NET_ERRORS, CHAT_MAX_WAIT_MS, CHAT_MESSAGE_MAX_LEN, CHAT_POLL_DELAY_MS,
   ChatProvider, chatHistory, useChat,
 } from '../chat/ChatContext';
 import type { ChatContextValue, ChatMessage } from '../chat/ChatContext';
@@ -205,22 +205,89 @@ describe('errors and retry', () => {
 });
 
 describe('opening, new chat and sign-out', () => {
-  it('a follow-up opens a fresh thread seeded with the summary and focuses the keyboard', async () => {
+  it('a follow-up into a thread started from the Ask pill keeps it as is and focuses the keyboard', async () => {
     nextCheck({ status: 'succeeded', reply: REPLY });
     await mount();
-    await act(() => chat.send('old question'));
+    await act(() => chat.send('Hi'));
     await flush();
     await tick();
+    const thread = [{ role: 'user', text: 'Hi' }, { role: 'assistant', status: 'done', text: REPLY.text }];
 
     await act(() => chat.openChat({ seed: 'You are on track this cycle.' }));
     expect(chat.open).toBe(true);
     expect(chat.autoFocus).toBe(true);
-    expect(chat.messages).toEqual([expect.objectContaining({ role: 'assistant', status: 'done', text: 'You are on track this cycle.' })]);
+    expect(chat.messages).toHaveLength(2);
+    expect(chat.messages).toMatchObject(thread);
 
     await act(() => chat.closeChat());
     await act(() => chat.openChat());
     expect(chat.autoFocus).toBe(false);
-    expect(chat.messages).toHaveLength(1); // the thread survives closing
+    expect(chat.messages).toMatchObject(thread);
+  });
+
+  it('a saved question that never got its answer reloads with the error bubble, and Retry asks once', async () => {
+    const first = await mount();
+    await act(() => chat.send('Why?'));
+    await flush();
+    await first.unmount(); // the app closes mid-answer
+
+    await mount();
+    expect(chat.messages).toMatchObject([
+      { role: 'user', text: 'Why?' },
+      { role: 'assistant', status: 'error', text: CHAT_ERROR_TEXT },
+    ]);
+    await act(() => chat.retry());
+    await flush();
+    expect(chatPosts().map((request) => request.body)).toEqual([
+      { messages: [{ role: 'user', text: 'Why?' }] },
+      { messages: [{ role: 'user', text: 'Why?' }] },
+    ]);
+  });
+
+  it('a chat started while the saved thread is still loading is kept and saved', async () => {
+    await AsyncStorage.setItem(CHAT_THREAD_KEY, JSON.stringify([{ id: 'x', role: 'user', text: 'older' }]));
+    const read = AsyncStorage.getItem.bind(AsyncStorage);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const getItem = jest.spyOn(AsyncStorage, 'getItem').mockImplementation(async (key) => { await held; return read(key); });
+    const first = await mount();
+    await act(() => chat.send('Hi'));
+    await act(async () => { release(); });
+    await flush();
+    getItem.mockRestore();
+    expect(chat.messages).toMatchObject([{ role: 'user', text: 'Hi' }]);
+
+    await first.unmount();
+    await mount();
+    expect(chat.messages[0]).toMatchObject({ role: 'user', text: 'Hi' });
+  });
+
+  it('the conversation survives a follow-up, closing and relaunching, until New chat clears it', async () => {
+    nextCheck({ status: 'succeeded', reply: REPLY });
+    const first = await mount();
+    await act(() => chat.openChat({ seed: 'You are on track this cycle.' }));
+    await act(() => chat.send('Why?'));
+    await flush();
+    await tick();
+    const thread = [
+      { role: 'assistant', status: 'done', text: 'You are on track this cycle.' },
+      { role: 'user', text: 'Why?' },
+      { role: 'assistant', status: 'done', text: REPLY.text },
+    ];
+
+    await act(() => chat.closeChat());
+    await act(() => chat.openChat({ seed: 'A newer analysis.' }));
+    expect(chat.messages).toMatchObject(thread);
+
+    await first.unmount();
+    const second = await mount();
+    expect(chat.messages).toMatchObject(thread);
+
+    await act(() => chat.newChat());
+    await flush();
+    await second.unmount();
+    await mount();
+    expect(chat.messages).toEqual([]);
   });
 
   it('a follow-up summary longer than the server allows is cut to fit', async () => {
@@ -240,16 +307,18 @@ describe('opening, new chat and sign-out', () => {
     expect(chat.inFlight).toBe(false);
   });
 
-  it('signing out clears the conversation and closes the sheet', async () => {
+  it('signing out clears the conversation, on the device too, and closes the sheet', async () => {
     await mount();
     await act(() => chat.openChat());
     await act(() => chat.send('Hi'));
     await flush();
 
     await act(() => setAuthStatus('anon'));
+    await flush();
     expect(chat.messages).toEqual([]);
     expect(chat.open).toBe(false);
     expect(chat.inFlight).toBe(false);
+    expect(await AsyncStorage.getItem(CHAT_THREAD_KEY)).toBeNull();
   });
 
   it('[A22f] signing out while the start request is pending never starts checking', async () => {
@@ -267,7 +336,7 @@ describe('opening, new chat and sign-out', () => {
     expect(chat.messages).toEqual([]);
   });
 
-  it('[A22a] a follow-up opened mid-answer drops the old job\'s late reply', async () => {
+  it('[A22a] a follow-up opened mid-answer keeps the thread, and the answer still lands', async () => {
     const poll = server.hold(JOB);
     await mount();
     await act(() => chat.send('old question'));
@@ -279,8 +348,10 @@ describe('opening, new chat and sign-out', () => {
     await act(async () => { poll.release(); });
     await flush();
 
-    expect(jobChecks()).toHaveLength(1);
-    expect(chat.messages).toEqual([expect.objectContaining({ text: 'You are on track this cycle.' })]);
+    expect(chat.messages).toEqual([
+      expect.objectContaining({ role: 'user', text: 'old question' }),
+      expect.objectContaining({ role: 'assistant', status: 'done', text: REPLY.text }),
+    ]);
     expect(chat.inFlight).toBe(false);
   });
 
@@ -373,6 +444,29 @@ describe('chatHistory', () => {
       { id: 'q', role: 'user', text: 'why?' },
     ];
     expect(chatHistory(seeded)[0]).toEqual({ role: 'assistant', text: 'summary' });
+  });
+
+  it('a long seeded history pins the analysis first, then starts on a question', () => {
+    const seed: ChatMessage = { id: 's', role: 'assistant', status: 'done', text: 'analysis' };
+    const pairs = (count: number): ChatMessage[] => Array.from({ length: count }, (_, i) => [
+      { id: `q${i}`, role: 'user' as const, text: `q${i}` },
+      { id: `a${i}`, role: 'assistant' as const, status: 'done' as const, text: `a${i}` },
+    ]).flat();
+    const latest: ChatMessage = { id: 'l', role: 'user', text: 'latest' };
+    const again: ChatMessage = { id: 'g', role: 'user', text: 'again?' };
+    // The second case asks twice in a row (an error bubble between them is dropped), so the latest
+    // 19 turns would start on answer a1.
+    const cases: [ChatMessage[], number, string][] = [
+      [[seed, ...pairs(15), latest], 20, 'q6'],
+      [[seed, ...pairs(10), again, latest], 19, 'q2'],
+    ];
+    for (const [messages, length, firstQuestion] of cases) {
+      const trimmed = chatHistory(messages);
+      expect(trimmed).toHaveLength(length);
+      expect(trimmed[0]).toEqual({ role: 'assistant', text: 'analysis' });
+      expect(trimmed[1]).toEqual({ role: 'user', text: firstQuestion });
+      expect(trimmed[length - 1]).toEqual({ role: 'user', text: 'latest' });
+    }
   });
 });
 
