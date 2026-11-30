@@ -51,7 +51,10 @@ beforeEach(async () => {
   await AsyncStorage.clear();
 });
 
-afterEach(() => { jest.useRealTimers(); });
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
 
 describe('sending a question', () => {
   it('shows the typing state and status line, then the answer', async () => {
@@ -416,7 +419,6 @@ describe('the saved thread', () => {
       const view = await mount();
       expect({ label, messages: chat.messages, loaded: chat.consentLoaded }).toEqual({ label, messages: [], loaded: true });
       await view.unmount();
-      jest.restoreAllMocks();
     }
   });
 
