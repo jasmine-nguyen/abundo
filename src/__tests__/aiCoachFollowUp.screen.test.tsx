@@ -33,3 +33,18 @@ it('opens the chat seeded with the summary, then the bulleted suggestions', asyn
   await fireEvent.press(screen.getByText('Ask a follow-up →'));
   expect(mockOpenChat).toHaveBeenCalledWith({ seed: 'You are pacing well this cycle.\n• Trim coffee\n• Cook twice a week' });
 });
+
+it('[A4] seeds only what the analysis has: no blank line for a missing summary, no bullets without tips', async () => {
+  const cases: [string, string[], string][] = [
+    ['', ['Trim coffee'], '• Trim coffee'],
+    ['You are pacing well this cycle.', [], 'You are pacing well this cycle.'],
+  ];
+  for (const [summary, suggestions, seed] of cases) {
+    mockOpenChat.mockClear();
+    setAi({ insights: { summary, suggestions, generated_at: '2026-09-20T00:00:00Z', cycle_start: '2026-09-01', cached: false } });
+    const view = await renderWithQueries(<AiCoachCard />);
+    await fireEvent.press(screen.getByText('Ask a follow-up →'));
+    expect(mockOpenChat).toHaveBeenCalledWith({ seed });
+    await view.unmount();
+  }
+});

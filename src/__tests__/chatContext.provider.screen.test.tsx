@@ -385,6 +385,52 @@ describe('opening, new chat and sign-out', () => {
   });
 });
 
+describe('the saved thread', () => {
+  const saveThread = () => AsyncStorage.setItem(CHAT_THREAD_KEY, JSON.stringify([
+    { id: 'm0', role: 'user', text: 'Hi' },
+    { id: 'm1', role: 'assistant', status: 'done', text: REPLY.text },
+  ]));
+
+  it('[A1] launching signed out drops the saved thread, on the device too', async () => {
+    await saveThread();
+    setAuthStatus('anon');
+    await mount();
+    expect(chat.messages).toEqual([]);
+    expect(await AsyncStorage.getItem(CHAT_THREAD_KEY)).toBeNull();
+  });
+
+  it('[A2] an unreadable saved thread opens an empty chat, never a blank sheet', async () => {
+    const cases: [string, () => Promise<unknown>][] = [
+      ['not JSON', () => AsyncStorage.setItem(CHAT_THREAD_KEY, '{oops')],
+      ['a failed read', async () => {
+        const read = AsyncStorage.getItem.bind(AsyncStorage);
+        jest.spyOn(AsyncStorage, 'getItem').mockImplementation(async (key) => {
+          if (key === CHAT_THREAD_KEY) throw new Error('disk');
+          return read(key);
+        });
+      }],
+    ];
+    for (const [label, arrange] of cases) {
+      await AsyncStorage.clear();
+      await arrange();
+      const view = await mount();
+      expect({ label, messages: chat.messages, loaded: chat.consentLoaded }).toEqual({ label, messages: [], loaded: true });
+      await view.unmount();
+      jest.restoreAllMocks();
+    }
+  });
+
+  it('[A3] a question asked after a relaunch never shares an id with the reloaded messages', async () => {
+    await saveThread();
+    await mount();
+    await act(() => chat.send('And now?'));
+    await flush();
+    const ids = chat.messages.map((message) => message.id);
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids).size).toBe(3);
+  });
+});
+
 describe('consent', () => {
   it('is saved with a timestamp and read back on the next launch', async () => {
     const first = await mount();
