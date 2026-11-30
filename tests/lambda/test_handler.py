@@ -25,7 +25,7 @@ import base64
 import json
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -86,6 +86,11 @@ def _delivery_row(transaction_id, account_id):
         "accountId": account_id, "accountName": "Bank", "category": "FOOD_AND_DRINK",
         "pending": False, "type": "PAYMENT", "pendingTransactionId": None,
     }
+
+
+def _pin_today(lam, monkeypatch):
+    """Today is the day after the delivery rows, so their pending twins are inside the lookback."""
+    monkeypatch.setattr(lam.repository, "melbourne_today", lambda: date(2026, 10, 13))
 
 
 def test_delivery_records_bank_sync_time_for_its_accounts_only(lam, monkeypatch):
@@ -282,6 +287,7 @@ def test_a_row_sent_twice_in_one_message_is_stored_once_and_acked(lam, monkeypat
 def test_a_repeated_posted_row_settles_one_pending_and_leaves_the_other(lam, monkeypatch):
     # Posted P is the exact twin of pending A; pending B only matches P through the looser tip
     # tier. A second copy of P must not claim (and delete) B as well.
+    _pin_today(lam, monkeypatch)
     repo = _ingest_repo(lam, monkeypatch)
     row = {**_delivery_row("P", _UP_SPENDING), "merchantName": "WOOLWORTHS METRO",
            "description": "WOOLWORTHS METRO"}
@@ -301,8 +307,7 @@ def test_a_repeated_posted_row_settles_one_pending_and_leaves_the_other(lam, mon
 def test_a_pending_resent_after_its_settlement_is_not_brought_back(lam, monkeypatch):
     # ABU-36: posted P settles (and deletes) pending A; a later re-send of A must not re-create
     # it, or A and P both count toward spend.
-    from datetime import date
-    monkeypatch.setattr(lam.repository, "melbourne_today", lambda: date(2026, 10, 13))
+    _pin_today(lam, monkeypatch)
     repo = _ingest_repo(lam, monkeypatch)
     posted = _delivery_row("P", _UP_SPENDING)
     pending = {**posted, "id": "A", "pending": True}
