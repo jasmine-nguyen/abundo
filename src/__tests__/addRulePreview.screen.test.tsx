@@ -49,6 +49,8 @@ const mountConfirm = (pattern = 'COLES', categoryId = 'groceries', budgetExclude
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // clearAllMocks keeps stubbed results, so a never-settling saveManualRule would hang later tests.
+  Object.values(fns).forEach((fn) => fn.mockReset());
   resetAuth();
 });
 

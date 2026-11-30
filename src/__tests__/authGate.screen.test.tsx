@@ -163,6 +163,8 @@ beforeEach(() => {
   mockSegStore.segs = [];
   mockSegStore.listeners.clear();
   stackMounts = 0;
+  // The lock suites' restoreAllMocks strips the preset's AppState mock, so re-seed it for every test.
+  jest.spyOn(AppState, 'addEventListener').mockImplementation(() => ({ remove: jest.fn() } as never));
 });
 
 // The lock suites: gate on, static segments, the given session status, and AppState spied so a
