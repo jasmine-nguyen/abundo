@@ -89,6 +89,21 @@ def test_post_keeps_the_last_twenty_messages_starting_on_a_question(handler, lam
     assert len(sent) == 19 and sent[0] == _user("q6") and sent[-1] == _user("latest")
 
 
+def test_post_keeps_the_analysis_first_when_trimming_a_long_seeded_history(handler, lambda_client):
+    # The analysis seed is the thread's first message: the trim pins it, then keeps the latest
+    # turns starting on a question, so Claude keeps the analysis in mind on every follow-up.
+    seed = {"role": "assistant", "text": "You spent most on eating out."}
+    history = [seed]
+    for i in range(15):
+        history += [_user(f"q{i}"), {"role": "assistant", "text": f"a{i}"}]
+    history.append(_user("latest"))
+    _post(handler, real_job_repo(), {"messages": history})
+
+    sent = json.loads(lambda_client.calls[0]["Payload"])["messages"]
+    assert sent[0] == seed and sent[1] == _user("q6") and sent[-1] == _user("latest")
+    assert len(sent) == 20
+
+
 def test_post_keeps_a_short_seeded_history_whole(handler, lambda_client):
     # Untrimmed, an answer-first history IS the insights seed and must reach the worker intact.
     history = [{"role": "assistant", "text": "You spent most on eating out."}, _user("Why?")]

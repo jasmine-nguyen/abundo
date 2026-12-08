@@ -1895,8 +1895,8 @@ def get_apply_rules_job(event: dict, job_repo: JobRepository) -> dict:
 
 def _validate_chat_messages(body: dict) -> tuple[list[dict], dict | None]:
     """The chat history from a POST /ai/chat body: [{role: "user"|"assistant", text}], each text
-    1..CHAT_MESSAGE_MAX_LEN characters, trimmed to the last CHAT_MAX_MESSAGES (starting on a
-    question), ending with the user's new question. Returns (messages, None) or ([], <400 response>)."""
+    1..CHAT_MESSAGE_MAX_LEN characters, trimmed to CHAT_MAX_MESSAGES (a leading analysis seed kept,
+    the rest starting on a question), ending with the user's new question. Returns (messages, None) or ([], <400 response>)."""
     raw = body.get("messages")
     if not isinstance(raw, list) or not raw:
         return [], _json_response(400, {"error": "messages must be a non-empty list"})
@@ -1912,11 +1912,13 @@ def _validate_chat_messages(body: dict) -> tuple[list[dict], dict | None]:
     if messages[-1]["role"] != "user":
         return [], _json_response(400, {"error": "the last message must be from the user"})
     if len(messages) > CHAT_MAX_MESSAGES:
-        # A trimmed history must start with a question: the worker reads an answer-first history
-        # as the insights summary seed, which is only ever the thread's very first message.
-        messages = messages[-CHAT_MAX_MESSAGES:]
-        while messages[0]["role"] == "assistant":
-            messages = messages[1:]
+        # The worker reads an answer-first history as the insights analysis seed, which only the
+        # thread's first message can be: pin it, and start the rest on a question.
+        seed = messages[:1] if messages[0]["role"] == "assistant" else []
+        recent = messages[len(seed) - CHAT_MAX_MESSAGES:]
+        while recent[0]["role"] == "assistant":
+            recent = recent[1:]
+        messages = seed + recent
     return messages, None
 
 
