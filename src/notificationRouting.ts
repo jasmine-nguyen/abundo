@@ -29,5 +29,6 @@ export function routeForNotificationData(data: unknown): string | null {
     const category = (data as { category?: unknown }).category;
     return typeof category === 'string' && category ? `/budget/${category}` : null;
   }
-  return NOTIF_ROUTE[type] ?? null;
+  if (!Object.hasOwn(NOTIF_ROUTE, type)) return null;
+  return NOTIF_ROUTE[type];
 }
