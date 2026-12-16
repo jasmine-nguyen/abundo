@@ -302,8 +302,7 @@ describe('categoryEditTransfer (ABU-83)', () => {
   it('still shows the switch below Parent when there is no Sub-categories section', async () => {
     // Coffee sits at the deepest level (under L4 ← L3 ← L2 ← L1) and every other category is its
     // ancestor, so it can take no sub-category and the Sub-categories section is hidden.
-    const level = (id: string, parent: string | null): Category => ({ ...COFFEE, id, name: id, parent });
-    categories = [level('L1', null), level('L2', 'L1'), level('L3', 'L2'), level('L4', 'L3'), { ...COFFEE, parent: 'L4' }];
+    categories = [LIVING('L1', 'L1'), LIVING('L2', 'L2', 'L1'), LIVING('L3', 'L3', 'L2'), LIVING('L4', 'L4', 'L3'), { ...COFFEE, bucket: 'Living', parent: 'L4' }];
     await drawEdit();
     await screen.findByDisplayValue(COFFEE.name);
 
