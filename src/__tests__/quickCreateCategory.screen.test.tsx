@@ -8,6 +8,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import { QuickCreateCategory } from '../components/QuickCreateCategory';
 import { cat } from './factory';
+import { expectTextsInOrder } from './support/layout';
 
 const onSubmit = jest.fn();
 const onCancel = jest.fn();
@@ -46,6 +47,15 @@ it('changing bucket drops a now-ineligible picked parent to null', async () => {
   await fireEvent.press(screen.getByText('Lifestyle'));      // switch bucket → car is now cross-bucket
   await fireEvent.press(screen.getByText('Create & file'));
   expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ bucket: 'Lifestyle', parent: null }));
+});
+
+// The compact form keeps the details screen's order (name, icon, bucket, parent) and has no transfer switch.
+it('draws the icon before the bucket chips and the parent picker, with no transfer switch', async () => {
+  const cats = [cat({ name: 'Coffee', parent: null })];
+  await render(<QuickCreateCategory initialBucket="Lifestyle" parentPicker categories={cats} submitLabel="Create & file" onSubmit={onSubmit} />);
+  expect(screen.getByPlaceholderText('Category name')).toBeTruthy();
+  expectTextsInOrder(['ICON', 'Lifestyle', 'PARENT (OPTIONAL)']);
+  expect(screen.queryByRole('switch')).toBeNull();
 });
 
 // [A8] busy=true guards the submit button (the sheet's double-tap guard while a create is in

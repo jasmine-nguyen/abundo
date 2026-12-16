@@ -11,7 +11,7 @@ import { useCategories } from '../../src/queries';
 import { Header } from '../../src/components/Header';
 import { useScrollEdge } from '../../src/hooks/useScrollEdge';
 import { usePageSidePadding } from '../../src/hooks/useHeaderSidePadding';
-import { DeleteLink, SwitchRow } from '../../src/components/ui';
+import { DeleteLink } from '../../src/components/ui';
 import { CategoryFields } from '../../src/components/CategoryFields';
 import { QuickCreateCategory } from '../../src/components/QuickCreateCategory';
 import { useInFlightGuard } from '../../src/hooks/useInFlightGuard';
@@ -247,13 +247,8 @@ export default function CategoryEdit() {
           editId={categoryId ?? null}
           heldParentId={existing?.parent ?? null}
           noneLabel="None (top-level)"
-        />
-
-        <SwitchRow
-          title="Transfer, not spending"
-          help="Nothing filed here counts toward budgets or Insights. Use for card repayments, mortgage repayments. Sub-categories aren't included; switch them on separately."
-          value={transfer}
-          onValueChange={setTransfer}
+          transfer={transfer}
+          onTransferChange={setTransfer}
         />
 
         {/* WHIT-237: nest existing categories under this one, and/or create new subs inline. */}

@@ -26,9 +26,9 @@ jest.mock('../auth', () => require('./support/authMock').authMockModule());
 jest.mock('expo-router', () => require('./support/routerMock').routerMockModule());
 
 import CategoryEdit from '../../app/category/edit';
-import { COFFEE, COFFEE_RECORD } from './support/categories';
+import { COFFEE, COFFEE_RECORD, SUBS } from './support/categories';
 import { spyOnAlert, pressAlertButton, expectConfirmDeletePopUp } from './support/alertSpy';
-import { expectScrollEdge, hostsOfType, styleOf } from './support/layout';
+import { expectScrollEdge, expectTextsInOrder, hostsOfType, styleOf } from './support/layout';
 import { startTaps } from './support/tap';
 
 const server = installFakeServer();
@@ -289,6 +289,14 @@ describe('categoryEditTransfer (ABU-83)', () => {
     await save();
 
     await waitFor(() => expect(patchBodies('coffee')).toEqual([{ ...COFFEE_SAVED, parent: null, transfer: false }]));
+  });
+
+  it('shows its sections in order: name, icon, transfer, bucket, parent, sub-categories', async () => {
+    categories = [{ ...COFFEE, parent: null }, { ...SUBS, parent: null }];
+    await drawEdit();
+    await screen.findByText('SUB-CATEGORIES (OPTIONAL)');
+
+    expectTextsInOrder(['CATEGORY NAME', 'ICON', 'Transfer, not spending', 'BUCKET', 'PARENT (OPTIONAL)', 'SUB-CATEGORIES (OPTIONAL)']);
   });
 });
 

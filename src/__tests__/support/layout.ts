@@ -15,6 +15,14 @@ export const textOf = (node: TestInstance): string =>
 export const hostsOfType = (type: string, root: TestInstance = screen.container) =>
   root.queryAll((node) => node.type === type);
 
+// Every label is on screen, and each one's first appearance comes in the given order, top to bottom.
+export function expectTextsInOrder(labels: string[]) {
+  const texts = hostsOfType('Text').map(textOf);
+  for (const label of labels) expect(texts).toContain(label);
+  const byPosition = [...labels].sort((a, b) => texts.indexOf(a) - texts.indexOf(b));
+  expect(byPosition).toEqual(labels);
+}
+
 // The SVG strings drawn under `node`.
 export const xmlsIn = (node: TestInstance) =>
   node.queryAll((n) => typeof n.props.xml === 'string').map((n) => n.props.xml as string);

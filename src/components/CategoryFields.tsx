@@ -4,9 +4,10 @@ import { Icon, ICON_KEYS } from '../icons';
 import { BUCKETS, eligibleParents, childCount, MAX_CHILDREN_PER_CATEGORY } from '../context';
 import type { Bucket, Category } from '../types';
 import { BUCKET_COLOR } from '../categoryColors';
+import { SwitchRow } from './ui';
 
-// WHIT-239: the ONE implementation of the category field controls (name / bucket / parent /
-// icon), shared by the compact QuickCreateCategory form and the full category-edit screen.
+// WHIT-239: the ONE implementation of the category field controls (name / icon / transfer /
+// bucket / parent), shared by the compact QuickCreateCategory form and the full category-edit screen.
 //
 // It is deliberately CONTROLLED and EFFECT-FREE: every value is owned by the host and passed
 // in, and every tap is reported back via an onXChange callback. All the stateful behaviour —
@@ -37,6 +38,8 @@ export function CategoryFields({
   editId,
   heldParentId = null,
   noneLabel,
+  transfer,
+  onTransferChange,
 }: {
   variant: CategoryFieldsVariant;
   name: string;
@@ -60,6 +63,9 @@ export function CategoryFields({
   // child, and greying it out would make a plain rename silently detach the category (WHIT-441).
   heldParentId?: string | null;
   noneLabel: string;
+  // Edit screen only: the "Transfer, not spending" switch shows when a handler is given.
+  transfer?: boolean;
+  onTransferChange?: (value: boolean) => void;
 }) {
   const s = variant === 'screen' ? screenStyles : compactStyles;
   // The screen surface labels the name + bucket rows; the compact form leaves them unlabelled.
@@ -98,6 +104,24 @@ export function CategoryFields({
         style={s.input}
         autoFocus={autoFocusName}
       />
+
+      <Text style={s.label}>ICON</Text>
+      {variant === 'screen' ? (
+        <View style={s.iconContainer}>{iconButtons}</View>
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.iconContainer}>
+          {iconButtons}
+        </ScrollView>
+      )}
+
+      {onTransferChange && (
+        <SwitchRow
+          title="Transfer, not spending"
+          help="Nothing filed here counts toward budgets or Insights. Use for card repayments, mortgage repayments. Sub-categories aren't included; switch them on separately."
+          value={!!transfer}
+          onValueChange={onTransferChange}
+        />
+      )}
 
       {!lockBucket && (
         <>
@@ -150,15 +174,6 @@ export function CategoryFields({
             })}
           </View>
         </>
-      )}
-
-      <Text style={s.label}>ICON</Text>
-      {variant === 'screen' ? (
-        <View style={s.iconContainer}>{iconButtons}</View>
-      ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.iconContainer}>
-          {iconButtons}
-        </ScrollView>
       )}
     </>
   );
