@@ -38,8 +38,7 @@ export function CategoryFields({
   editId,
   heldParentId = null,
   noneLabel,
-  transfer,
-  onTransferChange,
+  transferSwitch,
 }: {
   variant: CategoryFieldsVariant;
   name: string;
@@ -63,9 +62,8 @@ export function CategoryFields({
   // child, and greying it out would make a plain rename silently detach the category (WHIT-441).
   heldParentId?: string | null;
   noneLabel: string;
-  // Edit screen only: the "Transfer, not spending" switch shows when a handler is given.
-  transfer?: boolean;
-  onTransferChange?: (value: boolean) => void;
+  // Edit screen only: the "Transfer, not spending" switch shows when this is passed.
+  transferSwitch?: { value: boolean; onChange: (value: boolean) => void };
 }) {
   const s = variant === 'screen' ? screenStyles : compactStyles;
   // The screen surface labels the name + bucket rows; the compact form leaves them unlabelled.
@@ -114,12 +112,12 @@ export function CategoryFields({
         </ScrollView>
       )}
 
-      {onTransferChange && (
+      {transferSwitch && (
         <SwitchRow
           title="Transfer, not spending"
           help="Nothing filed here counts toward budgets or Insights. Use for card repayments, mortgage repayments. Sub-categories aren't included; switch them on separately."
-          value={!!transfer}
-          onValueChange={onTransferChange}
+          value={transferSwitch.value}
+          onValueChange={transferSwitch.onChange}
         />
       )}
 

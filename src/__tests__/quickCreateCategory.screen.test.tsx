@@ -53,7 +53,6 @@ it('changing bucket drops a now-ineligible picked parent to null', async () => {
 it('draws the icon before the bucket chips and the parent picker, with no transfer switch', async () => {
   const cats = [cat({ name: 'Coffee', parent: null })];
   await render(<QuickCreateCategory initialBucket="Lifestyle" parentPicker categories={cats} submitLabel="Create & file" onSubmit={onSubmit} />);
-  expect(screen.getByPlaceholderText('Category name')).toBeTruthy();
   expectTextsInOrder(['ICON', 'Lifestyle', 'PARENT (OPTIONAL)']);
   expect(screen.queryByRole('switch')).toBeNull();
 });

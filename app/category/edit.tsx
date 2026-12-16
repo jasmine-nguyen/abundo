@@ -247,8 +247,7 @@ export default function CategoryEdit() {
           editId={categoryId ?? null}
           heldParentId={existing?.parent ?? null}
           noneLabel="None (top-level)"
-          transfer={transfer}
-          onTransferChange={setTransfer}
+          transferSwitch={{ value: transfer, onChange: setTransfer }}
         />
 
         {/* WHIT-237: nest existing categories under this one, and/or create new subs inline. */}
