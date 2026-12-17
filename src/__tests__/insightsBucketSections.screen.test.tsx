@@ -10,6 +10,7 @@ import { useTestQueryClient } from './support/renderWithQueries';
 import { resetAuth } from './support/authMock';
 import { breakdownWire, seedInsights, renderInsights, resetAi } from './support/insightsScreen';
 import { DINING, GROCERIES_RECORD, MORTGAGE_RECORD, SALARY } from './support/categories';
+import { expectTextsInOrder } from './support/layout';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
 jest.mock('../hooks/useAiInsights', () => require('./support/insightsScreen').useAiInsightsMockModule());
@@ -28,26 +29,8 @@ const HOME = { id: 'home', name: 'Home', bucket: 'Living', icon: 'home', parent:
 const REPAIRS = { id: 'repairs', name: 'Repairs', bucket: 'Living', icon: 'home', parent: 'home' };
 const CATS = [HOME, { ...GROCERIES_RECORD, parent: 'home' }, { ...MORTGAGE_RECORD, parent: 'home' }, REPAIRS, DINING, SALARY];
 
-// Every drawn string, in screen order.
-function drawnTexts(): string[] {
-  const out: string[] = [];
-  const walk = (node: unknown) => {
-    if (node == null) return;
-    if (typeof node === 'string') { out.push(node); return; }
-    if (Array.isArray(node)) { node.forEach(walk); return; }
-    walk((node as { children?: unknown }).children);
-  };
-  walk(screen.toJSON());
-  return out;
-}
-
 // The list comes after the pie, so a card's name is its last drawn copy.
-function expectInOrder(labels: string[]) {
-  const texts = drawnTexts();
-  const at = labels.map((label) => texts.lastIndexOf(label));
-  labels.forEach((label, i) => expect([label, at[i]]).not.toEqual([label, -1]));
-  expect(at).toEqual([...at].sort((a, b) => a - b));
-}
+const expectInOrder = (labels: string[]) => expectTextsInOrder(labels, { copy: 'last' });
 
 it('groups the spending cards under LIVING, LIFESTYLE then UNCATEGORISED, keeping an opened parent in its group', async () => {
   // Lifestyle (Dining $300) and Uncategorised ($500) outspend Living (Home $150), yet LIVING still leads.

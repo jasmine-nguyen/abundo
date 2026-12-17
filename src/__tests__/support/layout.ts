@@ -15,11 +15,13 @@ export const textOf = (node: TestInstance): string =>
 export const hostsOfType = (type: string, root: TestInstance = screen.container) =>
   root.queryAll((node) => node.type === type);
 
-// Every label is on screen, and each one's first appearance comes in the given order, top to bottom.
-export function expectTextsInOrder(labels: string[]) {
+// Every label is on screen, top to bottom in the given order. By default a label's first drawn
+// copy counts; pass copy 'last' when an earlier copy (e.g. a chart legend) precedes the one that matters.
+export function expectTextsInOrder(labels: string[], { copy = 'first' }: { copy?: 'first' | 'last' } = {}) {
   const texts = hostsOfType('Text').map(textOf);
-  for (const label of labels) expect(texts).toContain(label);
-  const byPosition = [...labels].sort((a, b) => texts.indexOf(a) - texts.indexOf(b));
+  const at = labels.map((label) => (copy === 'last' ? texts.lastIndexOf(label) : texts.indexOf(label)));
+  labels.forEach((label, i) => expect([label, at[i]]).not.toEqual([label, -1]));
+  const byPosition = labels.map((label, i) => ({ label, at: at[i] })).sort((a, b) => a.at - b.at).map((x) => x.label);
   expect(byPosition).toEqual(labels);
 }
 
