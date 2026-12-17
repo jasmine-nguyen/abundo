@@ -21,8 +21,7 @@ export function expectTextsInOrder(labels: string[], { copy = 'first' }: { copy?
   const texts = hostsOfType('Text').map(textOf);
   const at = labels.map((label) => (copy === 'last' ? texts.lastIndexOf(label) : texts.indexOf(label)));
   labels.forEach((label, i) => expect([label, at[i]]).not.toEqual([label, -1]));
-  const byPosition = labels.map((label, i) => ({ label, at: at[i] })).sort((a, b) => a.at - b.at).map((x) => x.label);
-  expect(byPosition).toEqual(labels);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
 }
 
 // The SVG strings drawn under `node`.
