@@ -5,8 +5,8 @@ import { BUCKETS, eligibleParents, childCount, MAX_CHILDREN_PER_CATEGORY } from 
 import type { Bucket, Category } from '../types';
 import { BUCKET_COLOR } from '../categoryColors';
 
-// WHIT-239: the ONE implementation of the category field controls (name / bucket / parent /
-// icon), shared by the compact QuickCreateCategory form and the full category-edit screen.
+// WHIT-239: the ONE implementation of the category field controls (name / icon / bucket /
+// parent), shared by the compact QuickCreateCategory form and the full category-edit screen.
 //
 // It is deliberately CONTROLLED and EFFECT-FREE: every value is owned by the host and passed
 // in, and every tap is reported back via an onXChange callback. All the stateful behaviour —
@@ -99,6 +99,15 @@ export function CategoryFields({
         autoFocus={autoFocusName}
       />
 
+      <Text style={s.label}>ICON</Text>
+      {variant === 'screen' ? (
+        <View style={s.iconContainer}>{iconButtons}</View>
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.iconContainer}>
+          {iconButtons}
+        </ScrollView>
+      )}
+
       {!lockBucket && (
         <>
           {showLabels && <Text style={s.label}>BUCKET</Text>}
@@ -150,15 +159,6 @@ export function CategoryFields({
             })}
           </View>
         </>
-      )}
-
-      <Text style={s.label}>ICON</Text>
-      {variant === 'screen' ? (
-        <View style={s.iconContainer}>{iconButtons}</View>
-      ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.iconContainer}>
-          {iconButtons}
-        </ScrollView>
       )}
     </>
   );

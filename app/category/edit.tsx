@@ -249,13 +249,6 @@ export default function CategoryEdit() {
           noneLabel="None (top-level)"
         />
 
-        <SwitchRow
-          title="Transfer, not spending"
-          help="Nothing filed here counts toward budgets or Insights. Use for card repayments, mortgage repayments. Sub-categories aren't included; switch them on separately."
-          value={transfer}
-          onValueChange={setTransfer}
-        />
-
         {/* WHIT-237: nest existing categories under this one, and/or create new subs inline. */}
         {(attachCandidates.length > 0 || canAddNewChild || currentChildren.length > 0 || newChildren.length > 0) && (
           <>
@@ -312,6 +305,13 @@ export default function CategoryEdit() {
             )}
           </>
         )}
+
+        <SwitchRow
+          title="Transfer, not spending"
+          help="Nothing filed here counts toward budgets or Insights. Use for card repayments, mortgage repayments. Sub-categories aren't included; switch them on separately."
+          value={transfer}
+          onValueChange={setTransfer}
+        />
 
         <Pressable onPress={save} style={[styles.saveBtn, { backgroundColor: canSave ? C.accent : tint(C.accentAlt, 0.25) }]}>
           <Text style={[styles.saveText, { color: canSave ? C.accentInk : '#6a6a90' }]}>Save category</Text>

@@ -26,9 +26,9 @@ jest.mock('../auth', () => require('./support/authMock').authMockModule());
 jest.mock('expo-router', () => require('./support/routerMock').routerMockModule());
 
 import CategoryEdit from '../../app/category/edit';
-import { COFFEE, COFFEE_RECORD } from './support/categories';
+import { COFFEE, COFFEE_RECORD, SUBS } from './support/categories';
 import { spyOnAlert, pressAlertButton, expectConfirmDeletePopUp } from './support/alertSpy';
-import { expectScrollEdge, hostsOfType, styleOf } from './support/layout';
+import { expectScrollEdge, expectTextsInOrder, hostsOfType, styleOf } from './support/layout';
 import { startTaps } from './support/tap';
 
 const server = installFakeServer();
@@ -289,6 +289,25 @@ describe('categoryEditTransfer (ABU-83)', () => {
     await save();
 
     await waitFor(() => expect(patchBodies('coffee')).toEqual([{ ...COFFEE_SAVED, parent: null, transfer: false }]));
+  });
+
+  it('shows its sections in order: name, icon, bucket, parent, sub-categories, transfer', async () => {
+    categories = [{ ...COFFEE, parent: null }, { ...SUBS, parent: null }];
+    await drawEdit();
+    await screen.findByText('SUB-CATEGORIES (OPTIONAL)');
+
+    expectTextsInOrder(['CATEGORY NAME', 'ICON', 'BUCKET', 'PARENT (OPTIONAL)', 'SUB-CATEGORIES (OPTIONAL)', 'Transfer, not spending']);
+  });
+
+  it('still shows the switch below Parent when there is no Sub-categories section', async () => {
+    // Coffee sits at the deepest level (under L4 ← L3 ← L2 ← L1) and every other category is its
+    // ancestor, so it can take no sub-category and the Sub-categories section is hidden.
+    categories = [LIVING('L1', 'L1'), LIVING('L2', 'L2', 'L1'), LIVING('L3', 'L3', 'L2'), LIVING('L4', 'L4', 'L3'), { ...COFFEE, bucket: 'Living', parent: 'L4' }];
+    await drawEdit();
+    await screen.findByDisplayValue(COFFEE.name);
+
+    expect(screen.queryByText('SUB-CATEGORIES (OPTIONAL)')).toBeNull();
+    expectTextsInOrder(['PARENT (OPTIONAL)', 'Transfer, not spending']);
   });
 });
 
