@@ -36,7 +36,8 @@ describe('buildWidgetTimeline', () => {
       expected: {
         state: 'ready', left: '$380', leftLabel: 'left', over: false,
         budgets: [
-          { name: 'Dining', spent: '$130', over: true, pct: 100 },
+          // [A1] the widget draws "<left> over", so an over row's figure is unsigned like the tab's "$30 over".
+          { name: 'Dining', spent: '$130', left: '$30', over: true, pct: 100 },
           { name: 'Cafes & Coffee', spent: '$180', left: '$20', over: false, pct: 90 },
           { name: 'Groceries', spent: '$100', left: '$300', over: false, pct: 25 },
         ],

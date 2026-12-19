@@ -19,7 +19,8 @@ function widgetBudget(row: BudgetView, spent: number, available: number): Widget
   return {
     name: row.name,
     spent: fmt(spent),
-    left: money(available - spent),
+    // Unsigned, like the tab's row: the widget's "left" / "over" label carries the direction.
+    left: fmt(available - spent),
     pct: Math.round(row.postedPct + row.pendingPct),
     over: row.over,
   };
