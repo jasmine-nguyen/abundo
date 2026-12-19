@@ -31,3 +31,5 @@ export const chatProviderMock = () => ({ ChatProvider: passthrough });
 export const chatSheetMock = () => ({ ChatSheet: nothing });
 // NotificationRouter imports expo-notifications, a native module; covered by notificationRouter.screen.test.tsx.
 export const notificationRouterMock = () => ({ NotificationRouter: nothing });
+// The widget sync reads the Budgets queries and the native widget module; covered by useWidgetSync.screen.test.tsx.
+export const widgetSyncMock = () => ({ WidgetSync: nothing });
