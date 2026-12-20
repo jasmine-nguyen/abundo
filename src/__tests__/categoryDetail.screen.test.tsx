@@ -117,7 +117,7 @@ it('renders the category name, the total card, and the grouped transactions', as
   // ABU-61: the header total shows cents, matching the row under it (was "$9").
   expect(within(screen.getByTestId('category-total')).getByText('$8.50')).toBeTruthy();
   expect(screen.getByText('1 transaction')).toBeTruthy();
-  expect(screen.getByText('Wed 1 Jul')).toBeTruthy();           // date group
+  expect(screen.getByText('Wed 1 Jul · $8.50 spent')).toBeTruthy(); // date group with its day total
   expect(screen.getByText('ST Ali')).toBeTruthy();              // the row
 });
 
@@ -215,12 +215,11 @@ it('Retry after the category list failed shows the detail once the list loads', 
 // rows, not this cycle's cached ones. Fail-on-revert: drop `cycle` from the query key and the
 // cached cycle-0 rows answer for cycle 1.
 it('switching to last cycle re-reads ?cycle=1 and shows that cycle\'s total, not the cached one', async () => {
-  const view = await renderWithQueries(<CategoryDetail />);
+  await renderWithQueries(<CategoryDetail />);
   expect(screen.getByText('$8.50')).toBeTruthy();
 
   server.once('GET', COFFEE_ROWS, { status: 200, body: [{ ...ROW, transaction_id: 't9', amount: -42 }] });
-  setParams({ id: 'coffee', cycle: '1' });
-  await view.rerender(<WithQueries><CategoryDetail /></WithQueries>);
+  await fireEvent.press(screen.getByTestId('category-cycle-prev'));
   await waitFor(() => expect(screen.getByText('$42')).toBeTruthy());
   expect(server.sent('GET', `${COFFEE_ROWS}?cycle=1`)).toHaveLength(1);
   expect(screen.getByText('Spent last cycle')).toBeTruthy();

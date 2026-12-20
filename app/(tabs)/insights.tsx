@@ -19,7 +19,7 @@ import { ExportButton } from '../../src/components/ExportButton';
 import { AiCoachCard } from '../../src/components/AiCoachCard';
 import { SpendingDonut } from '../../src/components/SpendingDonut';
 import { EarnedVsSpent } from '../../src/components/EarnedVsSpent';
-import { SegmentedControl } from '../../src/components/SegmentedControl';
+import { SegmentedControl, cycleOptions } from '../../src/components/SegmentedControl';
 import { toggleIn, visibleTreeRows } from '../../src/setutil';
 import { bucketSections } from '../../src/breakdownSections';
 
@@ -191,10 +191,7 @@ export default function Insights() {
       <SegmentedControl
         value={cycle}
         onChange={setCycle}
-        options={[
-          { value: 0, label: 'This cycle', testID: 'insights-cycle-current', activeTint: tint(C.accentAlt, 0.16), activeTextColor: C.accentSoft },
-          { value: 1, label: 'Last cycle', testID: 'insights-cycle-prev', activeTint: tint(C.accentAlt, 0.16), activeTextColor: C.accentSoft },
-        ]}
+        options={cycleOptions('insights')}
       />
 
       {/* hero: where the money went in the selected cycle. Beside it, the AI "coach" card

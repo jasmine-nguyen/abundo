@@ -1026,7 +1026,7 @@ export interface CategoryTransactionsScreenData {
   categoriesReady: boolean;
   isLoading: boolean;
   isError: boolean;
-  refetch: () => void;
+  refetch: () => Promise<unknown>;
   refetchStale: () => void;
 }
 export function useCategoryTransactionsScreenData(categoryId: string, cycle: number, range?: DateRange): CategoryTransactionsScreenData {

@@ -1,5 +1,6 @@
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, FONT, fmtExact } from '../../src/theme';
 import { categoryTransactions } from '../../src/context';
@@ -10,6 +11,10 @@ import { usePageSidePadding } from '../../src/hooks/useHeaderSidePadding';
 import { TransactionRow } from '../../src/components/TransactionRow';
 import { DetailStates } from '../../src/components/DetailStates';
 import { EmptyState } from '../../src/components/EmptyState';
+import { DayHeading } from '../../src/components/DayHeading';
+import { SegmentedControl, cycleOptions } from '../../src/components/SegmentedControl';
+import { HeaderTextButton } from '../../src/components/ui';
+import { usePullToRefresh } from '../../src/hooks/usePullToRefresh';
 import { formatDateRange } from '../../src/dateutil';
 import type { DateRange } from '../../src/api';
 import { LARGE_TEXT_MAX_SCALE, HERO_BIG_MAX_SCALE } from '../../src/hooks/useLargeText';
@@ -30,6 +35,7 @@ function dateRangeParam(from?: string, to?: string): DateRange | undefined {
 // card, so the header total reconciles with it. From the chat, `from`/`to` replace `cycle`: the
 // server then folds in subcategories, so the total matches the chat's answer.
 export default function CategoryDetail() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const edge = useScrollEdge();
   const pagePadding = usePageSidePadding();
@@ -38,8 +44,9 @@ export default function CategoryDetail() {
   // 0 = this cycle, 1 = last (the only values Insights pushes). Floor + clamp to the integer set
   // {0,1} so a stale or hand-edited deep-link (?cycle=2, ?cycle=-1, ?cycle=0.5) can't request an
   // older window or mislabel it — cycleNum is a discrete cycle index, so it must be whole (WHIT-309).
-  const cycleNum = Math.min(1, Math.max(0, Math.floor(Number(cycle) || 0)));
+  const [cycleNum, setCycleNum] = useState(() => Math.min(1, Math.max(0, Math.floor(Number(cycle) || 0))));
   const { transactions, category, categoriesReady, isLoading, isError, refetch } = useCategoryTransactionsScreenData(id, cycleNum, range);
+  const { pulling, onRefresh } = usePullToRefresh(refetch);
   const detail = categoryTransactions({ transactions, category }, id);
   // WHIT-366: an Income-bucket category reached from the Earned drill reads "Earned", not "Spent".
   const isIncome = category(id)?.bucket === 'Income';
@@ -49,12 +56,21 @@ export default function CategoryDetail() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Header title={detail?.name ?? 'Category'} divider={edge.scrolled} />
+      <Header
+        title={detail?.name ?? 'Category'}
+        divider={edge.scrolled}
+        // Only a real category can be edited, not the "?" uncategorised bucket.
+        right={category(id) && (
+          <HeaderTextButton label="Edit" testID="category-edit" onPress={() => router.push(`/category/edit?categoryId=${encodeURIComponent(id)}`)} />
+        )}
+      />
       <ScrollView
         {...edge.scrollProps}
         contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 30 }}
         showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={pulling && !(isLoading && transactions.length === 0)} onRefresh={onRefresh} tintColor={C.accent} />}
       >
+        {!range && <SegmentedControl value={cycleNum} onChange={setCycleNum} options={cycleOptions('category')} />}
         <DetailStates
           isLoading={isLoading}
           isError={isError}
@@ -78,7 +94,7 @@ export default function CategoryDetail() {
               <Text style={styles.count}>{detail.count} {detail.count === 1 ? 'transaction' : 'transactions'}</Text>
               {detail.groups.map((g) => (
                 <View key={g.label} style={{ marginTop: 14 }}>
-                  <Text style={styles.groupLabel}>{g.label}</Text>
+                  <DayHeading label={g.label} dayTotal={g.dayTotal} />
                   {g.items.map((t) => <TransactionRow key={t.transaction_id} t={t} category={category} />)}
                 </View>
               ))}
@@ -100,5 +116,4 @@ const styles = StyleSheet.create({
   totalPending: { fontFamily: FONT.body, fontSize: 13, color: C.textDim, marginTop: 6 },
 
   count: { fontFamily: FONT.body, fontSize: 13, color: C.textDim, marginTop: 16, marginHorizontal: 4 },
-  groupLabel: { fontFamily: FONT.body, fontSize: 13, fontWeight: '700', color: C.textMid, letterSpacing: 0.2, marginHorizontal: 4, marginBottom: 4 },
 });
