@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { C, FONT, tint, PRESSED, fmtExact, fmtSignedExact } from '../../src/theme';
 import { Glyph } from '../../src/icons';
-import { transactionGroups, transactionMatchesSearch, countUncategorized, unionById, useAppContext, mergeTag, SEARCH_QUERY_MAX_LEN, TAG_MAX_COUNT, TAG_MAX_LEN } from '../../src/context';
+import { transactionGroups, transactionMatchesSearch, transactionMatchesFilters, hasTransactionFilters, NO_TRANSACTION_FILTERS, accountSummaries, countUncategorized, unionById, useAppContext, mergeTag, SEARCH_QUERY_MAX_LEN, TAG_MAX_COUNT, TAG_MAX_LEN } from '../../src/context';
 import { useTransactionsScreenData, useUncategorizedCount, useUncategorizedMerchants } from '../../src/queries';
 import { usePullToRefresh } from '../../src/hooks/usePullToRefresh';
 import { usePageSidePadding } from '../../src/hooks/useHeaderSidePadding';
@@ -15,6 +15,7 @@ import { TransactionRow } from '../../src/components/TransactionRow';
 import { ListStates, StaleDataLine } from '../../src/components/ListStates';
 import { EmptyState } from '../../src/components/EmptyState';
 import { DayHeading } from '../../src/components/DayHeading';
+import { TransactionFilterChips } from '../../src/components/TransactionFilterChips';
 import { LoadMoreButton } from '../../src/components/LoadMoreButton';
 import { SegmentedControl } from '../../src/components/SegmentedControl';
 import { SearchField } from '../../src/components/SearchField';
@@ -25,6 +26,7 @@ import { TwoPane } from '../../src/components/TwoPane';
 import { useOpenDetail } from '../../src/hooks/useOpenDetail';
 import { TransactionDetailView } from '../../src/screens/TransactionDetailView';
 import type { Transaction } from '../../src/types';
+import type { TransactionFilters } from '../../src/api';
 
 const detailHref = (transaction: Transaction) => `/transaction/${transaction.transaction_id}`;
 
@@ -32,6 +34,9 @@ type Tab = 'all' | 'uncategorized';
 
 // WHIT-576: how long typing must pause before the full-history search asks the server.
 const SEARCH_DEBOUNCE_MS = 300;
+
+// ABU-139: start loading the next page when the list is within this many screen-heights of its end.
+const END_REACHED_THRESHOLD = 1;
 
 // The selected tab's soft tint — the Insights cycle toggle's recipe (DESIGN.md › Segmented control).
 const TAB_TINT = tint(C.accentAlt, 0.16);
@@ -45,6 +50,9 @@ function needsServerSearch(query: string): boolean {
 export default function Transactions() {
   const [tab, setTab] = useState<Tab>('all');
   const [search, setSearch] = useState('');
+  // ABU-139: the account and date chips. They stay set across a tab change.
+  const [filters, setFilters] = useState<TransactionFilters>(NO_TRANSACTION_FILTERS);
+  const filtersOn = hasTransactionFilters(filters);
   const query = search.trim();
   // WHIT-576: the box searches ALL history on the server once typing pauses; until the server
   // answers, the loaded rows (and the previous answer) filter instantly by the live text below.
@@ -63,7 +71,7 @@ export default function Transactions() {
   }, [sheetMode, firstFilingSeen, markFirstFilingSeen]);
   // WHIT-190a: transactions now come from the cached, auth-gated query layer — an all-accounts
   // cursor feed, so `loadMore` pages older history in and `hasMore` is false at end-of-history.
-  const { transactions, category, isLoading, isError, error, refreshError, updatedAt, bankSynced, refetch, refetchStale, refetchList, refreshLiveBalances, hasMore, loadMore, isLoadingMore, search: serverSearch } = useTransactionsScreenData(tab, serverQuery);
+  const { transactions, category, isLoading, isError, error, refreshError, updatedAt, bankSynced, refetch, refetchStale, refetchList, refreshLiveBalances, hasMore, loadMore, isLoadingMore, loadMoreFailed, search: serverSearch } = useTransactionsScreenData(tab, serverQuery, filters);
   useFocusEffect(useCallback(() => { refetchStale(); }, [refetchStale]));
 
   // WHIT-291: multi-select re-categorise. `selectionMode` swaps the rows for checkboxes; `selected`
@@ -88,6 +96,7 @@ export default function Transactions() {
     setTab('uncategorized');
     setSelectionMode(true);
     setSearch('');
+    setFilters(NO_TRANSACTION_FILTERS);
     clearUncategorizedSelect();
   }, [pendingUncategorizedSelect, clearUncategorizedSelect]);
 
@@ -114,14 +123,17 @@ export default function Transactions() {
   // WHIT-576: once the server has answered THIS query, its full-history matches are the list.
   // Before that, show the loaded rows plus the previous answer. Either way the live text filters
   // them (before grouping), so typing narrows instantly and a just-re-filed row drops out.
-  const searchingServer = needsServerSearch(query);
+  // ABU-139: a filter on its own also asks the server, which filters all of history.
+  const searchingServer = needsServerSearch(query) || filtersOn;
   const searchAnswered = searchingServer && debouncedQuery === query && serverSearch.answered;
   const searchFailed = searchingServer && debouncedQuery === query && serverSearch.isError;
   const searchPending = searchingServer && !searchAnswered && !searchFailed;
   let listSource = transactions;
   if (searchAnswered) listSource = serverSearch.results;
   else if (searchingServer) listSource = unionById([transactions, serverSearch.results]);
-  const searched = query ? listSource.filter((t) => transactionMatchesSearch({ category }, t, query)) : listSource;
+  const searched = query || filtersOn
+    ? listSource.filter((t) => transactionMatchesFilters(t, filters) && transactionMatchesSearch({ category }, t, query))
+    : listSource;
   const groups = transactionGroups({ transactions: searched, category }, tab === 'uncategorized' ? 'uncategorized' : 'all');
 
   const showError = isError && transactions.length === 0;
@@ -193,6 +205,16 @@ export default function Transactions() {
     <HeaderTextButton label="Select" onPress={() => setSelectionMode(true)} />
   );
 
+  // Pages older history in via the feed cursor as the list nears its end (ABU-139: replaces the
+  // Load More tap). Not at end-of-history, while the cold-load spinner / error own the screen, on
+  // the "all caught up" state, or during a search (WHIT-576: the server already searched it all).
+  // After a failed page it waits for the Retry tap, so a dead connection can't re-ask in a loop.
+  const canLoadOlder = !showSpinner && !showError && hasMore && !allCaughtUp && !searchingServer;
+  const loadOlder = () => {
+    if (!canLoadOlder || isLoadingMore || loadMoreFailed) return;
+    loadMore();
+  };
+
   const freshnessLine = !searchingServer && !showSpinner && !showError
     ? <StaleDataLine idPrefix="transactions" error={refreshError} updatedAt={updatedAt} showUpdated bankSynced={bankSynced} />
     : null;
@@ -252,7 +274,7 @@ export default function Transactions() {
             icon={<Glyph name="search" size={30} color={C.textDim} />}
             iconBackground={C.neutralWash}
             title="No matches"
-            sub={<>No transactions match “{query}”.</>}
+            sub={query ? <>No transactions match “{query}”.</> : 'No matches for these filters.'}
           />
         )}
 
@@ -278,23 +300,17 @@ export default function Transactions() {
             icon={<Glyph name="search" size={30} color={C.accentSoft} />}
             title={hasMore ? 'More to load' : 'Nothing to show yet'}
             sub={hasMore
-              ? 'Older unfiled charges. Load more to see them.'
+              ? 'Older unfiled charges. Loading them…'
               : 'Pull down to refresh this list.'}
           />
         )}
 
-        {/* Load More: page older history in via the feed cursor. Hidden at end-of-history
-            (hasMore false), while the cold-load spinner / error own the empty state, and on the
-            uncategorized "all caught up" empty state (nothing to page toward there). The newest
-            batch shows first; each tap appends the next, older batch. Hidden during a search
-            (WHIT-576): the server already searched all history. */}
-        {!showSpinner && !showError && hasMore && !allCaughtUp && !searchingServer && (
-          <LoadMoreButton
-            testID="transactions-load-more"
-            onPress={loadMore}
-            loading={isLoadingMore}
-            accessibilityLabel="Load older transactions"
-          />
+        {/* ABU-139: older history loads as the list nears its end (loadOlder); this shows while it does. */}
+        {canLoadOlder && isLoadingMore && (
+          <ActivityIndicator testID="transactions-loading-more" color={C.accent} style={styles.loadingMore} />
+        )}
+        {canLoadOlder && !isLoadingMore && loadMoreFailed && (
+          <LoadMoreButton testID="transactions-load-more" onPress={loadMore} loading={false} accessibilityLabel="Retry loading older transactions" />
         )}
     </>
   );
@@ -321,6 +337,8 @@ export default function Transactions() {
       renderSectionHeader={renderSectionHeader}
       keyExtractor={(t) => t.transaction_id}
       footer={footer}
+      onEndReached={loadOlder}
+      onEndReachedThreshold={END_REACHED_THRESHOLD}
     >
         <SegmentedControl
           value={tab}
@@ -338,6 +356,8 @@ export default function Transactions() {
           accessibilityLabel="Search transactions"
           maxLength={SEARCH_QUERY_MAX_LEN}
         />
+
+        <TransactionFilterChips filters={filters} onChange={setFilters} accounts={accountSummaries({ transactions })} />
 
         {showMatchSummary && (
           <Text testID="transactions-search-summary" style={[styles.searchStatusText, styles.searchSummary]}>{matchSummary}</Text>
@@ -494,6 +514,7 @@ const styles = StyleSheet.create({
   searchStatus: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', marginTop: 18, paddingVertical: 8 },
   searchStatusText: { fontFamily: FONT.body, fontSize: 13, color: C.textDim, textAlign: 'center', marginTop: 12 },
   searchSummary: { color: C.textMid, fontWeight: '600' },
+  loadingMore: { marginVertical: 18 },
   searchRetry: { fontFamily: FONT.body, fontSize: 13, fontWeight: '600', color: C.accentSoft, marginTop: 12 },
 
   // WHIT-517 / WHIT-846: filled accent — the tab's one main button.

@@ -281,22 +281,33 @@ export interface TransactionSearchResult {
   matchTotal: number;
 }
 
+/** The Transactions tab's account and date-range filters (ABU-139). Dates are inclusive
+ *  "YYYY-MM-DD"; null means that filter is off. */
+export interface TransactionFilters {
+  account: string | null;
+  from: string | null;
+  to: string | null;
+}
+
 /**
  * Search ALL history for the Transactions tab (WHIT-576), not just the loaded feed pages. The
  * server reads the whole history once, so it gets APPLY_RULES_TIMEOUT_MS like the other
  * whole-history walks, not the 15s default.
  *
  * @param tab - 'uncategorized' narrows to unfiled charges, as that tab shows.
- * @param query - The search box text (non-blank).
+ * @param query - The search box text (blank only when a filter is set).
+ * @param filters - The account and inclusive date-range filters (ABU-139); null = not set.
  * @returns The newest matches plus whether more were cut off.
  * @throws If the response status is not OK.
  */
 export const fetchTransactionsSearch = endpoint(
-  (send, tab: 'all' | 'uncategorized', query: string): Promise<TransactionSearchResult> =>
-    send({
-      path: `/transactions/search?tab=${encodeURIComponent(tab)}&q=${encodeURIComponent(query)}`,
-      timeoutMs: APPLY_RULES_TIMEOUT_MS,
-    }),
+  (send, tab: 'all' | 'uncategorized', query: string, filters?: TransactionFilters): Promise<TransactionSearchResult> => {
+    let path = `/transactions/search?tab=${encodeURIComponent(tab)}&q=${encodeURIComponent(query)}`;
+    if (filters?.account) path += `&account=${encodeURIComponent(filters.account)}`;
+    if (filters?.from) path += `&from=${encodeURIComponent(filters.from)}`;
+    if (filters?.to) path += `&to=${encodeURIComponent(filters.to)}`;
+    return send({ path, timeoutMs: APPLY_RULES_TIMEOUT_MS });
+  },
 );
 
 /**

@@ -103,6 +103,14 @@ export function cycleClockView(
   return { cycleLen, daysLeft: Math.max(0, Math.min(cycleLen, daysLeft)) };
 }
 
+// The dates of the pay cycle `offset` cycles from the current one (0 = this cycle, -1 = the last),
+// inclusive ISO "YYYY-MM-DD" ends: its payday through the day before the next one (ABU-139's date
+// filter). Before the first payday, the current cycle is the first one.
+export function cycleRange(payCycle: PayCycle, offset: number, today?: Date): { from: string; to: string } {
+  const k = Math.max(0, cycleIndex(payCycle, dateToUtcDayMs(today ?? new Date()))) + offset;
+  return { from: utcDayMsToISO(paydayAtMs(payCycle, k)), to: utcDayMsToISO(paydayAtMs(payCycle, k + 1) - MS_PER_DAY) };
+}
+
 export function elapsedFrac(s: { cycleLen: number; daysLeft: number }) { return (s.cycleLen - s.daysLeft) / s.cycleLen; }
 
 // Which day of the cycle today is, 1-based: payday (daysLeft = length) is day 1, the last day (daysLeft 0) is day length.

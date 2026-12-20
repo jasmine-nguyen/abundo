@@ -8,7 +8,7 @@
 import { it, expect, jest, beforeEach, afterEach, describe } from '@jest/globals';
 import React from 'react';
 import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react-native';
-import { pullControl } from './support/pull';
+import { pullControl, reachListEnd } from './support/pull';
 
 const mockOpenMultiPicker = jest.fn();
 const mockShowToast = jest.fn();
@@ -180,58 +180,76 @@ it('empty Uncategorized tab (settled) shows the "All caught up" empty state', as
 });
 
 // [A1] ABU-100: through the on-screen-only list, each day heading still sits above its own rows,
-// newest day first, with the controls above and Load More below.
-it('the rows sit under their own day heading, between the controls and Load More', async () => {
+// newest day first, with the controls above.
+it('the rows sit under their own day heading, below the controls', async () => {
   seedFeedPage(server, FEED, [
     { ...ROW, transaction_id: 'new', date: '2026-07-02', authorized_date: '2026-07-02', amount: -7 },
     { ...ROW, transaction_id: 'old', amount: -42 },
   ], 'c1');
   await draw();
   const text = textOf(screen.container);
-  const order = ['Uncategorised', 'Thu 2 Jul', '−⁠$7.00', 'Wed 1 Jul', '−⁠$42.00', 'Load More'];
+  const order = ['Uncategorised', 'Thu 2 Jul', '−⁠$7.00', 'Wed 1 Jul', '−⁠$42.00'];
   const at = order.map((part) => text.indexOf(part));
   expect(at.every((index) => index >= 0)).toBe(true);
   expect(at).toEqual([...at].sort((a, b) => a - b));
 });
 
-// ===== Load More (folded from transactionsLoadMore.screen.test.tsx) =====
-// The Transactions tab "Load More" control: the feed's `nextCursor` decides whether there is more
-// history, and a tap sends the next feed read with that cursor.
+// ===== Loading older history (folded from transactionsLoadMore.screen.test.tsx) =====
+// The feed's `nextCursor` decides whether there is more history, and nearing the end of the list
+// sends the next feed read with that cursor (ABU-139: it was a Load More tap).
 describe('Transactions — Load More', () => {
 const row = (id: string) => ({ ...ROW, transaction_id: id });
 
-it('shows Load More when there is more history, and tapping it pages older rows in', async () => {
+it('reaching the end of the list pages older rows in, until history runs out', async () => {
   seedFeedPage(server, FEED, [row('t1')], 'c1');
   await draw();
   server.once('GET', FEED, { body: { transactions: [{ ...row('t2'), amount: -7 }], nextCursor: null } });
-  await fireEvent.press(screen.getByTestId('transactions-load-more'));
+  await reachListEnd();
   expect(await screen.findByText('−\u2060$7.00')).toBeTruthy();
   expect(server.sent('GET', '/transactions/feed?cursor=c1')).toHaveLength(1);
   expect(screen.getByText('−\u2060$42.00')).toBeTruthy();
-  expect(screen.queryByTestId('transactions-load-more')).toBeNull(); // end of history now
+  await reachListEnd(); // end of history now
+  expect(server.sentUnder('GET', `${FEED}?cursor=`)).toHaveLength(1);
 });
 
-// WHIT: on the Uncategorized tab, when everything is filed ("All caught up"), Load More must
-// not render even though older history still exists — there's nothing to page toward there.
-it('hides Load More on the uncategorized "all caught up" empty state, even with more history', async () => {
+// ABU-139: a failed older page stops loading on scroll (no retry loop) until the user taps Retry.
+it('after a failed older page, reaching the end asks nothing until Retry is tapped', async () => {
+  seedFeedPage(server, FEED, [row('t1')], 'c1');
+  await draw();
+  server.once('GET', FEED, { status: 503 });
+  await reachListEnd();
+  const retry = await screen.findByLabelText('Retry loading older transactions');
+  await reachListEnd();
+  expect(server.sentUnder('GET', `${FEED}?cursor=`)).toHaveLength(1);
+  server.once('GET', FEED, { body: { transactions: [{ ...row('t2'), amount: -7 }], nextCursor: null } });
+  await fireEvent.press(retry);
+  expect(await screen.findByText('−⁠$7.00')).toBeTruthy();
+});
+
+// WHIT: on the Uncategorized tab, when everything is filed ("All caught up"), older pages must
+// not load even though older history still exists — there's nothing to page toward there.
+it('loads no older page on the uncategorized "all caught up" empty state, even with more history', async () => {
   seedFeedPage(server, FEED, [row('t1')], 'c1');
   seedFeedPage(server, UNCATEGORIZED_FEED, [], 'c1'); // the server count is 0 -> the empty state shows
   await draw();
   await fireEvent.press(screen.getByTestId('tab-uncategorized'));
   expect(await screen.findByText('All caught up')).toBeTruthy();
-  expect(screen.queryByTestId('transactions-load-more')).toBeNull(); // fail-on-revert: reappears without the guard
+  await reachListEnd();
+  expect(server.sentUnder('GET', `${UNCATEGORIZED_FEED}?cursor=`)).toHaveLength(0); // fail-on-revert: loads without the guard
 });
 
-// The guard is the EMPTY case, not the whole tab: with real uncategorized rows showing, Load
-// More still pages older history (so a buried uncategorized charge isn't stranded).
-it('keeps Load More on the uncategorized tab when there ARE uncategorized rows', async () => {
+// The guard is the EMPTY case, not the whole tab: with real uncategorized rows showing, the end of
+// the list still pages older history (so a buried uncategorized charge isn't stranded).
+it('keeps loading older pages on the uncategorized tab when there ARE uncategorized rows', async () => {
   seedFeedPage(server, UNCATEGORIZED_FEED, [{ ...row('t1'), category: null }], 'c1');
   server.seed(COUNT, { count: 1 });
   await draw();
   await fireEvent.press(screen.getByTestId('tab-uncategorized'));
   expect(await screen.findByText('−\u2060$42.00')).toBeTruthy();
   expect(screen.queryByText('All caught up')).toBeNull();
-  expect(screen.getByTestId('transactions-load-more')).toBeTruthy();
+  server.once('GET', UNCATEGORIZED_FEED, { body: { transactions: [], nextCursor: null } });
+  await reachListEnd();
+  expect(server.sent('GET', `${UNCATEGORIZED_FEED}?cursor=c1`)).toHaveLength(1);
   // WHIT-845: the badge number caps at 2× text, like the rest of the row.
   expect(within(screen.getByTestId('tab-uncategorized')).getByText('1').props.maxFontSizeMultiplier).toBe(LARGE_TEXT_MAX_SCALE);
 });
@@ -507,10 +525,11 @@ it('the action bar pads its sides by the side safe-area insets (ABU-119)', async
 });
 });
 
-// ===== WHIT-491 — Load More × search & tab-switch (QA gaps) =====
-// Adversarial companion to the `Transactions — Load More` block above: the search interaction,
+// ===== WHIT-491 — loading older history × search & tab-switch (QA gaps) =====
+// Adversarial companion to the loading-older-history block above: the search interaction,
 // the tab round-trip, and the isLoadingMore-leak on the empty state.
-describe('Transactions — Load More × search & tab-switch (WHIT-491)', () => {
+describe('Transactions — loading older history × search & tab-switch (WHIT-491)', () => {
+  const olderReads = (path: string) => server.sentUnder('GET', `${path}?cursor=`).length;
   const type = (q: string) => fireEvent.changeText(screen.getByPlaceholderText('Search transactions'), q);
   const uncategorized = { ...ROW, category: null };
 
@@ -521,21 +540,22 @@ describe('Transactions — Load More × search & tab-switch (WHIT-491)', () => {
 
   // [A-S1] Uncategorized tab, everything filed (server count 0), a search typed that matches
   // nothing. "All caught up" still owns the empty state, the "No matches" block is suppressed,
-  // and Load More stays hidden. Fail-on-revert: drop the Load More guard and it reappears here.
-  it('[A-S1] uncategorized + all-filed + active search: All caught up shows, No matches suppressed, Load More hidden', async () => {
+  // and no older page loads. Fail-on-revert: drop the guard and the end of the list loads one.
+  it('[A-S1] uncategorized + all-filed + active search: All caught up shows, No matches suppressed, no older page', async () => {
     await draw();
     await fireEvent.press(screen.getByTestId('tab-uncategorized'));
     expect(await screen.findByText('All caught up')).toBeTruthy();
     await type('zzzzz');
     expect(screen.getByText('All caught up')).toBeTruthy();
     expect(screen.queryByTestId('transactions-no-results')).toBeNull(); // not double-shown with All caught up
-    expect(screen.queryByTestId('transactions-load-more')).toBeNull();  // guard holds under an active search
+    await reachListEnd();
+    expect(olderReads(UNCATEGORIZED_FEED)).toBe(0);  // guard holds under an active search
   });
 
   // [A-S2] Uncategorized tab WITH real uncategorized rows (count > 0), search matches nothing:
-  // "No matches" shows once the server has searched ALL history, and Load More is hidden — the
+  // "No matches" shows once the server has searched ALL history, and no older page loads — the
   // server already looked past every loaded page (WHIT-576), so there is nothing to page toward.
-  it('[A-S2] uncategorized + uncategorized-rows + answered search miss: No matches shows, Load More hidden', async () => {
+  it('[A-S2] uncategorized + uncategorized-rows + answered search miss: No matches shows, no older page', async () => {
     jest.useFakeTimers();
     seedFeedPage(server, UNCATEGORIZED_FEED, [uncategorized], 'c1');
     server.seed(COUNT, { count: 1 });
@@ -547,40 +567,45 @@ describe('Transactions — Load More × search & tab-switch (WHIT-491)', () => {
     expect(await screen.findByTestId('transactions-no-results')).toBeTruthy();
     expect(server.sent('GET', '/transactions/search?tab=uncategorized&q=zzzzz')).toHaveLength(1);
     expect(screen.queryByText('All caught up')).toBeNull();
-    expect(screen.queryByTestId('transactions-load-more')).toBeNull();
+    await reachListEnd();
+    expect(olderReads(UNCATEGORIZED_FEED)).toBe(0);
   });
 
-  // [A-T1] Round-trip All -> Uncategorized -> All with more history and 0 uncategorized: Load More
-  // shows on All, hides on Uncategorized (all caught up), shows again on returning to All — the
-  // guard tracks the live tab, not a one-way latch.
-  it('[A-T1] All -> Uncategorized -> All toggles Load More off then back on (0 uncategorized, more history)', async () => {
+  // [A-T1] Round-trip All -> Uncategorized -> All with more history and 0 uncategorized: the end
+  // of the list loads on All, loads nothing on Uncategorized (all caught up), and loads again on
+  // returning to All — the guard tracks the live tab, not a one-way latch.
+  it('[A-T1] All -> Uncategorized -> All turns older-page loading off then back on (0 uncategorized, more history)', async () => {
     await draw();
-    expect(screen.getByTestId('transactions-load-more')).toBeTruthy();  // All: shown
+    const olderPage = (id: string) => ({ body: { transactions: [{ ...ROW, transaction_id: id }], nextCursor: 'c2' } });
+    server.once('GET', FEED, olderPage('older1'));
+    server.once('GET', FEED, olderPage('older2'));
+    await reachListEnd();
+    await waitFor(() => expect(olderReads(FEED)).toBe(1));  // All: loads
     await fireEvent.press(screen.getByTestId('tab-uncategorized'));
     expect(await screen.findByText('All caught up')).toBeTruthy();
-    expect(screen.queryByTestId('transactions-load-more')).toBeNull();  // Uncategorized empty: hidden
+    await reachListEnd();
+    expect(olderReads(UNCATEGORIZED_FEED)).toBe(0);  // Uncategorized empty: nothing loads
     await fireEvent.press(screen.getByTestId('tab-all'));
-    expect(screen.getByTestId('transactions-load-more')).toBeTruthy();  // back to All: shown again
+    await reachListEnd();
+    await waitFor(() => expect(olderReads(FEED)).toBe(2));  // back to All: loads again
   });
 
   // [A-LS1] The empty-state guard beats isLoadingMore: a page is mid-load on the Uncategorized tab
-  // when the server count drops to 0 (everything got filed). On the all-caught-up state NEITHER
-  // the Load More button NOR its spinner leaks (the whole block is gated off before the
-  // isLoadingMore branch).
-  it('[A-LS1] uncategorized all-caught-up + a page mid-load: neither Load More button nor its spinner renders', async () => {
+  // when the server count drops to 0 (everything got filed). On the all-caught-up state the
+  // loading spinner doesn't leak (it is gated off with the rest of the older-page loading).
+  it('[A-LS1] uncategorized all-caught-up + a page mid-load: the loading spinner does not render', async () => {
     server.seed(COUNT, { count: 1 });
     await draw();
     await fireEvent.press(screen.getByTestId('tab-uncategorized'));
-    const loadMore = await screen.findByTestId('transactions-load-more');
+    expect(await screen.findByTestId('transactions-uncategorized-more')).toBeTruthy();
     const held = server.hold(UNCATEGORIZED_FEED);
     server.once('GET', UNCATEGORIZED_FEED, { body: { transactions: [], nextCursor: null } });
-    await fireEvent.press(loadMore);
-    expect(await screen.findByTestId('transactions-load-more-spinner')).toBeTruthy();
+    await reachListEnd();
+    expect(await screen.findByTestId('transactions-loading-more')).toBeTruthy();
 
     await refreshInAct(() => queryClient.setQueryData(uncategorizedCountKey, 0));
     expect(screen.getByText('All caught up')).toBeTruthy();
-    expect(screen.queryByTestId('transactions-load-more')).toBeNull();
-    expect(screen.queryByTestId('transactions-load-more-spinner')).toBeNull(); // no spinner leak
+    expect(screen.queryByTestId('transactions-loading-more')).toBeNull(); // no spinner leak
     held.release();
     await settle();
   });

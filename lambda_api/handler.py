@@ -99,7 +99,7 @@ from repository_milestone import MilestoneRepository
 from repository_paycycle import PayCycleRepository
 from repository_rule import RuleRepository
 from repository_job import STATUS_RUNNING, STATUS_FAILED, JobRepository
-from repository_transaction import TransactionRepository, read_window
+from repository_transaction import TransactionRepository, read_date_range_pages, read_window
 from budget_standing import budget_spend, budget_standing, standing_window
 from rule_book import RuleBook, WriteLimit, rule_from_row
 from repayment_rules import is_repayment_credit, is_number
@@ -1464,6 +1464,14 @@ def get_filing_suggestions(
 _SEARCH_TABS = ("all", "uncategorized")
 
 
+def _is_iso_date(value: str) -> bool:
+    """Whether `value` is exactly a YYYY-MM-DD calendar date."""
+    try:
+        return date.fromisoformat(value).isoformat() == value
+    except ValueError:
+        return False
+
+
 def get_transactions_search(
     event: dict, transaction_repo: TransactionRepository, category_repo: CategoryRepository
 ) -> dict:
@@ -1474,28 +1482,45 @@ def get_transactions_search(
     way the app's search box does, and returns the newest SEARCH_RESULT_LIMIT of them:
     {"transactions": [...], "truncated": bool, "matchCount": int, "matchTotal": float}, where
     matchCount and matchTotal (signed dollars) cover every match, cut-off ones included.
-    `tab=uncategorized` keeps only unfiled charges.
-    A blank or over-long `q`, or an unknown `tab`, → 400.
+    `tab=uncategorized` keeps only unfiled charges. `account` keeps one account's rows, and
+    `from`/`to` (YYYY-MM-DD, inclusive, each optional) a date range (ABU-139).
+    A blank `q` with no filter, an over-long `q`, an unknown `tab` or `account`, or a bad date → 400.
     """
     params = event.get("queryStringParameters") or {}
     tab = params.get("tab") or "all"
     if tab not in _SEARCH_TABS:
         return _json_response(400, {"error": "invalid tab; expected all or uncategorized"})
+    account = params.get("account") or None
+    if account is not None and account not in ACCOUNT_ID_MAP.values():
+        return _json_response(400, {"error": "invalid account"})
+    date_from = params.get("from") or None
+    date_to = params.get("to") or None
+    if not all(_is_iso_date(value) for value in (date_from, date_to) if value is not None):
+        return _json_response(400, {"error": "from and to must be YYYY-MM-DD dates"})
+    if date_from and date_to and date_from > date_to:
+        return _json_response(400, {"error": "from must not be after to"})
     query = (params.get("q") or "").strip()
-    if query == "":
+    if query == "" and not (account or date_from or date_to):
         return _json_response(400, {"error": "q is required"})
     if len(query) > SEARCH_QUERY_MAX_LEN:
         return _json_response(400, {"error": f"q must be at most {SEARCH_QUERY_MAX_LEN} characters"})
 
     started = time.monotonic()
     category_names = {category["id"]: category["name"] for category in category_repo.list_categories()}
-    transactions = read_window(transaction_repo, None, None)
+    # The read is floored at `from` only: the date index ignores an end without a start, and a
+    # timestamp on the `to` day sorts after the bare `to` date. search_transactions applies `to`.
+    if account:
+        transactions = read_date_range_pages(transaction_repo, account, date_from, None)
+    else:
+        transactions = read_window(transaction_repo, date_from, None)
     matches, truncated, match_count, match_total = search_transactions(
-        transactions, query, category_names, unfiled_only=tab == "uncategorized")
+        transactions, query, category_names, unfiled_only=tab == "uncategorized",
+        account_id=account, date_from=date_from, date_to=date_to)
     _shape_feed_rows(matches)
     logger.info(
-        "transactions search: tab=%s scanned=%d returned=%d truncated=%s elapsed_ms=%d",
-        tab, len(transactions), len(matches), truncated, (time.monotonic() - started) * 1000)
+        "transactions search: tab=%s account=%s from=%s to=%s scanned=%d returned=%d truncated=%s elapsed_ms=%d",
+        tab, account, date_from, date_to, len(transactions), len(matches), truncated,
+        (time.monotonic() - started) * 1000)
     return _json_response(200, {
         "transactions": matches, "truncated": truncated, "matchCount": match_count, "matchTotal": match_total,
     })

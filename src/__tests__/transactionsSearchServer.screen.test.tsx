@@ -5,7 +5,7 @@
 // the search requests the screen sends. Fake timers drive the typing pause.
 import { it, expect, jest, beforeEach, afterEach, describe } from '@jest/globals';
 import React from 'react';
-import { pullControl } from './support/pull';
+import { pullControl, reachListEnd } from './support/pull';
 import { screen, fireEvent, act, waitFor } from '@testing-library/react-native';
 
 jest.mock('../context', () =>
@@ -38,6 +38,7 @@ const STEVEN_DEEP = row('steven-old', 'Steven Nguyen', -77, '2024-02-03');
 
 const seedSearch = (transactions: unknown[], truncated = false) => server.seed(SEARCH, { transactions, truncated });
 const searches = () => server.sentUnder('GET', SEARCH).map((request) => request.path);
+const olderFeedReads = () => server.sentUnder('GET', `${FEED}?cursor=`).length;
 
 const type = (query: string) => fireEvent.changeText(screen.getByPlaceholderText('Search transactions'), query);
 const pauseTyping = () => act(async () => { jest.advanceTimersByTime(300); });
@@ -113,12 +114,12 @@ describe('what the list shows', () => {
     expect(await screen.findByTestId('transactions-no-results')).toBeTruthy();
   });
 
-  it('hides Load More during a search — the server already looked through all history', async () => {
+  it('loads no older feed page during a search — the server already looked through all history', async () => {
     seedSearch([STEVEN_DEEP]);
     await draw();
-    expect(screen.getByTestId('transactions-load-more')).toBeTruthy();
     await type('steven');
-    expect(screen.queryByTestId('transactions-load-more')).toBeNull();
+    await reachListEnd();
+    expect(olderFeedReads()).toBe(0);
   });
 
   it('says when the result cap cut off older matches', async () => {
@@ -267,12 +268,15 @@ describe('search transitions', () => {
     await type('steven');
     await pauseTyping();
     expect(await screen.findByTestId('transactions-search-truncated')).toBeTruthy();
-    expect(screen.queryByTestId('transactions-load-more')).toBeNull();
+    await reachListEnd();
+    expect(olderFeedReads()).toBe(0);
 
     await fireEvent.press(screen.getByLabelText('Clear search'));
     expect(screen.getByText('−\u2060$12.50')).toBeTruthy();
     expect(screen.queryByText('−\u2060$77.00')).toBeNull();
-    expect(screen.getByTestId('transactions-load-more')).toBeTruthy();
+    server.once('GET', FEED, { body: { transactions: [], nextCursor: null } });
+    await reachListEnd();
+    await waitFor(() => expect(olderFeedReads()).toBe(1));
     expect(screen.queryByTestId('transactions-searching')).toBeNull();
     expect(screen.queryByTestId('transactions-search-truncated')).toBeNull();
 
@@ -313,7 +317,7 @@ describe('search transitions', () => {
 
   // The card's original bug as an invariant. A "$"-only query (the first key of "$42") never asks the
   // server, so it must behave like an empty box — not claim "No matches" above Load More.
-  it('[A5] "$" on the Uncategorized tab never claims "No matches" while Load More is showing', async () => {
+  it('[A5] "$" on the Uncategorized tab never claims "No matches" while older history is still loading', async () => {
     server.seed('/transactions/uncategorized/count', { count: 4 }); // unfiled charges exist deeper in history
     seedFeedPage(server, '/transactions/uncategorized/feed', [row('filed', 'Coles', -12.5, '2026-07-01', 'groceries')], 'c1');
     await draw();
@@ -324,7 +328,9 @@ describe('search transitions', () => {
     expect(searches()).toEqual([]);
     expect(screen.queryByTestId('transactions-no-results')).toBeNull();
     expect(screen.getByTestId('transactions-uncategorized-more')).toBeTruthy();
-    expect(screen.getByTestId('transactions-load-more')).toBeTruthy();
+    server.once('GET', '/transactions/uncategorized/feed', { body: { transactions: [], nextCursor: null } });
+    await reachListEnd();
+    await waitFor(() => expect(server.sentUnder('GET', '/transactions/uncategorized/feed?cursor=')).toHaveLength(1));
   });
 });
 

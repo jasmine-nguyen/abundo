@@ -17,6 +17,13 @@ export function pullControl() {
 export const screenJson = () =>
   JSON.stringify(screen.toJSON(), (key, value) => (key === 'refreshControl' ? undefined : value));
 
+// A user scrolling near the end of the list (ABU-139: older history loads then, not on a tap).
+export async function reachListEnd() {
+  const [list] = screen.container.queryAll((node) => typeof node.props.onEndReached === 'function');
+  if (!list) throw new Error('no list with onEndReached on screen');
+  await act(() => { list.props.onEndReached({ distanceFromEnd: 0 }); });
+}
+
 export async function pullAndSettle() {
   await act(() => { pullControl().props.onRefresh(); });
   await waitFor(() => expect(pullControl().props.refreshing).toBe(false));

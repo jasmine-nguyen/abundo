@@ -46,6 +46,13 @@ def test_matcher_reproduces_every_shared_parity_case(transaction_search, case):
     assert transaction_search.transaction_matches_search(case["txn"], case["query"], category_names) is case["match"]
 
 
+@pytest.mark.parametrize("case", _FIXTURE["filterCases"], ids=lambda case: case["name"])
+def test_filter_reproduces_every_shared_parity_case(transaction_search, case):
+    filters = case["filters"]
+    assert transaction_search.transaction_matches_filters(
+        case["txn"], filters["account"], filters["from"], filters["to"]) is case["match"]
+
+
 def test_server_settings_match_the_shared_fixture(transaction_search):
     assert transaction_search.SEARCH_QUERY_MAX_LEN == _FIXTURE["queryMaxLength"]
 
@@ -178,4 +185,44 @@ def test_query_length_limit(handler, transaction_search):
 def test_unknown_tab_is_a_400_without_scanning(handler, tab):
     table, repo, _ = real_repos({})
     assert _search(handler, repo, {"q": "steven", "tab": tab})["statusCode"] == 400
+    assert date_reads(table) == []
+
+
+# --- account and date filters (ABU-139) -------------------------------------
+
+
+_FILTER_ROWS = {
+    ANZ: [_row(ANZ, "2026-06-30", "anz-june", description="COLES", amount=-1),
+          _row(ANZ, "2026-07-15", "anz-july", description="COLES", amount=-1)],
+    SPENDING: [_row(SPENDING, "2026-07-01", "up-july-1", description="WOOLWORTHS", amount=-1),
+               _row(SPENDING, "2026-07-31", "up-july-31", description="COLES", amount=-1),
+               _row(SPENDING, "2026-08-01", "up-august", description="COLES", amount=-1)],
+}
+
+
+@pytest.mark.parametrize("params, expected", [
+    ({"account": SPENDING}, ["up-august", "up-july-31", "up-july-1"]),
+    ({"from": "2026-07-01", "to": "2026-07-31"}, ["up-july-31", "anz-july", "up-july-1"]),
+    ({"q": "", "from": "2026-07-31"}, ["up-august", "up-july-31"]),
+    ({"to": "2026-06-30"}, ["anz-june"]),
+    ({"q": "coles", "account": SPENDING, "to": "2026-07-31"}, ["up-july-31"]),
+], ids=["account only", "date range, no q", "from only", "to only", "q with account and date"])
+def test_filters_by_account_and_date_over_all_history(handler, params, expected):
+    _, repo, _ = real_repos(_FILTER_ROWS)
+
+    body = _body(_search(handler, repo, params))
+
+    assert [txn["transaction_id"] for txn in body["transactions"]] == expected
+    assert body["matchCount"] == len(expected)
+
+
+@pytest.mark.parametrize("params", [
+    {"q": "coles", "from": "2026-13-01"},
+    {"q": "coles", "to": "not-a-date"},
+    {"q": "coles", "from": "2026-07-31", "to": "2026-07-01"},
+    {"q": "coles", "account": "no-such-account"},
+], ids=["bad from", "bad to", "from after to", "unknown account"])
+def test_bad_filter_is_a_400_without_scanning(handler, params):
+    table, repo, _ = real_repos({})
+    assert _search(handler, repo, params)["statusCode"] == 400
     assert date_reads(table) == []

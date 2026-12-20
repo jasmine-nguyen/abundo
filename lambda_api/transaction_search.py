@@ -70,17 +70,34 @@ def transaction_matches_search(transaction: dict, query: str, category_names: di
     return normalised_query in haystack or normalised_query.replace("$", "").replace(",", "") in haystack
 
 
+def transaction_matches_filters(
+    transaction: dict, account_id: str | None, date_from: str | None, date_to: str | None
+) -> bool:
+    """Whether a transaction is on `account_id` and dated within [date_from, date_to], each
+    optional and inclusive. Dates compare on their first 10 characters, so a timestamp counts on
+    its day. Twin of the app's transactionMatchesFilters (src/context.tsx)."""
+    day = (transaction.get("date") or "")[:10]
+    if account_id and transaction.get("account_id") != account_id:
+        return False
+    if date_from and day < date_from:
+        return False
+    return not (date_to and day > date_to)
+
+
 def search_transactions(
-    transactions: list[dict], query: str, category_names: dict[str, str], unfiled_only: bool
+    transactions: list[dict], query: str, category_names: dict[str, str], unfiled_only: bool,
+    account_id: str | None = None, date_from: str | None = None, date_to: str | None = None,
 ) -> tuple[list[dict], bool, int, float]:
     """The matching transactions, newest first, capped at SEARCH_RESULT_LIMIT, plus whether the
     cap cut any off, and the count and signed dollar total of EVERY match (summed in whole cents),
-    so a cut-off search still shows exact figures. `unfiled_only` narrows to the Uncategorized tab's rows. The sort is stable,
+    so a cut-off search still shows exact figures. `unfiled_only` narrows to the Uncategorized tab's
+    rows and the account/date args narrow as transaction_matches_filters does. The sort is stable,
     so rows on the same date keep the scan's account order — the same order the feed shows."""
     matches = [
         transaction
         for transaction in transactions
         if (not unfiled_only or is_unfiled_category(transaction.get("category"), category_names))
+        and transaction_matches_filters(transaction, account_id, date_from, date_to)
         and transaction_matches_search(transaction, query, category_names)
     ]
     matches.sort(key=lambda transaction: transaction.get("date") or "", reverse=True)

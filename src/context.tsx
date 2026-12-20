@@ -2,7 +2,7 @@ import React, { createContext, useContext, useMemo, useRef, useState, useCallbac
 import { C, tint, fmt, fmt2, fmtExact, fmtSignedExact, MINUS, ADJUSTMENT_ROW, RECONCILE_EPSILON } from './theme';
 import { writeFailureMessage } from './apiError';
 import { formatDayMonth, formatMonthYear, formatWeekdayShort, isoToUtcDayMs, dateToUtcDayMs, wholeDaysBetween, toISODate } from './dateutil';
-import { createCategory, updateCategory, deleteCategory as apiDeleteCategory, setBudget as apiSetBudget, deleteBudget as apiDeleteBudget, setTransactionCategory as apiSetTransactionCategory, setTransactionsFields as apiSetTransactionsFields, setTransactionFields as apiSetTransactionFields, deleteTransaction as apiDeleteTransaction, setPayCycle as apiSetPayCycle, setLoanFacts as apiSetLoanFacts, saveGoal as apiSaveGoal, deleteGoal as apiDeleteGoal, setMilestones as apiSetMilestones, GoalRecord, GoalWriteBody, LoanFacts, LoanFactsInput, MilestoneRecord, Repayment, BudgetRollup, CategorySpend, BreakdownRollup, createRule, updateRule as apiUpdateRule, deleteRule as apiDeleteRule, RuleRecord, RuleCondition, RuleLogic, AiGoalSignal, ApplyRulesJob, CreatedRule, UncategorizedMerchantGroup, type BatchTransactionUpdate, type PayCycle } from './api';
+import { createCategory, updateCategory, deleteCategory as apiDeleteCategory, setBudget as apiSetBudget, deleteBudget as apiDeleteBudget, setTransactionCategory as apiSetTransactionCategory, setTransactionsFields as apiSetTransactionsFields, setTransactionFields as apiSetTransactionFields, deleteTransaction as apiDeleteTransaction, setPayCycle as apiSetPayCycle, setLoanFacts as apiSetLoanFacts, saveGoal as apiSaveGoal, deleteGoal as apiDeleteGoal, setMilestones as apiSetMilestones, GoalRecord, GoalWriteBody, LoanFacts, LoanFactsInput, MilestoneRecord, Repayment, BudgetRollup, CategorySpend, BreakdownRollup, createRule, updateRule as apiUpdateRule, deleteRule as apiDeleteRule, RuleRecord, RuleCondition, RuleLogic, AiGoalSignal, ApplyRulesJob, CreatedRule, UncategorizedMerchantGroup, type BatchTransactionUpdate, type PayCycle, type TransactionFilters } from './api';
 import * as Crypto from 'expo-crypto';
 import type { QueryKey } from '@tanstack/react-query';
 import { usableEquity as computeUsableEquity } from './milestones';
@@ -2740,6 +2740,21 @@ export function transactionMatchesSearch(s: Pick<TransactionListInput, 'category
   const parts = [merchantLabel(t), t.description || '', categoryLabel, Math.abs(t.amount || 0).toFixed(2), t.notes ?? '', (t.tags ?? []).join(' ')];
   const haystack = parts.join(' ').toLowerCase();
   return haystack.includes(q) || haystack.includes(q.replace(/[$,]/g, ''));
+}
+
+// ABU-139: the Transactions tab's account and date filters. Dates compare on their first 10
+// characters, inclusive at both ends, so a timestamp counts on its day. Twin of the server's
+// transaction_matches_filters (lambda_api/transaction_search.py), held in step by the parity
+// fixture's filterCases.
+export const NO_TRANSACTION_FILTERS: TransactionFilters = { account: null, from: null, to: null };
+export function hasTransactionFilters(filters: TransactionFilters): boolean {
+  return !!(filters.account || filters.from || filters.to);
+}
+export function transactionMatchesFilters(t: Transaction, filters: TransactionFilters): boolean {
+  const day = (t.date || '').slice(0, 10);
+  if (filters.account && t.account_id !== filters.account) return false;
+  if (filters.from && day < filters.from) return false;
+  return !(filters.to && day > filters.to);
 }
 
 // --- Accounts (WHIT-215): the Accounts tab + the per-account detail screen -----
