@@ -17,6 +17,7 @@ import { GoalProgress, GoalHead, GoalBalanceRow } from '../../src/components/Goa
 import { EmptyState } from '../../src/components/EmptyState';
 import { TwoPane } from '../../src/components/TwoPane';
 import { useOpenDetail } from '../../src/hooks/useOpenDetail';
+import { useWideLayout } from '../../src/hooks/useWideLayout';
 import { GoalDetailView } from '../../src/screens/GoalDetailView';
 import { MortgageView } from '../../src/screens/MortgageView';
 
@@ -113,10 +114,14 @@ export default function Goals() {
   const pane = useOpenDetail(goalPaneHref);
   const paneId = pane.selected;
   const mortgageSelected = paneId === MORTGAGE_PANE;
+  // Wide screen with nothing picked: show the first goal rather than an empty pane. Shown, not
+  // opened, so folding the phone doesn't push its page.
+  const wide = useWideLayout();
+  const shownId = paneId ?? (wide ? goalViews[0]?.goal.id : undefined);
 
   let detail = null;
   if (mortgageSelected) detail = <MortgageView embedded />;
-  else if (paneId) detail = <GoalDetailView id={paneId} onClose={pane.close} />;
+  else if (shownId) detail = <GoalDetailView id={shownId} onClose={pane.close} />;
 
   const list = (
     <ScrollChromeHeader
@@ -174,7 +179,7 @@ export default function Goals() {
                     minus the set-up body + button. The taller tile spreads the gradient (no band). */}
                 <View style={styles.mortgageBlob} />
                 <View style={styles.mortgageEyebrowRow}>
-                  <Text style={styles.mortgageEyebrow}>{noHomeLoan ? 'YOUR HOME LOAN' : 'YOUR HOME LOAN · BALANCE OWING'}</Text>
+                  <Text style={styles.mortgageEyebrow}>{noHomeLoan ? 'YOUR HOME LOAN' : 'HOME LOAN OWING'}</Text>
                   <Glyph name="chevron" size={16} color={C.heroInkSoft} />
                 </View>
                 {noHomeLoan ? (
@@ -198,7 +203,7 @@ export default function Goals() {
             // goals, the header "+" is the one add button.
             <>
               <Text testID="goals-empty-hint" style={styles.emptyHint}>
-                Your home loan is your first goal. Add a savings target or another debt to pay down, and we'll show how far you've come and how much to set aside each payday.
+                Add a savings target or another debt to track.
               </Text>
               <Pressable testID="add-goal-cta" onPress={() => router.push('/goal/edit')} style={styles.addGoal}>
                 <Glyph name="plus" size={18} color={C.accentSoft} />
@@ -208,7 +213,7 @@ export default function Goals() {
           ) : (
             goalViews.map(({ goal, view: v }) => {
               const editGoal = () => router.push(`/goal/edit?id=${encodeURIComponent(goal.id)}`);
-              const selected = pane.selected === goal.id;
+              const selected = shownId === goal.id;
               return (
                 <Pressable
                   key={goal.id}

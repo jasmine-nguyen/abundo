@@ -107,7 +107,7 @@ it('caps each row amount to one line at the shared large-text limit', async () =
 it('caps the AI card text at the shared large-text limit and lets its heading wrap', async () => {
   setAi({ insights: AI_READY });
   await renderInsights();
-  const texts = ['👀', 'Worth a look', 'You are pacing well.', 'Trim $20 from Coffee', /Re-analysing sends/, 'Ask a follow-up →'];
+  const texts = ['👀', 'Worth a look', 'You are pacing well.', 'Trim $20 from Coffee', /Uses AI \(Anthropic\)/, 'Ask a follow-up →'];
   for (const text of texts) {
     expect(screen.getByText(text).props.maxFontSizeMultiplier).toBe(LARGE_TEXT_MAX_SCALE);
   }
@@ -118,7 +118,7 @@ it('caps the AI card text at the shared large-text limit and lets its heading wr
 
 it('caps the first-run AI card text at the shared large-text limit', async () => {
   await renderInsights();
-  for (const text of [/Get a few AI suggestions/, 'Analyse my spending', /Sends your category spend totals/]) {
+  for (const text of [/Where to cut back/, 'Analyse my spending', /Uses AI \(Anthropic\)/]) {
     expect(screen.getByText(text).props.maxFontSizeMultiplier).toBe(LARGE_TEXT_MAX_SCALE);
   }
 });
@@ -461,17 +461,15 @@ describe('with the loan goal ready', () => {
     server.seed('/homeloan', { balance: 528000, as_of: null, currency: 'AUD' });
   });
 
-  it('names home-loan figures in the note + sends a goal once the loan is ready (WHIT-134)', async () => {
+  it('sends a goal once the loan is ready (WHIT-134)', async () => {
     await renderInsights();
-    expect(screen.getByText(/home-loan figures \(balance, rate, repayments\)/)).toBeTruthy();
     await fireEvent.press(screen.getByText('Analyse my spending'));
     expect(generateAiInsights).toHaveBeenCalledWith(expect.objectContaining({ payoff_mode: 'ahead', mortgage_free_date: expect.any(String) }));
   });
 
-  it('the COMPACT refresh also forwards the goal with loan figures named', async () => {
+  it('the COMPACT refresh also forwards the goal', async () => {
     setAi({ insights: { summary: 'ok', suggestions: ['a'], generated_at: 't', cycle_start: '2026-06-25', cached: false } });
     await renderInsights();
-    expect(screen.getByText(/Re-analysing sends your category spend totals and home-loan figures/)).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Re-analyse my spending'));
     expect(generateAiInsights).toHaveBeenCalledWith(expect.objectContaining({ payoff_mode: 'ahead', mortgage_free_date: expect.any(String) }));
   });
@@ -479,7 +477,7 @@ describe('with the loan goal ready', () => {
   it('stays spend-only and sends no goal when the loan facts read fails', async () => {
     server.fail('/loanfacts', 500);
     await renderInsights();
-    expect(screen.getByText(/Sends your category spend totals to Anthropic/)).toBeTruthy();
+    expect(screen.getByText(/Uses AI \(Anthropic\)\. Not financial advice\./)).toBeTruthy();
     expect(screen.queryByText(/home-loan figures/)).toBeNull();
     await fireEvent.press(screen.getByText('Analyse my spending'));
     expect(generateAiInsights).toHaveBeenCalledWith(null);
@@ -496,7 +494,7 @@ it('renders the AI summary + each suggestion once generated', async () => {
   expect(screen.getByText('Watch Groceries')).toBeTruthy();
   expect(screen.getByLabelText('Re-analyse my spending')).toBeTruthy();
   expect(screen.queryByText('Analyse my spending')).toBeNull();
-  expect(screen.getByText(/Re-analysing sends your category spend totals to Anthropic/)).toBeTruthy();
+  expect(screen.getByText(/Uses AI \(Anthropic\)\. Not financial advice\./)).toBeTruthy();
 });
 
 it('keeps the insight visible + swaps the refresh for a spinner while re-running', async () => {
@@ -684,7 +682,8 @@ describe('earned-vs-spent chart — screen gaps (WHIT-312)', () => {
 
 // ABU-61: on "Last cycle" the Earned vs Spent card must not still say "this cycle".
 it('the earned-vs-spent message says "last cycle" after switching to Last cycle', async () => {
-  seedBreakdown({ spend: TWO_ROWS, earned: 3000 });
+  // A deficit, since the surplus line no longer names the cycle.
+  seedBreakdown({ spend: TWO_ROWS, earned: 1 });
   await renderInsights();
   expect(screen.getByTestId('earned-vs-spent-message').props.children).toContain('this cycle');
   await showLastCycle();

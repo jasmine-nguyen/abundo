@@ -119,10 +119,6 @@ export default function MilestoneEdit() {
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
-        <Text style={styles.intro}>
-          Each step should be a lower balance and a later date than the one above it.
-        </Text>
-
         {rows.map((row, index) => (
           <View key={row.id} style={[styles.rowCard, outOfOrder[index] && styles.rowCardWarn]}>
             <View style={styles.rowHead}>

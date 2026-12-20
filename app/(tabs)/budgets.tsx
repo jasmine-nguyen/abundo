@@ -196,7 +196,7 @@ export default function Budgets() {
         >
           {hasSpending ? null : (
             <View style={styles.heroBottom}>
-              <Text style={styles.heroEmpty}>No spending budgets yet. Set one and this shows what's left to spend.</Text>
+              <Text style={styles.heroEmpty}>No budgets yet.</Text>
               {noRows ? (
                 <Pressable testID="budgets-hero-add" onPress={() => router.push('/budget/pick')} style={styles.heroAdd}>
                   <Text style={styles.heroAddText}>Add a spending budget</Text>

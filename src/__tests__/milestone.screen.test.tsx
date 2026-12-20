@@ -50,9 +50,7 @@ it('renders the live balance, the sprint plan, and usable equity', async () => {
   expect(screen.getByText('$596,642')).toBeTruthy();       // hero balance
   expect(screen.getByText('Your payoff plan')).toBeTruthy();
   expect(screen.getByText('Equity for your next place')).toBeTruthy();
-  // The known-state body frames the source as the user's own home (not "the property"),
-  // matching the retitled card. Fail-on-revert to "the property value".
-  expect(screen.getByText(/your LVR × your home's value/)).toBeTruthy();
+  expect(screen.getByText(/Pay down more to unlock more/)).toBeTruthy();
   // Sprint 0 is the next milestone at this balance, so its callout shows.
   expect(screen.getByText('under $544,000')).toBeTruthy();
   // WHIT-216 fail-on-revert: the shared balance pill's "D Mon" label reads the shared MONTHS
@@ -381,7 +379,7 @@ describe('WHIT-459 empty-milestones gaps', () => {
     seedGoal(server, { milestones: [], homeLoan: { balance: 596642.43, asOf: null } });
     await renderWithQueries(<Milestone />);
     expect(screen.getByText('$596,642')).toBeTruthy();                 // live balance still shown
-    expect(screen.getByText(/You haven't set any milestones yet/)).toBeTruthy(); // empty invite
+    expect(screen.getByText(/No milestones yet/)).toBeTruthy(); // empty invite
     expect(screen.queryByText(/milestones reached/)).toBeNull();       // no "N of M" hero line
     expect(screen.queryByText(/target \$/)).toBeNull();                // no heroRowR "target $X"
     expect(screen.queryByText('NEXT MILESTONE')).toBeNull();           // nextMilestone is null

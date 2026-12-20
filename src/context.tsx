@@ -128,7 +128,19 @@ export function cleanName(m: string) { return CLEAN_NAME[m] || m; }
 // map. Single source of truth so the transaction row and the categorize sheets
 // never diverge (the Transaction shape has merchant_name/description, not payee).
 export function merchantLabel(t: Transaction): string {
-  return cleanName(t.merchant_name || t.description || '');
+  return tidyBankText(cleanName(t.merchant_name || t.description || ''));
+}
+
+// Raw all-caps bank text ("OFFICEWORKS 0355 ALTONA") → "Officeworks": drop everything from the
+// first token holding a digit (store #, location, ref), then title-case. Short vowel-less
+// words (KFC, BP) stay upper. Mixed-case names are already clean and pass through.
+export function tidyBankText(m: string): string {
+  if (/[a-z]/.test(m) || !/[A-Z]{4}/.test(m)) return m;
+  const words = m.trim().split(/\s+/);
+  const cut = words.findIndex((w, i) => i > 0 && /\d/.test(w));
+  return (cut > 0 ? words.slice(0, cut) : words)
+    .map((w) => (w.length <= 3 && !/[AEIOU]/.test(w) ? w : w[0] + w.slice(1).toLowerCase()))
+    .join(' ');
 }
 
 // The merchant slice of a description: where the merchant name appears inside the
@@ -2889,7 +2901,7 @@ export function budgetEditInfo(s: BudgetEditInput, categoryId: string) {
     smoothingShown: !isIncome && c?.bucket !== 'Savings',
     smoothingTitle: 'Smoothing',
     smoothingHelp:
-      'Unused budget carries forward for next cycle — great for saving toward a bigger, less-frequent bill. Overspending is paid back from the cycles around it.',
+      'Unspent money rolls over. Overspending evens out across cycles.',
     rolloverOn: existing?.rollover ?? false,
   };
 }

@@ -72,7 +72,7 @@ it("'none': the honest 'won't pay off' nudge, no fabricated date", async () => {
   seedPaydown({ homeLoan: { balance: 900000, asOf: null } }); // payment < interest
   await renderWithQueries(<Mortgage />);
   expect(screen.getByText("Won't pay off at this rate")).toBeTruthy();
-  expect(screen.getByText(/Raising it, even a little/)).toBeTruthy();
+  expect(screen.getByText(/Pay a bit more to cut the balance/)).toBeTruthy();
   expect(screen.queryByText('Mortgage-free')).toBeNull();
 });
 
@@ -85,7 +85,7 @@ it("'none' with a payoff goal date: shows the required repayment, not the static
   expect(screen.getByText("Won't pay off at this rate")).toBeTruthy();
   // The real required-repayment prompt replaces the static "increase your repayment" copy.
   expect(screen.getByText(/To clear it by Jun 2035 you'd need .* more than now\./)).toBeTruthy();
-  expect(screen.queryByText(/Raising it, even a little/)).toBeNull();
+  expect(screen.queryByText(/Pay a bit more to cut the balance/)).toBeNull();
   // WHIT-215: a realistic goal shows NO "too soon" hint.
   expect(screen.queryByTestId('goal-too-aggressive-hint')).toBeNull();
 });
@@ -115,7 +115,7 @@ it("'none' with a too-soon goal date OVER $1M: shows the hint in place of the st
   // The hint replaces BOTH the (suppressed) figure and the generic static copy.
   expect(screen.getByTestId('goal-too-aggressive-hint')).toBeTruthy();
   expect(screen.queryByText(/To clear it by/)).toBeNull();
-  expect(screen.queryByText(/Raising it, even a little/)).toBeNull();
+  expect(screen.queryByText(/Pay a bit more to cut the balance/)).toBeNull();
 });
 
 it("'unready' (balance not loaded): renders NO payoff card at all", async () => {

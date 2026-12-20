@@ -24,7 +24,7 @@ const server = installFakeServer();
 useTestQueryClient();
 
 const INVITE = 'Set your payoff milestones';
-const DETAIL_EMPTY = /You haven't set any milestones yet/;
+const DETAIL_EMPTY = /No milestones yet/;
 const LOAD_ERROR = "Couldn't load your milestones.";
 const HOME_LOAN = { balance: 250000, asOf: '2026-07-04T00:00:00Z' };
 

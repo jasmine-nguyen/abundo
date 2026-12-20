@@ -1,7 +1,7 @@
 // Formatting + label helpers: merchantLabel/cleanName (row + sheet share one
 // display name), the money formatters, and cycleName (Weekly / Fortnightly / Monthly).
 import { describe, it, expect } from '@jest/globals';
-import { cleanName, merchantLabel } from '../context';
+import { cleanName, merchantLabel, tidyBankText } from '../context';
 import { cycleName } from '../payCycle';
 import { fmt, fmt2, fmtBalance, fmtExact, fmtSignedExact, MINUS, fmtCompact, fmtShort, agoLabel, breakdownLineStyle, C } from '../theme';
 import { txn } from './factory';
@@ -19,6 +19,14 @@ describe('cleanName / merchantLabel', () => {
   it('prefers merchant_name, falling back to description', () => {
     expect(merchantLabel(txn({ merchant_name: 'Woolworths', description: 'WOOLWORTHS 123' }))).toBe('Woolworths');
     expect(merchantLabel(txn({ merchant_name: '', description: 'DD *DOORDASH HUTIEUGOO' }))).toBe('DoorDash');
+  });
+
+  it('tidies raw all-caps bank text and leaves clean names alone', () => {
+    expect(tidyBankText('OFFICEWORKS 0355 ALTONA')).toBe('Officeworks');
+    expect(tidyBankText('TAI PHAT ASIAN GROCER')).toBe('Tai Phat Asian Grocer');
+    expect(tidyBankText('KFC')).toBe('KFC');
+    expect(tidyBankText('Bun Bo Hue Dong Ba')).toBe('Bun Bo Hue Dong Ba');
+    expect(merchantLabel(txn({ merchant_name: '', description: 'WOOLWORTHS 1234 SYDNEY' }))).toBe('Woolworths');
   });
 });
 

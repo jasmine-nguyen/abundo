@@ -234,7 +234,7 @@ const EXCLUDE_COPY = {
   },
   in: {
     title: 'Leave this money out',
-    sub: "For a transfer in, not real income or a refund. Won't count toward budgets or insights.",
+    sub: 'Transfer in. Not counted as income or in budgets.',
     hint: "Leaves this money out of budgets and insights",
     note: 'Transfer in. Not counted in budgets or insights.',
   },

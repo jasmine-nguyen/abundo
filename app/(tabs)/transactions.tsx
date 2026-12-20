@@ -238,7 +238,7 @@ export default function Transactions() {
           <EmptyState
             icon={<Glyph name="check" size={32} color={C.good} />}
             title="All caught up"
-            sub="Every transaction is categorised. New ones matching your rules file themselves automatically."
+            sub="All filed. Rules handle new ones."
           />
         )}
 
@@ -251,7 +251,7 @@ export default function Transactions() {
             icon={<Glyph name="search" size={30} color={C.accentSoft} />}
             title={hasMore ? 'More to load' : 'Nothing to show yet'}
             sub={hasMore
-              ? 'Your unfiled charges are further back in history. Keep loading to see them.'
+              ? 'Older unfiled charges. Load more to see them.'
               : 'Pull down to refresh this list.'}
           />
         )}

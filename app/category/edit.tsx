@@ -308,7 +308,7 @@ export default function CategoryEdit() {
 
         <SwitchRow
           title="Transfer, not spending"
-          help="Nothing filed here counts toward budgets or Insights. Use for card repayments, mortgage repayments. Sub-categories aren't included; switch them on separately."
+          help="Not counted in budgets or Insights. For card or loan repayments. Sub-categories need switching on separately."
           value={transfer}
           onValueChange={setTransfer}
         />
