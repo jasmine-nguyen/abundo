@@ -156,7 +156,7 @@ export function CategoryFields({
                   testID={`parent-${p.id}`}
                   disabled={full}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: sel, disabled: full }}
+                  accessibilityState={{ selected: sel }}
                   onPress={() => onParentChange(p.id)}
                   style={[s.chip, { borderColor: sel ? p.color : 'rgba(255,255,255,.07)', backgroundColor: sel ? tint(p.color, 0.14) : unselectedBg, opacity: full ? 0.4 : 1 }]}
                 >

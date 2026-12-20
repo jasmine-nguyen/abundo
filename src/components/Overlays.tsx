@@ -655,7 +655,7 @@ function AddRuleSheet() {
         )}
         {renderValueControl(condition, index)}
         {conditions.length > 1 && (
-          <Pressable testID={`rule-remove-${index}`} onPress={() => removeCondition(index)} hitSlop={{ top: 4, bottom: 25, left: 12, right: 12 }}accessibilityRole="button" accessibilityLabel={`Remove condition ${index + 1}`} style={ruleBuilderStyles.removeRow}>
+          <Pressable testID={`rule-remove-${index}`} onPress={() => removeCondition(index)} hitSlop={{ top: 4, bottom: 25, left: 12, right: 12 }} accessibilityRole="button" accessibilityLabel={`Remove condition ${index + 1}`} style={ruleBuilderStyles.removeRow}>
             <Text style={ruleBuilderStyles.removeText}>Remove</Text>
           </Pressable>
         )}

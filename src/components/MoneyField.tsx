@@ -22,7 +22,6 @@ export function MoneyField({
         <TextInput
           testID={testID}
           accessibilityLabel={label || placeholder}
-          accessibilityHint={hint}
           style={styles.input}
           value={value}
           onChangeText={onChangeText}

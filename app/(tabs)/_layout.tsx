@@ -65,8 +65,7 @@ export function TabBar({ state, emitter, navigateToTab }: Pick<BottomTabBarProps
           const focused = state.index === idx;
           const color = focused ? C.accent : C.textFaint;
           const showUncatDot = meta.name === 'transactions' && hasUncategorized;
-          let a11yLabel: string = meta.label;
-          if (showUncatDot) a11yLabel = `${meta.label}, has uncategorised transactions`;
+          const a11yLabel = showUncatDot ? `${meta.label}, has uncategorised transactions` : meta.label;
           return (
             <Pressable
               key={route.key}
