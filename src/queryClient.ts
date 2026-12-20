@@ -2,7 +2,7 @@
 // piece of the data-loading redesign (see the WHIT-187 epic). A `makeQueryClient()`
 // factory so each test spins a fresh, isolated cache; a module singleton
 // (`queryClient`) mounted once in app/_layout.tsx for the running app.
-import { QueryClient, type QueryFilters, type QueryKey, type Updater } from '@tanstack/react-query';
+import { QueryClient, type Query, type QueryFilters, type QueryKey, type Updater } from '@tanstack/react-query';
 
 // Errors that mean "this session can't make authed reads" — retrying them just
 // hammers a signed-out / locked / expired session. `request()` throws
@@ -38,8 +38,19 @@ export const queryClient = makeQueryClient();
 // queries that held data BEFORE the write (a cold first load, even one the edit seeded, must still
 // land), write, then cancel those still fetching: the cancel reverts to the manual write, so the
 // edit stays. Invalidate them so the next focus/mount re-check reloads what the cancel dropped.
+// A query an edit seeded mid first load stays cold for later writes (a rollback, the post-save
+// swap) until that same first load ends: `coldFirstLoads` remembers the load's promise.
+const coldFirstLoads = new WeakMap<Query, Promise<unknown>>();
+
 function writeThenCancel(filters: QueryFilters, write: () => void): void {
-  const warm = queryClient.getQueryCache().findAll(filters).filter((query) => query.state.data !== undefined);
+  const queries = queryClient.getQueryCache().findAll(filters);
+  const warm = queries.filter((query) =>
+    query.state.data !== undefined && (!query.promise || coldFirstLoads.get(query) !== query.promise));
+  for (const query of queries) {
+    if (query.state.data === undefined && query.state.fetchStatus !== 'idle' && query.promise) {
+      coldFirstLoads.set(query, query.promise);
+    }
+  }
   write();
   for (const query of warm) {
     if (query.state.fetchStatus === 'idle') continue;

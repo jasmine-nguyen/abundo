@@ -216,6 +216,27 @@ it('a create while the goals first load is in flight still shows the server goal
   });
 });
 
+// ABU-35: the save settles BEFORE that first load lands. Its rollback / server-row swap writes to a
+// list the create itself seeded, so it must not stop the first load either.
+it.each([
+  ['fails', false, ['g1']],
+  ['succeeds', true, ['g1', 'new-goal']],
+])('a create that %s while the goals first load is in flight still shows the server goals', async (_label, saves, shown) => {
+  server.seed('/goals', [GOAL_G1]);
+  if (!saves) server.fail('/goals/new-goal', 500);
+  const firstLoad = server.hold('/goals');
+  mintNextGoalId('new-goal');
+  const { result } = await renderHook(
+    () => ({ app: useAppContext(), goals: useGoalsQuery(true) }),
+    { wrapper: queriesAppWrapper },
+  );
+  await act(async () => { await result.current.app.saveGoal(null, NEW_BODY); });
+
+  await act(async () => { firstLoad.release(); });
+  await waitFor(() => expect(queryClient.isFetching({ queryKey: ['goals'] })).toBe(0));
+  expect(result.current.goals.data?.map((g) => g.id)).toEqual(shown);
+});
+
 // [G2] on success the optimistic row is SWAPPED for the server's row (same id) — not left beside it.
 it('create reconciles the optimistic row to the server row by id (no duplicate, server fields win)', async () => {
   // Server echoes the id but returns an authoritative row that DIFFERS from the optimistic one.
