@@ -1,0 +1,19 @@
+{
+  "_comment": "ABU-59 shared parity fixture for what counts as 'uncategorized'. src/__tests__/uncategorizedParity.logic.test.ts (client isUncategorized) and tests/shared/test_uncategorized_parity.py (server rule_engine.is_unfiled_category) both assert their rule reproduces every case, so accidental drift on either side reddens. Covers the category/taxonomy rule only, not the money-out or counts-to-budget gates summarise_uncategorized adds for the Insights slice. Change only on an intentional rule change made to both sides together.",
+  "categories": [
+    { "id": "groceries", "name": "Groceries" },
+    { "id": "coffee", "name": "Coffee" }
+  ],
+  "cases": [
+    { "name": "null category", "transaction": { "category": null }, "uncategorized": true },
+    { "name": "no category key", "transaction": {}, "uncategorized": true },
+    { "name": "raw bank code", "transaction": { "category": "FOOD_AND_DRINK" }, "uncategorized": true },
+    { "name": "deleted category id", "transaction": { "category": "deleted_category" }, "uncategorized": true },
+    { "name": "empty string", "transaction": { "category": "" }, "uncategorized": true },
+    { "name": "category name instead of id", "transaction": { "category": "Groceries" }, "uncategorized": true },
+    { "name": "known category groceries", "transaction": { "category": "groceries" }, "uncategorized": false },
+    { "name": "known category coffee", "transaction": { "category": "coffee" }, "uncategorized": false },
+    { "name": "income", "transaction": { "category": "income" }, "uncategorized": false },
+    { "name": "INCOME in capitals", "transaction": { "category": "INCOME" }, "uncategorized": true }
+  ]
+}
