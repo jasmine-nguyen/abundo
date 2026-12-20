@@ -173,18 +173,19 @@ it('a pasted list near the cap saves up to 20 tags and toasts once', async () =>
 // WHIT-296 — the "Exclude from budgets / Mark as transfer" toggle.
 const withExcluded = (excluded?: boolean) => seedRow({ budget_excluded: excluded });
 
-it('tapping the toggle when off requests exclusion', async () => {
-  withExcluded(undefined);
+// ABU-139 [A3]: each tap offers Undo on the toast, which puts the previous value back.
+it.each([
+  { state: 'off', excluded: undefined, next: true, back: false },
+  { state: 'on', excluded: true, next: false, back: true },
+])('tapping the toggle when $state saves the flip, and Undo puts it back', async ({ excluded, next, back }) => {
+  withExcluded(excluded);
   await draw();
   await fireEvent.press(screen.getByRole('switch', { name: 'Exclude from budgets' }));
-  expect(mockEdit).toHaveBeenCalledWith('t1', { budget_excluded: true });
-});
+  expect(mockEdit).toHaveBeenLastCalledWith('t1', { budget_excluded: next });
 
-it('tapping the toggle when on requests re-inclusion', async () => {
-  withExcluded(true);
-  await draw();
-  await fireEvent.press(screen.getByRole('switch', { name: 'Exclude from budgets' }));
-  expect(mockEdit).toHaveBeenCalledWith('t1', { budget_excluded: false });
+  const action = mockToast.mock.calls.at(-1)?.[1] as { onPress: () => void } | undefined;
+  action!.onPress();
+  expect(mockEdit).toHaveBeenLastCalledWith('t1', { budget_excluded: back });
 });
 
 // WHIT-846: money coming in (a refund or transfer in) gets its own exclude wording; spend keeps

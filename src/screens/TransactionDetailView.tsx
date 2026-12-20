@@ -60,7 +60,8 @@ export function TransactionDetailView({ id, onClose, onOpenTransaction }: {
 
   // ABU-139: once an unfiled charge is filed here, offer the next unfiled one (newest first).
   const wasUnfiled = useRef<boolean | null>(null);
-  if (wasUnfiled.current === null && transaction) wasUnfiled.current = transactionView({ category }, transaction).tappable;
+  // Wait for the categories too: before they load, a filed charge reads as unfiled.
+  if (wasUnfiled.current === null && transaction && !isLoading) wasUnfiled.current = transactionView({ category }, transaction).tappable;
   const nextUnfiled = wasUnfiled.current && view && !view.tappable
     ? transactions
       .filter((t) => t.transaction_id !== id && transactionView({ category }, t).tappable)

@@ -7,7 +7,7 @@ import { it, expect, jest, beforeEach, describe } from '@jest/globals';
 import { routerSpies, setParams, resetRouter } from './support/routerMock';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
-import { txn } from './factory';
+import { txn, blankTxn } from './factory';
 import type { Transaction } from '../types';
 import type { RuleRecord } from '../api';
 
@@ -37,7 +37,8 @@ import { installFakeServer, seedFeedPage } from './support/fakeServer';
 import { useTestQueryClient, renderWithQueries, refreshInAct, WithQueries } from './support/renderWithQueries';
 import { queryClient } from '../queryClient';
 import { transactionsKey } from '../queryKeys';
-import { removeFromAllCopies } from '../transactionCache';
+import { removeFromAllCopies, patchAllCopies } from '../transactionCache';
+import { TransactionDetailView } from '../screens/TransactionDetailView';
 import { COFFEE_RECORD } from './support/categories';
 import { pinToday } from './support/clock';
 import { styleOf, expectScrollEdge, hostsOfType } from './support/layout';
@@ -411,5 +412,49 @@ describe('delete this transaction', () => {
 
     expect(routerSpies.back).toHaveBeenCalledTimes(backs);
     expect(mockApplyTransactionEdit).toHaveBeenCalledTimes(saves);
+  });
+});
+
+// ABU-139: filing an unfiled charge here offers the newest other unfiled charge next.
+describe('Next uncategorised', () => {
+  const fileT1 = () => refreshInAct(() => patchAllCopies((t) => (t.transaction_id === 't1' ? { ...t, category: 'coffee' } : t)));
+
+  beforeEach(() => {
+    seedFeedPage(server, '/transactions/feed', [
+      blankTxn('t1'),
+      blankTxn('t2', { date: '2026-06-20' }),
+      blankTxn('t3', { date: '2026-06-28' }),
+      txn({ transaction_id: 't4', category: 'coffee', date: '2026-06-30' }),
+    ]);
+  });
+
+  // [A7] full screen: hidden until this charge is filed, then opens the newest other unfiled one.
+  it('appears once this charge is filed and opens the newest other unfiled charge', async () => {
+    await draw();
+    expect(screen.queryByTestId('next-uncategorised')).toBeNull();
+    await fileT1();
+    await fireEvent.press(screen.getByTestId('next-uncategorised'));
+    expect(routerSpies.replace).toHaveBeenCalledWith('/transaction/t3');
+  });
+
+  // [A8] in the side pane it opens the next charge in the pane, not a new route.
+  it('in the side pane, opens the next charge in the pane', async () => {
+    const onOpenTransaction = jest.fn();
+    await renderWithQueries(<TransactionDetailView id="t1" onClose={jest.fn()} onOpenTransaction={onOpenTransaction} />);
+    await fileT1();
+    await fireEvent.press(screen.getByTestId('next-uncategorised'));
+    expect(onOpenTransaction).toHaveBeenCalledWith(expect.objectContaining({ transaction_id: 't3' }));
+    expect(routerSpies.replace).not.toHaveBeenCalled();
+  });
+
+  // [A9] a charge that was filed all along never offers it — even when the feed lands before the
+  // categories, so for a moment its category can't be looked up.
+  it('never shows on a charge that was filed all along, even if the categories load after the feed', async () => {
+    setParams({ id: 't4' });
+    const held = server.hold('/categories');
+    await render(<WithQueries><TransactionDetail /></WithQueries>);
+    await refreshInAct(() => held.release());
+    expect(screen.getByText('Cafes & Coffee')).toBeTruthy();
+    expect(screen.queryByTestId('next-uncategorised')).toBeNull();
   });
 });
