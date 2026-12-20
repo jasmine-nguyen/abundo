@@ -14,6 +14,8 @@ jest.mock('../auth', () => require('./support/authMock').authMockModule());
 jest.mock('expo-router', () => require('./support/routerMock').routerMockModule());
 
 import BudgetDetail from '../../app/budget/[id]';
+import { BudgetDetailView } from '../screens/BudgetDetailView';
+import { pullAndSettle } from './support/pull';
 import { resetAuth } from './support/authMock';
 import { installFakeServer } from './support/fakeServer';
 import { renderWithQueries, useTestQueryClient } from './support/renderWithQueries';
@@ -102,5 +104,50 @@ describe('budgetDetailPayCycleError — payCycleError branch (WHIT-72)', () => {
     expect(screen.queryByText('Edit')).toBeNull();                  // the full detail is NOT rendered
     expect(screen.queryByText('RELATED TRANSACTIONS')).toBeNull();
     expect(screen.queryByText('Cafes & Coffee')).toBeNull();
+  });
+});
+
+// ABU-143: the detail page's load states. A failed first load offers Retry (and Retry brings the
+// budget back), a missing budget says so, and a pull refetches the budget.
+describe('budget detail load states (ABU-143)', () => {
+  it('[A6] (P0) a failed first load shows Retry, and Retry loads the budget with its Edit button', async () => {
+    seedDetail({ budget: COFFEE, transactions: [] });
+    server.once('GET', '/budgets', { status: 500 });
+    await renderWithQueries(<BudgetDetail />);
+
+    expect(screen.queryByTestId('budget-detail-edit')).toBeNull();
+    await fireEvent.press(screen.getByTestId('budget-detail-retry'));
+
+    expect(await screen.findByTestId('budget-detail-edit')).toBeTruthy();
+    expect(screen.queryByTestId('budget-detail-error')).toBeNull();
+  });
+
+  it('[A7] (P1) a budget that is not on the server shows not-found, with no Edit', async () => {
+    seedDetail({ budget: COFFEE, transactions: [] });
+    server.seed('/budgets', {});
+    await renderWithQueries(<BudgetDetail />);
+
+    expect(screen.getByTestId('budget-detail-missing')).toBeTruthy();
+    expect(screen.queryByTestId('budget-detail-edit')).toBeNull();
+  });
+
+  it('[A8] (P1) in the wide-screen pane, a failed load keeps the pane open with Retry', async () => {
+    seedDetail({ budget: COFFEE, transactions: [] });
+    server.fail('/budgets', 500);
+    const onClose = jest.fn();
+    await renderWithQueries(<BudgetDetailView id="coffee" onClose={onClose} />);
+
+    expect(screen.getByTestId('budget-detail-retry')).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('[A9] (P1) pulling the page refetches the budget', async () => {
+    seedDetail({ budget: COFFEE, transactions: [] });
+    await renderWithQueries(<BudgetDetail />);
+    const before = server.sent('GET', '/budgets').length;
+
+    await pullAndSettle();
+
+    expect(server.sent('GET', '/budgets').length).toBe(before + 1);
   });
 });
