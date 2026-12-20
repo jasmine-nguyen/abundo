@@ -19,6 +19,7 @@ import { ChatSheet } from '../src/chat/ChatSheet';
 import { registerForPushNotificationsAsync, registerPushTokenRotation } from '../src/push';
 import { AuthGate } from '../src/AuthGate';
 import { NotificationRouter } from '../src/components/NotificationRouter';
+import { WidgetSync } from '../src/hooks/useWidgetSync';
 import { useReduceMotion } from '../src/motion/useReduceMotion';
 import { useIsAuthed } from '../src/queries';
 import { stackScreenLayout } from '../src/components/ReadableColumn';
@@ -105,6 +106,8 @@ export default function RootLayout() {
       {/* Deep-links a notification tap to its screen (WHIT-321). Inside the router tree
           so useRouter/useRootNavigationState resolve; renders nothing. */}
       <NotificationRouter />
+      {/* Keeps the iOS Home Screen and Lock Screen widgets in step with the Budgets data (ABU-138). Renders nothing. */}
+      <WidgetSync />
     </View>
   );
 

@@ -17,6 +17,26 @@
         }
       ],
       "expo-sharing",
+      [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "BudgetWidget",
+              "displayName": "Abundo",
+              "description": "Money left this pay cycle",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "accessoryInline"
+                ],
+                "initialLayout": "./src/widgets/BudgetWidget.tsx"
+              }
+            }
+          ]
+        }
+      ],
       "./plugins/withPodDeploymentTarget"
     ],
     "name": "Abundo",

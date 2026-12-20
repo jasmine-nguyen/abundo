@@ -25,6 +25,7 @@ jest.mock('../chat/ChatContext', () => require('./support/rootLayoutMock').chatP
 jest.mock('../chat/ChatSheet', () => require('./support/rootLayoutMock').chatSheetMock());
 jest.mock('../components/Overlays', () => require('./support/rootLayoutMock').overlaysMock());
 jest.mock('../components/NotificationRouter', () => require('./support/rootLayoutMock').notificationRouterMock());
+jest.mock('../hooks/useWidgetSync', () => require('./support/rootLayoutMock').widgetSyncMock());
 
 import RootLayout from '../../app/_layout';
 

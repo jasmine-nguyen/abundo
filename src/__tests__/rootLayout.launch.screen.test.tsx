@@ -41,6 +41,7 @@ jest.mock('../chat/ChatSheet', () => require('./support/rootLayoutMock').chatShe
 jest.mock('../context', () => require('./support/rootLayoutMock').appProviderMock());
 jest.mock('../components/Overlays', () => require('./support/rootLayoutMock').overlaysMock());
 jest.mock('../components/NotificationRouter', () => require('./support/rootLayoutMock').notificationRouterMock());
+jest.mock('../hooks/useWidgetSync', () => require('./support/rootLayoutMock').widgetSyncMock());
 
 import { Platform } from 'react-native';
 import RootLayout from '../../app/_layout';
