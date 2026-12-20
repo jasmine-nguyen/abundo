@@ -71,7 +71,7 @@ export function AiCoachCard({ style }: { style?: StyleProp<ViewStyle> }) {
               ? <ActivityIndicator testID="ai-refresh-busy" size="small" color={C.accentSoft} accessibilityLabel="Re-analysing your spending" />
               : <Pressable
                   onPress={() => generate(goal)}
-                  hitSlop={10}
+                  hitSlop={14}
                   accessibilityRole="button"
                   accessibilityLabel="Re-analyse my spending"
                 >

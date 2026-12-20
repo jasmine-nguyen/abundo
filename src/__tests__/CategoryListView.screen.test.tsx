@@ -8,7 +8,8 @@ import { installFakeServer } from './support/fakeServer';
 import { renderWithQueries, useTestQueryClient } from './support/renderWithQueries';
 import { resetAuth } from './support/authMock';
 import { resetRouter, routerSpies } from './support/routerMock';
-import { COFFEE_RECORD, LATTE } from './support/categories';
+import { COFFEE_RECORD, LATTE, GROCERIES_RECORD } from './support/categories';
+import { pullAndSettle } from './support/pull';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
 jest.mock('expo-router', () => require('./support/routerMock').routerMockModule());
@@ -46,4 +47,14 @@ it('a subcategory folds under its parent and opens its own spending page', async
   await fireEvent.press(screen.getByTestId(`category-list-row-toggle-${COFFEE_RECORD.id}`));
   expect(screen.queryByText(LATTE.name)).toBeNull();
   expect(screen.getByText(COFFEE_RECORD.name)).toBeTruthy();
+});
+
+// [A3] (P0) ABU-144: pulling down reloads the list, so a category added elsewhere appears.
+it('pulling down reloads the categories, showing one added elsewhere', async () => {
+  await renderWithQueries(<CategoryListView />);
+  expect(screen.queryByText(GROCERIES_RECORD.name)).toBeNull();
+
+  server.seed('/categories', [COFFEE_RECORD, LATTE, GROCERIES_RECORD]);
+  await pullAndSettle();
+  expect(await screen.findByText(GROCERIES_RECORD.name)).toBeTruthy();
 });

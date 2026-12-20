@@ -150,6 +150,7 @@ export default function Goals() {
               line are just different bodies + card style off mortgageRich. */}
           <Pressable
             testID="mortgage-link"
+            accessibilityRole="button"
             accessibilityState={{ selected: mortgageSelected }}
             onPress={() => pane.open(MORTGAGE_PANE)}
             style={({ pressed }) => [mortgageRich ? styles.mortgageCardRich : styles.mortgageCardPlain, pressed && PRESSED]}
@@ -205,7 +206,7 @@ export default function Goals() {
               <Text testID="goals-empty-hint" style={styles.emptyHint}>
                 Add a savings target or another debt to track.
               </Text>
-              <Pressable testID="add-goal-cta" onPress={() => router.push('/goal/edit')} style={styles.addGoal}>
+              <Pressable testID="add-goal-cta" accessibilityRole="button" onPress={() => router.push('/goal/edit')} style={styles.addGoal}>
                 <Glyph name="plus" size={18} color={C.accentSoft} />
                 <Text style={styles.addGoalText}>Add a goal</Text>
               </Pressable>
@@ -218,6 +219,7 @@ export default function Goals() {
                 <Pressable
                   key={goal.id}
                   testID={`goal-card-${goal.id}`}
+                  accessibilityRole="button"
                   accessibilityState={{ selected }}
                   onPress={() => pane.open(goal.id)}
                   style={({ pressed }) => [styles.goalCard, selected && styles.selected, pressed && PRESSED]}

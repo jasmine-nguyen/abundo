@@ -30,7 +30,7 @@ export function CategoryTree({ categories, onPick, testID, trailing }: {
             key={c.id}
             style={[pickStyles.pickRow, depth > 0 && { marginLeft: depth * 18, borderLeftWidth: 2, borderLeftColor: c.color, paddingLeft: 11 }]}
           >
-            <Pressable testID={testID} onPress={() => onPick(c.id)} style={pickStyles.pickNameHit}>
+            <Pressable testID={testID} accessibilityRole="button" onPress={() => onPick(c.id)} style={pickStyles.pickNameHit}>
               <View style={[pickStyles.pickChip, { backgroundColor: tint(c.color, 0.15) }]}>
                 <Icon name={c.icon} size={19} color={c.color} />
               </View>

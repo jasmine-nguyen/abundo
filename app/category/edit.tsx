@@ -298,6 +298,8 @@ export default function CategoryEdit() {
                     <Pressable
                       key={c.id}
                       testID={`attachChild-${c.id}`}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: sel }}
                       onPress={() => setAttachIds((prev) => (sel ? prev.filter((x) => x !== c.id) : [...prev, c.id]))}
                       style={[styles.bucketBtn, { borderColor: sel ? c.color : 'rgba(255,255,255,.07)', backgroundColor: sel ? tint(c.color, 0.14) : C.card }]}
                     >
@@ -312,6 +314,8 @@ export default function CategoryEdit() {
                 {newChildren.map((nc, i) => (
                   <Pressable
                     key={`new-${i}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${nc.name}`}
                     onPress={() => setNewChildren((prev) => prev.filter((_, j) => j !== i))}
                     style={[styles.bucketBtn, { borderColor: C.accent, backgroundColor: tint(C.accentAlt, 0.14) }]}
                   >
@@ -332,7 +336,7 @@ export default function CategoryEdit() {
               </View>
             ) : (
               canAddNewChild && (
-                <Pressable onPress={() => setAddingChild(true)} style={styles.addChildBtn}>
+                <Pressable onPress={() => setAddingChild(true)} accessibilityRole="button" style={styles.addChildBtn}>
                   <Text style={styles.addChildText}>＋ New sub-category</Text>
                 </Pressable>
               )
@@ -347,7 +351,7 @@ export default function CategoryEdit() {
           onValueChange={setTransfer}
         />
 
-        <Pressable onPress={save} style={[styles.saveBtn, { backgroundColor: canSave ? C.accent : tint(C.accentAlt, 0.25) }]}>
+        <Pressable onPress={save} accessibilityRole="button" style={[styles.saveBtn, { backgroundColor: canSave ? C.accent : tint(C.accentAlt, 0.25) }]}>
           <Text style={[styles.saveText, { color: canSave ? C.accentInk : '#6a6a90' }]}>Save category</Text>
         </Pressable>
         {categoryId && <DeleteLink testID="category-delete" label="Delete category" onPress={onDelete} />}

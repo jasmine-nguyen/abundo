@@ -210,7 +210,7 @@ function LoanForm({ facts: f, lastRepayment, scrollProps, onClose }: {
 
       <MoneyField label={LABELS.depositTarget} placeholder="e.g. 100000" prefix="$" value={depositTarget} onChangeText={setDepositTarget} {...loanLook} />
 
-      <Pressable onPress={() => runSave(onSave)}disabled={saving} style={[styles.save, saving && { opacity: 0.6 }]}>
+      <Pressable onPress={() => runSave(onSave)} disabled={saving} accessibilityRole="button" style={[styles.save, saving && { opacity: 0.6 }]}>
         <Text style={styles.saveText}>{saving ? 'Saving…' : 'Save loan details'}</Text>
       </Pressable>
     </ScrollView>

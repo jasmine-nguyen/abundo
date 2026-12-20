@@ -64,6 +64,7 @@ function TransactionRowView({ t, category, selectable = false, selected = false,
       )}
       <Pressable
         onPress={onPress}
+        accessibilityRole="button"
         // ABU-139: long-press re-files any row straight from the list, filed or not.
         onLongPress={selectable ? undefined : () => s.openPicker(t.transaction_id)}
         // In selection mode the labelled checkbox is the SOLE accessibility target for the row —

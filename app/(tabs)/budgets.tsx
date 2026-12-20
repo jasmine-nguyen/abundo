@@ -54,7 +54,7 @@ function RowHeader({ b }: { b: BudgetView }) {
 function BudgetRow({ b, selected, onOpen }: { b: BudgetView; selected: boolean; onOpen: (b: BudgetView) => void }) {
   const note = b.note ? <Text testID={`budget-row-note-${b.id}`} style={styles.note} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{b.note}</Text> : null;
   return (
-    <Pressable testID={`budget-row-${b.id}`} accessibilityState={{ selected }} onPress={() => onOpen(b)} style={({ pressed }) => [styles.row, selected && styles.rowSelected, b.depth > 0 && { marginLeft: b.depth * 18, borderLeftWidth: 2, borderLeftColor: b.color }, pressed && PRESSED]}>
+    <Pressable testID={`budget-row-${b.id}`} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => onOpen(b)} style={({ pressed }) => [styles.row, selected && styles.rowSelected, b.depth > 0 && { marginLeft: b.depth * 18, borderLeftWidth: 2, borderLeftColor: b.color }, pressed && PRESSED]}>
       <RowHeader b={b} />
       {/* WHIT-730: nothing spent yet → a slim row with no bar or pace line, so active budgets stand out.
           ABU-122: an untargeted sub-row has no target to draw a bar against, so it's always slim. */}
@@ -196,7 +196,7 @@ export default function Budgets() {
           {hasSpending ? null : (
             <View style={styles.heroBottom}>
               <Text style={styles.heroEmpty}>No spending budgets yet.</Text>
-              <Pressable testID="budgets-hero-add" onPress={() => router.push('/budget/pick')} style={styles.heroAdd}>
+              <Pressable testID="budgets-hero-add" accessibilityRole="button" onPress={() => router.push('/budget/pick')} style={styles.heroAdd}>
                 <Text style={styles.heroAddText}>Add a spending budget</Text>
               </Pressable>
             </View>

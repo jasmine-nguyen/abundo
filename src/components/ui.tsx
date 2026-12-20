@@ -158,7 +158,12 @@ export function BudgetBar({
 // Plain progress bar with a gradient-ish single fill colour.
 export function Bar({ pct, color, track = C.progressTrack, height = 10, markers }: { pct: number; color: string; track?: string; height?: number; markers?: { pct: number; reached: boolean }[] }) {
   const fill = (
-    <View style={{ height, borderRadius: height * 0.6, backgroundColor: track, overflow: 'hidden' }}>
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.min(100, Math.max(0, pct))) }}
+      style={{ height, borderRadius: height * 0.6, backgroundColor: track, overflow: 'hidden' }}
+    >
       <View style={{ height: '100%', width: `${pct}%`, backgroundColor: color, borderRadius: height * 0.6 }} />
     </View>
   );
@@ -227,6 +232,7 @@ export function SwitchRow({ title, help, value, onValueChange, disabled = false 
         <Text style={styles.switchHelp}>{help}</Text>
       </View>
       <Switch
+        accessibilityLabel={title}
         value={value}
         onValueChange={onValueChange}
         disabled={disabled}

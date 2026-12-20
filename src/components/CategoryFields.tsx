@@ -1,6 +1,6 @@
 import { View, Text, Pressable, StyleSheet, TextInput, ScrollView } from 'react-native';
 import { C, FONT, tint } from '../theme';
-import { Icon, ICON_KEYS } from '../icons';
+import { Icon, ICON_KEYS, iconChoiceA11y } from '../icons';
 import { BUCKETS, eligibleParents, childCount, MAX_CHILDREN_PER_CATEGORY } from '../context';
 import type { Bucket, Category } from '../types';
 import { BUCKET_COLOR } from '../categoryColors';
@@ -79,6 +79,7 @@ export function CategoryFields({
       <Pressable
         key={k}
         testID={`icon-${k}`}
+        {...iconChoiceA11y(k, sel)}
         onPress={() => onIconChange(k)}
         style={[s.iconBtn, { borderColor: sel ? C.accent : 'rgba(255,255,255,.07)', backgroundColor: sel ? tint(C.accentAlt, 0.14) : unselectedBg }]}
       >
@@ -118,6 +119,8 @@ export function CategoryFields({
               return (
                 <Pressable
                   key={bk}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: sel }}
                   onPress={() => onBucketChange(bk)}
                   style={[s.chip, { borderColor: sel ? col : 'rgba(255,255,255,.07)', backgroundColor: sel ? tint(col, 0.14) : unselectedBg }]}
                 >
@@ -134,6 +137,8 @@ export function CategoryFields({
           <Text style={s.label}>PARENT (OPTIONAL)</Text>
           <View style={s.row}>
             <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: parent === null }}
               onPress={() => onParentChange(null)}
               style={[s.chip, { borderColor: parent === null ? C.accent : 'rgba(255,255,255,.07)', backgroundColor: parent === null ? tint(C.accentAlt, 0.14) : unselectedBg }]}
             >
@@ -150,6 +155,8 @@ export function CategoryFields({
                   key={p.id}
                   testID={`parent-${p.id}`}
                   disabled={full}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: sel }}
                   onPress={() => onParentChange(p.id)}
                   style={[s.chip, { borderColor: sel ? p.color : 'rgba(255,255,255,.07)', backgroundColor: sel ? tint(p.color, 0.14) : unselectedBg, opacity: full ? 0.4 : 1 }]}
                 >

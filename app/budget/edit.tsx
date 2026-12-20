@@ -138,7 +138,7 @@ export default function BudgetEdit() {
           />
         )}
 
-        <Pressable onPress={save} disabled={!canSave} accessibilityState={{ disabled: !canSave }} style={[styles.saveBtn, { backgroundColor: canSave ? C.accent : tint(C.accentAlt, 0.25) }]}>
+        <Pressable onPress={save} disabled={!canSave} accessibilityRole="button" accessibilityState={{ disabled: !canSave }} style={[styles.saveBtn, { backgroundColor: canSave ? C.accent : tint(C.accentAlt, 0.25) }]}>
           <Text style={[styles.saveText, { color: canSave ? C.accentInk : '#6a6a90' }]}>{info.saveText}</Text>
         </Pressable>
       </ScrollView>

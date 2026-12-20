@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, SectionList, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, StyleSheet, SectionList, ActivityIndicator, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { C, FONT, tint } from '../theme';
@@ -11,6 +11,7 @@ import { useRulesScreenData, useCategories } from '../queries';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { Header } from '../components/Header';
 import { useScrollEdge } from '../hooks/useScrollEdge';
+import { usePullToRefresh } from '../hooks/usePullToRefresh';
 import { usePageSidePadding } from '../hooks/useHeaderSidePadding';
 import { SearchField } from '../components/SearchField';
 import { RetryButton, HeaderIconButton } from '../components/ui';
@@ -31,6 +32,7 @@ export function RulesView({ onClose }: { onClose?: () => void }) {
   const { rules, isLoading, isError, refetch, refetchStale } = useRulesScreenData();
   const { categories } = useCategories();
   useFocusEffect(useCallback(() => { refetchStale(); }, [refetchStale]));
+  const { pulling, onRefresh } = usePullToRefresh(refetch);
 
   // `query` drives the text box live (instant keystrokes + clear button + the box's own
   // visibility); its debounced copy drives the filter so a burst of typing recomputes once.
@@ -73,7 +75,7 @@ export function RulesView({ onClose }: { onClose?: () => void }) {
   );
 
   const footer = (
-    <Pressable onPress={() => s.setSheet({ mode: 'addrule' })} style={styles.newRuleBtn}>
+    <Pressable onPress={() => s.setSheet({ mode: 'addrule' })} accessibilityRole="button" style={styles.newRuleBtn}>
       <Glyph name="plus" size={18} color={C.accentSoft} />
       <Text style={styles.newRuleText}>Add a rule</Text>
     </Pressable>
@@ -172,6 +174,7 @@ export function RulesView({ onClose }: { onClose?: () => void }) {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         stickySectionHeadersEnabled={false}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.accent} />}
       />
     </View>
   );
