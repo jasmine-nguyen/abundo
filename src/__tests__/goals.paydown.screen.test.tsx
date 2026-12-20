@@ -73,7 +73,7 @@ it("'none': the honest 'won't pay off' nudge, no fabricated date", async () => {
   await renderWithQueries(<Mortgage />);
   expect(screen.getByText("Won't pay off at this rate")).toBeTruthy();
   expect(screen.getByText(/Pay a bit more to cut the balance/)).toBeTruthy();
-  expect(screen.queryByText('Mortgage-free')).toBeNull();
+  expect(screen.queryByText('Home loan paid off')).toBeNull();
 });
 
 it("'none' with a payoff goal date: shows the required repayment, not the static nudge (WHIT-126)", async () => {
@@ -121,7 +121,7 @@ it("'none' with a too-soon goal date OVER $1M: shows the hint in place of the st
 it("'unready' (balance not loaded): renders NO payoff card at all", async () => {
   seedPaydown({ homeLoan: { balance: null, asOf: null } });
   await renderWithQueries(<Mortgage />);
-  expect(screen.queryByText('Mortgage-free')).toBeNull();
+  expect(screen.queryByText('Home loan paid off')).toBeNull();
   expect(screen.queryByText("Won't pay off at this rate")).toBeNull();
   expect(screen.queryByText("Interest you'll dodge")).toBeNull();
 });

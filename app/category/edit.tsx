@@ -104,6 +104,16 @@ export default function CategoryEdit() {
     });
   }, [bucket, parent, categories, categoryId]);
 
+  // A bucket change drops the parent and attach picks that can't share it (the effects above);
+  // say so, so they don't just vanish.
+  const [bucketNotice, setBucketNotice] = useState(false);
+  const changeBucket = (next: Bucket) => {
+    const nextParent = eligibleParent(parent, next);
+    const okIds = new Set(eligibleChildren(categories, categoryId ?? null, nextParent, next).map((c) => c.id));
+    setBucketNotice(nextParent !== parent || attachIds.some((id) => !okIds.has(id)));
+    setBucket(next);
+  };
+
   const color = existing?.color ?? C.accent;
   const [submitting, setSubmitting] = useState(false);
   // Block save while editing a category whose taxonomy hasn't loaded yet — otherwise a save
@@ -255,7 +265,7 @@ export default function CategoryEdit() {
           onNameChange={setName}
           namePlaceholder="e.g. Coffee runs"
           bucket={bucket}
-          onBucketChange={setBucket}
+          onBucketChange={changeBucket}
           icon={icon}
           onIconChange={setIcon}
           parent={parent}
@@ -266,6 +276,11 @@ export default function CategoryEdit() {
           heldParentId={existing?.parent ?? null}
           noneLabel="None (top-level)"
         />
+        {bucketNotice && (
+          <Text style={[styles.subHint, { color: C.warn, marginTop: 8 }]} accessibilityLiveRegion="polite">
+            Changing the bucket cleared the parent / sub-category picks — they must share its bucket.
+          </Text>
+        )}
 
         {/* WHIT-237: nest existing categories under this one, and/or create new subs inline. */}
         {(attachCandidates.length > 0 || canAddNewChild || currentChildren.length > 0 || newChildren.length > 0) && (

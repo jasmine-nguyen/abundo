@@ -128,8 +128,16 @@ it('blocks an incomplete save with a toast and no API call', async () => {
   await startTaps(screen.getByText('Save loan details'));
 
   expect(saveLoanFacts).not.toHaveBeenCalled();
-  expect(showToast).toHaveBeenCalled();
+  expect(showToast).toHaveBeenCalledWith('Enter the property value.'); // names the missing field
   expect(routerSpies.back).not.toHaveBeenCalled();
+});
+
+it('a new loan starts at 80% lent and a blank extra repayment saves as none', async () => {
+  const { saveLoanFacts } = mountSpies();
+  await renderLoaded(<Loan />);
+  await fillLoanForm({ orig: '600000', home: '770000', rate: '5.74', base: '1240' });
+  await startTaps(screen.getByText('Save loan details'));
+  expect(saveLoanFacts).toHaveBeenCalledWith(expect.objectContaining({ lvr: 0.8, extra: 0 }));
 });
 
 // ===== WHIT-378 (folded from loanDepositTargetGaps.screen.test.tsx) =====
