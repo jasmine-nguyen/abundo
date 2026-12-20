@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Modal, ScrollView, TextInput, Animated, GestureResponderEvent, KeyboardAvoidingView, Platform, ActivityIndicator, StyleProp, ViewStyle } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Modal, ScrollView, TextInput, Animated, GestureResponderEvent, KeyboardAvoidingView, Platform, AccessibilityInfo, ActivityIndicator, StyleProp, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, FONT, tint, fmt2 } from '../theme';
 import { Icon, Glyph } from '../icons';
@@ -45,13 +45,20 @@ export function Overlays() {
 }
 
 function Toast() {
-  const { toast } = useAppContext();
+  const { toast, toastAction } = useAppContext();
   const insets = useSafeAreaInsets();
+  // iOS VoiceOver ignores the live region below, so read each new toast out loud there.
+  useEffect(() => { if (toast && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(toast); }, [toast]);
   if (!toast) return null;
   return (
-    <View pointerEvents="none" style={[styles.toastWrap, { bottom: insets.bottom + 96 }]}>
-      <View style={styles.toast}>
-        <Text style={styles.toastText}>{toast}</Text>
+    <View pointerEvents={toastAction ? 'box-none' : 'none'} style={[styles.toastWrap, { bottom: insets.bottom + 96 }]}>
+      <View style={[styles.toast, toastAction && styles.toastWithAction]}>
+        <Text style={styles.toastText} accessibilityLiveRegion="polite">{toast}</Text>
+        {toastAction && (
+          <Pressable testID="toast-action" onPress={toastAction.onPress} accessibilityRole="button" accessibilityLabel={toastAction.label} hitSlop={12}>
+            <Text style={styles.toastActionText}>{toastAction.label}</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -277,7 +284,7 @@ function PickerSheet() {
       {!isMany && <Text style={styles.sheetAmount}>{fmt2(tx!.amount)}</Text>}
       <ScrollView style={{ maxHeight: 340, marginTop: 12 }}>
         {/* WHIT-238: make a category on the spot rather than round-tripping to Settings. */}
-        <Pressable testID="pickerNewCategory" onPress={() => setCreating(true)} style={pickStyles.pickRow}>
+        <Pressable testID="pickerNewCategory" accessibilityRole="button" onPress={() => setCreating(true)} style={pickStyles.pickRow}>
           <View style={[pickStyles.pickChip, { backgroundColor: tint(C.accentAlt, 0.14) }]}>
             <Glyph name="plus" size={18} color={C.accent} />
           </View>
@@ -391,6 +398,9 @@ function RulePill({ label, selected, onPress, testID }: { label: string; selecte
   return (
     <Pressable
       testID={testID}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      hitSlop={{ top: 7, bottom: 7 }}
       onPress={onPress}
       style={[ruleBuilderStyles.pill, { backgroundColor: selected ? tint(C.accentAlt, 0.14) : C.card, borderColor: selected ? C.accent : C.hairline }]}
     >
@@ -648,7 +658,7 @@ function AddRuleSheet() {
         )}
         {renderValueControl(condition, index)}
         {conditions.length > 1 && (
-          <Pressable testID={`rule-remove-${index}`} onPress={() => removeCondition(index)} style={ruleBuilderStyles.removeRow}>
+          <Pressable testID={`rule-remove-${index}`} onPress={() => removeCondition(index)} hitSlop={{ top: 4, bottom: 25, left: 12, right: 12 }} accessibilityRole="button" accessibilityLabel={`Remove condition ${index + 1}`} style={ruleBuilderStyles.removeRow}>
             <Text style={ruleBuilderStyles.removeText}>Remove</Text>
           </Pressable>
         )}
@@ -686,6 +696,9 @@ function AddRuleSheet() {
             return (
               <Pressable
                 key={c.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: sel }}
+                hitSlop={{ top: 6, bottom: 6 }}
                 onPress={() => setCategoryId(c.id)}
                 style={[styles.ruleCatPill, { backgroundColor: sel ? tint(c.color, 0.14) : C.cardAlt, borderColor: sel ? c.color : 'rgba(255,255,255,.06)' }]}
               >
@@ -699,6 +712,8 @@ function AddRuleSheet() {
       <Pressable
         onPress={() => setBudgetExcluded(!budgetExcluded)}
         testID="rule-budget-excluded"
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: budgetExcluded }}
         style={[styles.cycleRow, { marginTop: 14, backgroundColor: budgetExcluded ? tint(C.accentAlt, 0.14) : C.cardAlt, borderColor: budgetExcluded ? C.accent : C.hairline }]}
       >
         <Text style={[styles.cycleText, { color: budgetExcluded ? C.accentSofter : C.textMid }]}>Keep out of budget</Text>
@@ -709,6 +724,7 @@ function AddRuleSheet() {
         <Pressable
           onPress={submit}
           testID="rule-submit"
+          accessibilityRole="button"
           style={[styles.btn, { marginTop: 16, backgroundColor: canSave ? C.accent : tint(C.accentAlt, 0.25) }]}
         >
           <Text style={[styles.btnPrimaryText, { color: canSave ? C.accentInk : C.textDisabled }]}>{editing ? 'Update rule' : 'Add rule'}</Text>
@@ -742,6 +758,8 @@ function PayCycleSheet() {
           return (
             <Pressable
               key={o.len}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: sel }}
               onPress={() => s.setPayCycleLength(o.len)}
               style={[styles.cycleRow, { backgroundColor: sel ? tint(C.accentAlt, 0.14) : C.cardAlt, borderColor: sel ? C.accent : 'rgba(255,255,255,.07)' }]}
             >
@@ -871,7 +889,7 @@ function GoalBalanceSheet() {
         <NativeDateField value={asOf} onChange={(iso) => { if (iso) setAsOf(iso); }} maximumDate={today} alwaysShowPillIOS />
       </View>
 
-      <Pressable testID="goal-balance-save" onPress={() => runSave(onSave)} disabled={saving} style={[styles.btn, styles.btnPrimary, { marginTop: 16 }, saving && { opacity: 0.6 }]}>
+      <Pressable testID="goal-balance-save" accessibilityRole="button" onPress={() => runSave(onSave)} disabled={saving} style={[styles.btn, styles.btnPrimary, { marginTop: 16 }, saving && { opacity: 0.6 }]}>
         <Text style={styles.btnPrimaryText}>{saving ? 'Saving…' : 'Save balance'}</Text>
       </Pressable>
     </View>
@@ -1257,7 +1275,7 @@ function FileByShopListSheet() {
   if (selectedGroup) {
     return (
       <View>
-        <Pressable testID="file-by-shop-back" onPress={() => setSelectedGroup(null)} hitSlop={8} style={styles.sheetBack}>
+        <Pressable testID="file-by-shop-back" onPress={() => setSelectedGroup(null)} hitSlop={12} accessibilityRole="button" style={styles.sheetBack}>
           <Glyph name="back" size={15} color={C.textMid} />
           <Text style={styles.sheetBackText}>All shops</Text>
         </Pressable>
@@ -1292,6 +1310,7 @@ function FileByShopListSheet() {
               <Pressable
                 key={`suggestion:${suggestion.rulePattern}`}
                 testID="filing-suggestion"
+                accessibilityRole="button"
                 onPress={() => s.setSheet({ mode: 'addRuleConfirm', pattern: suggestion.rulePattern, categoryId: suggestion.categoryId, budgetExcluded: false })}
                 style={pickStyles.pickRow}
               >
@@ -1317,6 +1336,7 @@ function FileByShopListSheet() {
           <Pressable
             key={group.rulePattern}
             testID="file-by-shop-group"
+            accessibilityRole="button"
             onPress={() => setSelectedGroup(group)}
             style={pickStyles.pickRow}
           >
@@ -1753,7 +1773,7 @@ function SheetButton({ label, onPress, testID, primary = false, style }: {
   style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <Pressable testID={testID} onPress={onPress} style={[styles.btn, primary ? styles.btnPrimary : styles.btnGhost, style]}>
+    <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={[styles.btn, primary ? styles.btnPrimary : styles.btnGhost, style]}>
       <Text style={primary ? styles.btnPrimaryText : styles.btnGhostText}>{label}</Text>
     </Pressable>
   );
@@ -1887,6 +1907,8 @@ const styles = StyleSheet.create({
   toastWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: 200 },
   toast: { maxWidth: '88%', backgroundColor: C.toast, borderWidth: 1, borderColor: C.borderLight, paddingVertical: 11, paddingHorizontal: 16, borderRadius: 14 },
   toastText: { fontFamily: FONT.body, color: C.textBright, fontSize: 13.5, textAlign: 'center' },
+  toastWithAction: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  toastActionText: { fontFamily: FONT.body, color: C.accentSoft, fontSize: 13.5, fontWeight: '700' },
   // sheet
   scrim: { flex: 1, backgroundColor: C.scrim, justifyContent: 'flex-end', alignItems: 'center' },
   // Wraps the sheet so the spring transform (translateY) doesn't disturb its bottom-anchored,

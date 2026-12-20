@@ -259,29 +259,6 @@ class TransactionRepository(RepositoryBase):
                 synced[account_id] = int(item["synced_at"])
         return synced
 
-    def update_transaction_category(self, pk: str, sk: str, category: str) -> bool:
-        """Sets a transaction's category and recomputes counts_to_budget (ABU-31), leaving
-        all other attributes intact.
-
-        The attribute_exists(pk) guard makes the write conditional on the row still
-        existing: get_transaction_keys_by_id and this update are not atomic, so a
-        row deleted in between yields ConditionalCheckFailedException, which we
-        surface as False (a 404 for the caller) rather than a 500.
-        """
-        # Filing by hand clears any rule stamp (WHIT-536) — REMOVE of an absent
-        # attribute is a harmless no-op on a never-stamped row.
-        expression, names, values = update_expression(
-            {"category": category, "counts_to_budget": _counts_to_budget(pk, category)},
-            ["filed_by_rule"],
-        )
-        return conditional_write("write", lambda: self._get_table().update_item(
-            Key={"pk": pk, "sk": sk},
-            UpdateExpression=expression,
-            ExpressionAttributeNames=names,
-            ExpressionAttributeValues=values,
-            ConditionExpression="attribute_exists(pk)",
-        ))
-
     def update_transaction_category_if_unchanged(
         self, pk: str, sk: str, category: str, expected_category: Optional[str],
         filed_by_rule: Optional[str] = None, budget_excluded: bool = False,
@@ -352,7 +329,7 @@ class TransactionRepository(RepositoryBase):
 
         Used when a rule is deleted (undo its fills) and when an edited rule no longer matches a
         charge it used to file. Conditioning on the STAMP — not the category — is the tap-wins
-        guard: a manual file REMOVEs the stamp (update_transaction_category / _fields, WHIT-536),
+        guard: a manual file REMOVEs the stamp (update_transaction_fields, WHIT-536),
         so a charge the user has since hand-filed no longer carries `rule_id`, the condition fails,
         and their choice stands untouched. Returns False on that mismatch and on a vanished row (a
         best-effort no-op the caller can skip), True when the fill was cleared.
@@ -472,41 +449,40 @@ class TransactionRepository(RepositoryBase):
 
         return conditional_write("write", lambda: self._get_table().update_item(**update_kwargs))
 
-    def update_transaction_categories(
-        self, updates: list[dict[str, str]]
-    ) -> list[dict[str, str]]:
-        """Set the category on many transactions, best-effort (WHIT-70).
+    def update_transactions_fields(self, updates: list[dict]) -> list[dict[str, str]]:
+        """Set user-editable fields on many transactions, best-effort (WHIT-70, ABU-139).
 
-        Each update is {"id", "category", "account_id"?}. Applied INDEPENDENTLY, so
-        one unknown or vanished id yields a per-item "not_found" rather than failing
-        the whole batch. With an account_id the row's keys are built directly and
-        the GSI lookup is skipped; a direct miss (or no account_id) falls back to
-        the GSI lookup, then a conditional update. Items run in parallel; returns
-        [{"id", "status"}] in input order, status ∈ {"updated", "not_found"}.
-        Duplicate ids in one batch have no defined winner (the app sends one
-        category per batch). The first non-conditional error is re-raised as
-        DatabaseError; queued items are cancelled, in-flight ones finish, so some
-        rows may already be saved. Partial UpdateItems (not batch_writer, which is
-        put-only and would overwrite the whole row; not transact_write_items, whose
-        all-or-nothing would let one stale id sink the entire sweep).
+        Each update is {"id", "account_id"?, "category"?, "tags"?, "budget_excluded"?};
+        only the fields present are written (see update_transaction_fields). Applied
+        INDEPENDENTLY, so one unknown or vanished id yields a per-item "not_found"
+        rather than failing the whole batch. With an account_id the row's keys are
+        built directly and the GSI lookup is skipped; a direct miss (or no account_id)
+        falls back to the GSI lookup, then a conditional update. Items run in
+        parallel; returns [{"id", "status"}] in input order, status ∈ {"updated",
+        "not_found"}. Duplicate ids in one batch have no defined winner. The first
+        non-conditional error is re-raised as DatabaseError; queued items are
+        cancelled, in-flight ones finish, so some rows may already be saved. Partial
+        UpdateItems (not batch_writer, which is put-only and would overwrite the whole
+        row; not transact_write_items, whose all-or-nothing would let one stale id
+        sink the entire sweep).
         """
         self._get_table()
         pool = ThreadPoolExecutor(max_workers=BATCH_CATEGORY_WORKERS)
         try:
-            return list(pool.map(self._update_one_category, updates))
+            return list(pool.map(self._update_one, updates))
         finally:
             pool.shutdown(wait=True, cancel_futures=True)
 
-    def _update_one_category(self, item: dict[str, str]) -> dict[str, str]:
+    def _update_one(self, item: dict) -> dict[str, str]:
         transaction_id = item["id"]
-        category = item["category"]
+        fields = {k: v for k, v in item.items() if k not in ("id", "account_id")}
         account_id = item.get("account_id")
-        if account_id and self.update_transaction_category(
-            _build_pk(account_id), _build_sk(transaction_id), category
+        if account_id and self.update_transaction_fields(
+            _build_pk(account_id), _build_sk(transaction_id), **fields
         ):
             return {"id": transaction_id, "status": "updated"}
         keys = self.get_transaction_keys_by_id(transaction_id)
         if keys is None:
             return {"id": transaction_id, "status": "not_found"}
-        updated = self.update_transaction_category(keys["pk"], keys["sk"], category)
+        updated = self.update_transaction_fields(keys["pk"], keys["sk"], **fields)
         return {"id": transaction_id, "status": "updated" if updated else "not_found"}

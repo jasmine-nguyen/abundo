@@ -66,7 +66,7 @@ const OWING_BODY = 'Progress shows as you pay it down.';
 it('renders the paid-down-so-far hero with the real paid-off figure and progress', async () => {
   seedGoal(server, { homeLoan: { balance: 432900, asOf: '2026-07-04T00:00:00Z' } });
   await renderWithQueries(<Mortgage />);
-  expect(screen.getByText('THE MORTGAGE · PAID DOWN SO FAR')).toBeTruthy();
+  expect(screen.getByText('YOUR HOME LOAN · PAID DOWN SO FAR')).toBeTruthy();
   expect(screen.getByText('$67,100')).toBeTruthy();          // paidOff = 500000 - 432900
   expect(screen.getByText('13% gone')).toBeTruthy();          // round(67100/500000*100)
   expect(screen.getByText('$432,900 to go')).toBeTruthy();    // balanceLabel
@@ -118,7 +118,7 @@ describe('mortgage hero — WHIT-372 branch-order edges', () => {
     await renderWithQueries(<Mortgage />);
     expect(screen.getByText('Set up loan details →')).toBeTruthy();
     expect(screen.queryByText(OWING_BODY)).toBeNull();
-    expect(screen.queryByText('THE MORTGAGE · PAID DOWN SO FAR')).toBeNull();
+    expect(screen.queryByText('YOUR HOME LOAN · PAID DOWN SO FAR')).toBeNull();
   });
 });
 
@@ -133,7 +133,7 @@ describe('mortgage hero — WHIT-372 "balance owing" states (nothing genuinely p
     expect(screen.getByText(OWING_BODY)).toBeTruthy();
     expect(screen.getByText('$500,000')).toBeTruthy();               // the real balance, big
     expect(screen.queryByText('0% gone')).toBeNull();
-    expect(screen.queryByText('THE MORTGAGE · PAID DOWN SO FAR')).toBeNull();
+    expect(screen.queryByText('YOUR HOME LOAN · PAID DOWN SO FAR')).toBeNull();
   });
 });
 

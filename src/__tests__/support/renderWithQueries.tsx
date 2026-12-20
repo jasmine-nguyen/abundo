@@ -10,7 +10,8 @@ import { queryClient } from '../../queryClient';
 
 export function useTestQueryClient() {
   beforeEach(() => {
-    queryClient.setDefaultOptions({ queries: { ...queryClient.getDefaultOptions().queries, retry: false } });
+    const defaults = queryClient.getDefaultOptions();
+    queryClient.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, retry: false } });
   });
   afterEach(() => queryClient.clear());
 }

@@ -15,7 +15,7 @@
 // No runtime imports from './context' or './queries': both import this module, so a runtime
 // import back would be circular. The cache keys come from the leaf './queryKeys'.
 import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
-import { queryClient } from './queryClient';
+import { queryClient, writeEdit, writeEditToAll } from './queryClient';
 import type { TransactionFeedPage, TransactionSearchResult } from './api';
 import type { Transaction, Category } from './types';
 import { accountFeedKey, aiInsightsKey, breakdownKey, budgetTransactionsKey, budgetsKey, categoriesKey, categoryTransactionsKey, filingSuggestionsKey, rulesKey, transactionsKey, transactionsRecentKey, transactionsSearchKey, uncategorizedCountKey, uncategorizedFeedKey, uncategorizedMerchantsKey } from './queryKeys';
@@ -80,7 +80,7 @@ export function findTransaction(id: string, opts: { includeScopedLists: boolean 
 // because page boundaries and cursors are untouched and the feeds already tolerate a sparse or
 // empty page (see useUncategorizedFeedQuery).
 function patchInfiniteFeed(prefix: QueryKey, fn: (prev: Transaction[]) => Transaction[]): void {
-  queryClient.setQueriesData<InfiniteData<TransactionFeedPage>>({ queryKey: prefix }, (prev) =>
+  writeEditToAll<InfiniteData<TransactionFeedPage>>({ queryKey: prefix }, (prev) =>
     prev ? { ...prev, pages: prev.pages.map((pg) => ({ ...pg, transactions: fn(pg.transactions) })) } : prev);
 }
 
@@ -90,15 +90,15 @@ export function patchTransactionsCache(fn: (prev: Transaction[]) => Transaction[
   patchInfiniteFeed(transactionsKey, fn);
   patchInfiniteFeed(uncategorizedFeedKey, fn);
   patchInfiniteFeed(accountFeedKey, fn);
-  queryClient.setQueryData<Transaction[]>(transactionsRecentKey, (prev) => (prev ? fn(prev) : prev));
-  queryClient.setQueriesData<TransactionSearchResult>({ queryKey: transactionsSearchKey }, (prev) =>
+  writeEdit<Transaction[]>(transactionsRecentKey, (prev) => (prev ? fn(prev) : prev));
+  writeEditToAll<TransactionSearchResult>({ queryKey: transactionsSearchKey }, (prev) =>
     prev ? { ...prev, transactions: fn(prev.transactions) } : prev);
 }
 
 function patchScopedLists(mapRow: (row: Transaction) => Transaction): void {
   for (const prefix of [budgetTransactionsKey, categoryTransactionsKey]) {
     for (const [key] of queryClient.getQueriesData<Transaction[]>({ queryKey: prefix })) {
-      queryClient.setQueryData<Transaction[]>(key, (prev) => (prev ? prev.map(mapRow) : prev));
+      writeEdit<Transaction[]>(key, (prev) => (prev ? prev.map(mapRow) : prev));
     }
   }
 }
@@ -122,12 +122,12 @@ export function removeFromAllCopies(txId: string): () => void {
   const dropRow = (rows: Transaction[]) => rows.filter((t) => t.transaction_id !== txId);
   patchTransactionsCache(dropRow);
   for (const prefix of [budgetTransactionsKey, categoryTransactionsKey]) {
-    queryClient.setQueriesData<Transaction[]>({ queryKey: prefix }, (prev) => (prev ? dropRow(prev) : prev));
+    writeEditToAll<Transaction[]>({ queryKey: prefix }, (prev) => (prev ? dropRow(prev) : prev));
   }
 
   return () => {
     for (const [key, snapshot] of snapshots) {
-      queryClient.setQueryData<unknown>(key, (prev: unknown) => (prev ? snapshot : prev));
+      writeEdit<unknown>(key, (prev: unknown) => (prev ? snapshot : prev));
     }
   };
 }
@@ -235,7 +235,7 @@ function removeRefiledFromBudgetLists(categories: Category[], ids: string[], new
     const next = data.filter((t) => !ids.includes(t.transaction_id));
     if (next.length === data.length) return; // the id was never in this list — leave it untouched
     changed.push([key, data]);
-    queryClient.setQueryData<Transaction[]>(key, next);
+    writeEdit<Transaction[]>(key, next);
   });
   return changed;
 }
@@ -264,7 +264,7 @@ export function optimisticRefile(
       prev.map((existing) => (failedIds.includes(existing.transaction_id)
         ? { ...existing, category: previousById.get(existing.transaction_id) ?? null }
         : existing)));
-    budgetTxSnaps.forEach(([key, data]) => queryClient.setQueryData(key, data));
+    budgetTxSnaps.forEach(([key, data]) => writeEdit(key, data));
     const savedIds = ids.filter((id) => !failedIds.includes(id));
     if (savedIds.length > 0) removeRefiledFromBudgetLists(categories, savedIds, categoryId);
   };

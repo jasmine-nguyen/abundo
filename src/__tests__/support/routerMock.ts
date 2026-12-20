@@ -21,6 +21,8 @@ const router = {
   back: jest.fn(),
   replace: jest.fn(),
   dismissAll: jest.fn(),
+  // There's a page behind by default; a test can make it answer false.
+  canGoBack: jest.fn(() => true),
 };
 let params: Record<string, unknown> = {};
 let focused = true;
@@ -48,6 +50,7 @@ export const resetRouter = (): void => {
   router.back.mockReset();
   router.replace.mockReset();
   router.dismissAll.mockReset();
+  router.canGoBack.mockReset().mockReturnValue(true);
   params = {};
   focused = true;
   pathname = '/budgets';
@@ -70,6 +73,7 @@ export function routerMockModule() {
     },
     useIsFocused: () => focused,
     usePathname: () => pathname,
+    usePreventRemove: () => () => {},
     Tabs: Object.assign(() => null, { Screen: () => null }),
   };
 }

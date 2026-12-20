@@ -282,7 +282,7 @@ describe('budget rows and detail — today tick and slim rows', () => {
       const state = makeState({ budgets: [b], ...clock });
       const row = budgetViews(state).rows[0];
       const d = budgetDetail(state, 'coffee')!;
-      if (d.statusLabel === 'Over plan — ease up') {
+      if (d.statusLabel === 'Spending faster than planned') {
         expect(d.statusColor).toBe(C.textInfo);
         warned++;
       } else if (!row.over) quiet++;
@@ -404,6 +404,22 @@ describe('budgetDetail — income earn-targets', () => {
     expect(d.statusLabel).toBe('On track — keep earning');
     expect(d.statusColor).toBe(C.textInfo);
     expect(d.statusColor).not.toBe(C.warn);
+  });
+});
+
+// ABU-143: the detail page says how much is left, or by how much it's over, next to the spent
+// figure. Spend budgets measure against the available envelope (target + carryover); income
+// earn-targets count up to the target.
+describe('budgetDetail — left / over figure', () => {
+  it.each([
+    ['spend, under budget', { budget: 100, posted: 30 }, cat(), '$70 left'],
+    ['spend, with cents', { budget: 100, posted: 30.5 }, cat(), '$69.50 left'],
+    ['spend, over budget', { budget: 100, posted: 130 }, cat(), '$30 over'],
+    ['spend, negative carryover with nothing spent', { budget: 100, posted: 0, available: -50 }, cat(), '$50 over'],
+    ['income, short of target', { budget: 5000, posted: 1000, pending: 500 }, SALARY, '$3,500 to go'],
+    ['income, past target', { budget: 5000, posted: 6000 }, SALARY, '$1,000 above target'],
+  ])('%s', (_case, b, category, leftLabel) => {
+    expect(detail(b, undefined, category).leftLabel).toBe(leftLabel);
   });
 });
 
@@ -535,7 +551,7 @@ describe('budgetDetail — spend pace status', () => {
   // FAIL-ON-REVERT: today's binary code reads 3667 <= 3667 as green "On target — keep it up".
   it('100% spent on day 1 reads muted "over plan", not green, with no single charge behind it', () => {
     const d = detail({ budget: 3667, posted: 3667 }, { cycleLen: 30, daysLeft: 29 });
-    expect(d.statusLabel).toBe('Over plan — ease up');
+    expect(d.statusLabel).toBe('Spending faster than planned');
     expect(d.statusColor).toBe(C.textInfo);
     expect(d.statusColor).not.toBe(C.good);
     expect(d.dailyLabel).toBe('Daily limit: $0'); // envelope gone → nothing left per day
@@ -545,7 +561,7 @@ describe('budgetDetail — spend pace status', () => {
     // elapsed 2/14 ≈ 0.143, target ≈ 14.3; spent 60 is well past pace, still under 100;
     // $40 over 12 days ($3.33/day) is under half the daily plan ($3.57).
     const d = detail({ budget: 100, posted: 60 }, { cycleLen: 14, daysLeft: 12 });
-    expect(d.statusLabel).toBe('Over plan — ease up');
+    expect(d.statusLabel).toBe('Spending faster than planned');
     expect(d.statusColor).toBe(C.textInfo);
     expect(d.dailyLabel).toContain('Daily limit');
     expect(d.dailyLabel).not.toBe('Daily limit: $0');
@@ -564,7 +580,7 @@ describe('budgetDetail — spend pace status', () => {
       categories: [cat()], budgets: [budget({ id: 'coffee', budget: 100, posted: 10, pending: 75 })],
       cycleLen: 14, daysLeft: 7,
     }), 'coffee')!;
-    expect(d.statusLabel).toBe('Over plan — ease up');
+    expect(d.statusLabel).toBe('Spending faster than planned');
     expect(d.statusColor).toBe(C.textInfo);
   });
 
@@ -584,7 +600,7 @@ describe('budgetDetail — spend pace status', () => {
   // A rollover leftovers budget only warns on the envelope's daily room, not the base pace alone.
   it('[A9] $200 envelope: $150 spent is quiet, $180 spent warns', () => {
     expect(detail({ budget: 100, posted: 150, rollover: true, carryover: 100 }).statusLabel).toBe('On track for payday');
-    expect(detail({ budget: 100, posted: 180, rollover: true, carryover: 100 }).statusLabel).toBe('Over plan — ease up');
+    expect(detail({ budget: 100, posted: 180, rollover: true, carryover: 100 }).statusLabel).toBe('Spending faster than planned');
   });
 });
 
@@ -611,7 +627,7 @@ describe('budgetDetail — paid in one go (WHIT-739)', () => {
   // [A4b] the server-computed available is the envelope.
   it('server available: one charge using it all → quiet; a dollar short of it → still muted', () => {
     expect(mortgageDetail({ posted: 3800, available: 3800 }, [charge(3800)]).statusLabel).toBe('On track for payday');
-    expect(mortgageDetail({ posted: 3799, available: 3800 }, [charge(3799)]).statusLabel).toBe('Over plan — ease up');
+    expect(mortgageDetail({ posted: 3799, available: 3800 }, [charge(3799)]).statusLabel).toBe('Spending faster than planned');
   });
 });
 

@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useQuery, useInfiniteQuery, useQueryClient, replaceEqualDeep } from '@tanstack/react-query';
 import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import { fetchBudgets, fetchBudgetTransactions, fetchBreakdown, fetchCategories, fetchCategoryTransactions, fetchPayCycle, fetchTransactions, fetchAccountFeed, fetchTransactionsFeed, fetchTransactionsSearch, fetchUncategorizedFeed, fetchUncategorizedCount, fetchUncategorizedMerchants, fetchFilingSuggestions, fetchLoanFacts, fetchHomeLoan, fetchRepayment, fetchAccountBalances, refreshAccountBalances, fetchGoals, fetchMilestones, fetchAiInsights, listRules } from './api';
-import type { AccountBalance, BudgetRollup, CategorySpend, DateRange, RuleRecord, GoalRecord, HomeLoan, LoanFacts, MilestoneRecord, PayCycle, Repayment, TransactionFeedPage, TransactionSearchResult, UncategorizedMerchants, FilingSuggestions } from './api';
+import type { AccountBalance, BudgetRollup, CategorySpend, DateRange, RuleRecord, GoalRecord, HomeLoan, LoanFacts, MilestoneRecord, PayCycle, Repayment, TransactionFeedPage, TransactionSearchResult, TransactionFilters, UncategorizedMerchants, FilingSuggestions } from './api';
 import { cycleClockView, nextPayday, cycleName } from './payCycle';
 import { loanFactsReady, toBudget, toCategory, toRule, readIncomeSources, EARNED_KEY, EMPTY_LOAN_FACTS } from './model';
 import { readTransactionCopies } from './transactionCache';
@@ -11,7 +11,7 @@ import type { Budget, HomeLoanState, Rule } from './model';
 import type { Category, Transaction } from './types';
 import { categoriesKey, payCycleKey, budgetsKey, budgetTransactionsKey, categoryTransactionsKey, breakdownKey, transactionsKey, uncategorizedFeedKey, accountFeedKey, transactionsRecentKey, transactionsSearchKey, uncategorizedCountKey, uncategorizedMerchantsKey, filingSuggestionsKey, loanFactsKey, homeLoanKey, repaymentKey, accountBalancesKey, rulesKey, goalsKey, milestonesKey, aiInsightsKey } from './queryKeys';
 import { getStatus, subscribe } from './auth';
-import { accountSummaries } from './context';
+import { accountSummaries, hasTransactionFilters, NO_TRANSACTION_FILTERS } from './context';
 import { homeLoanProgressLine } from './homeLoanAccount';
 
 // --- auth gating -------------------------------------------------------------
@@ -199,10 +199,10 @@ export function useKeepTransactionsFeedWarm(): void {
 // The Transactions-tab search over ALL history (WHIT-576). While a new query loads, the previous
 // result stays as a placeholder — but only from the SAME tab, so the Uncategorized tab's matches
 // never flash on the All tab (or the reverse).
-export function useTransactionsSearchQuery(tab: 'all' | 'uncategorized', query: string, enabled: boolean) {
+export function useTransactionsSearchQuery(tab: 'all' | 'uncategorized', query: string, enabled: boolean, filters: TransactionFilters = NO_TRANSACTION_FILTERS) {
   return useQuery({
-    queryKey: [...transactionsSearchKey, tab, query],
-    queryFn: () => fetchTransactionsSearch(tab, query),
+    queryKey: [...transactionsSearchKey, tab, query, filters.account, filters.from, filters.to],
+    queryFn: () => fetchTransactionsSearch(tab, query, filters),
     enabled,
     placeholderData: (previous: TransactionSearchResult | undefined, previousQuery) =>
       previousQuery?.queryKey[1] === tab ? previous : undefined,
@@ -545,6 +545,7 @@ function useCombineScreenQueries(queries: ScreenQuery[]): CombinedQueryStatus {
 // --- the Budgets screen's composite view -------------------------------------
 export interface BudgetsScreenData {
   budgets: Budget[];
+  budgetsLoaded: boolean; // budgets have loaded at least once (else every category looks unbudgeted)
   category: (id: string) => Category | undefined;
   categories: Category[];
   breakdown: Record<string, CategorySpend> | undefined; // undefined until loaded, so no false $0 sub-rows
@@ -595,6 +596,7 @@ export function useBudgetsScreenData(): BudgetsScreenData {
 
   return {
     budgets: budgetsQuery.data ?? [],
+    budgetsLoaded: budgetsQuery.data !== undefined,
     category,
     cycleLen,
     cycleName: cycleName(payCycle.length),
@@ -624,7 +626,7 @@ export interface BudgetDetailScreenData {
   isLoading: boolean;
   isError: boolean;
   payCycleError: boolean; // WHIT-72: first-load pay-cycle failure → the pace/projection can't be trusted
-  refetch: () => void;
+  refetch: () => Promise<unknown>; // force a refresh (the inline Retry button, and the pull)
   refetchStale: () => void;
 }
 export function useBudgetDetailScreenData(categoryId: string): BudgetDetailScreenData {
@@ -767,6 +769,7 @@ export interface TransactionsScreenData extends RecentTransactionsScreenData {
   hasMore: boolean; // more (older) history to page in → show the Load More control
   loadMore: () => void; // fetch the next (older) page
   isLoadingMore: boolean; // the next page is in flight → Load More spinner (NOT the pull spinner)
+  loadMoreFailed: boolean; // the last next-page load failed, so loading on scroll waits for a tap (ABU-139)
   refetchList: () => Promise<unknown>; // pull: refresh the list (feed + categories), NOT balances
   refreshLiveBalances: () => Promise<void>; // pull: fetch fresh balances live from the bank
   error: unknown; // the failed list read's error (the error card's reason line)
@@ -788,21 +791,22 @@ const EMPTY_TX: Transaction[] = [];
 // already-computed `authed` flag so the composite gates its queries once.
 function useBalancesMap(authed: boolean) {
   const balancesQuery = useAccountBalancesQuery(authed);
-  // Secondary data: a balances failure/empty just means the cards show "—", so it is NOT
+  // Secondary data: a balances failure/empty just means the cards show "Updating…", so it is NOT
   // combined into isLoading/isError (it must not blank the list).
-  return useMemo(
+  const balances = useMemo(
     () => new Map((balancesQuery.data ?? []).map((b) => [b.account_id, b])),
     [balancesQuery.data],
   );
+  return { balances, balancesLoaded: balancesQuery.isSuccess };
 }
 
 // Load More over a paged feed: whether older pages remain, a guarded "fetch the next page" (no
 // double fetch while one is in flight), and whether one is loading now.
-function useFeedPaging(feedQuery: { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => unknown }) {
+function useFeedPaging(feedQuery: { hasNextPage: boolean; isFetchingNextPage: boolean; isFetchNextPageError: boolean; fetchNextPage: () => unknown }) {
   const loadMore = useCallback(() => {
     if (feedQuery.hasNextPage && !feedQuery.isFetchingNextPage) feedQuery.fetchNextPage();
   }, [feedQuery]);
-  return { hasMore: feedQuery.hasNextPage, loadMore, isLoadingMore: feedQuery.isFetchingNextPage };
+  return { hasMore: feedQuery.hasNextPage, loadMore, isLoadingMore: feedQuery.isFetchingNextPage, loadMoreFailed: feedQuery.isFetchNextPageError };
 }
 
 // A pull SNAPS a paged feed back to its newest page: trim to the first page, so the refetch that
@@ -831,10 +835,10 @@ function trimFeedToFirstPage(
  *  refetch paths — swaps to the active feed with the tab, so the spinner/error/empty/Load-More
  *  states stay coherent. Defaults to 'all', so the other caller (Accounts) is
  *  unaffected and never mount the uncategorized query. */
-export function useTransactionsScreenData(tab: 'all' | 'uncategorized' = 'all', searchQuery = ''): TransactionsScreenData {
+export function useTransactionsScreenData(tab: 'all' | 'uncategorized' = 'all', searchQuery = '', filters: TransactionFilters = NO_TRANSACTION_FILTERS): TransactionsScreenData {
   const authed = useIsAuthed();
-  const searchActive = searchQuery !== '';
-  const searchQueryResult = useTransactionsSearchQuery(tab, searchQuery, authed && searchActive);
+  const searchActive = searchQuery !== '' || hasTransactionFilters(filters);
+  const searchQueryResult = useTransactionsSearchQuery(tab, searchQuery, authed && searchActive, filters);
   const onUncategorized = tab === 'uncategorized';
   // Both hooks are always called (rules of hooks); the uncategorized one only FETCHES on its tab.
   const allFeedQuery = useTransactionsFeedQuery(authed);
@@ -842,7 +846,7 @@ export function useTransactionsScreenData(tab: 'all' | 'uncategorized' = 'all', 
   const feedQuery = onUncategorized ? uncategorizedFeedQuery : allFeedQuery;
   const activeFeedKey = onUncategorized ? uncategorizedFeedKey : transactionsKey;
   const { categoriesQuery, category } = useCategoryLookup(authed);
-  const balances = useBalancesMap(authed);
+  const { balances } = useBalancesMap(authed);
   const queryClient = useQueryClient();
 
   // Flatten the active feed's loaded pages into one newest-first list, with a stable identity
@@ -871,7 +875,7 @@ export function useTransactionsScreenData(tab: 'all' | 'uncategorized' = 'all', 
   // the screen owns it via a local `pulling` flag cleared in .finally(); no consumer reads this today.
   const isFetching = (feedQuery.isFetching && !feedQuery.isFetchingNextPage) || categoriesQuery.isFetching;
 
-  const { hasMore, loadMore, isLoadingMore } = useFeedPaging(feedQuery);
+  const { hasMore, loadMore, isLoadingMore, loadMoreFailed } = useFeedPaging(feedQuery);
 
   // Refresh — the approved "keep your place, re-check on return" behaviour:
   //  • focus (refetchStale): re-check the loaded pages IN PLACE — refetch each by its own stable
@@ -940,7 +944,7 @@ export function useTransactionsScreenData(tab: 'all' | 'uncategorized' = 'all', 
   const { refreshError, updatedAt } = refreshStatus([feedQuery, categoriesQuery]);
   const error = feedQuery.error ?? categoriesQuery.error;
 
-  return { search, transactions, category, balances, isLoading, isError, error, refreshError, updatedAt, bankSynced, isFetching, refetch, refetchStale, refetchList, refreshLiveBalances, hasMore, loadMore, isLoadingMore };
+  return { search, transactions, category, balances, isLoading, isError, error, refreshError, updatedAt, bankSynced, isFetching, refetch, refetchStale, refetchList, refreshLiveBalances, hasMore, loadMore, isLoadingMore, loadMoreFailed };
 }
 
 /** The bounded "recent" reads (tab-bar dot, goal-edit picker): a fixed
@@ -950,7 +954,7 @@ export function useRecentTransactionsScreenData(): RecentTransactionsScreenData 
   const authed = useIsAuthed();
   const recentQuery = useRecentTransactionsQuery(authed);
   const { categoriesQuery, category } = useCategoryLookup(authed);
-  const balances = useBalancesMap(authed);
+  const { balances } = useBalancesMap(authed);
 
   const status = useCombineScreenQueries([recentQuery, categoriesQuery]);
   const isFetching = recentQuery.isFetching || categoriesQuery.isFetching;
@@ -964,7 +968,8 @@ export function useRecentTransactionsScreenData(): RecentTransactionsScreenData 
 }
 
 export type AccountTransactionsScreenData = Omit<RecentTransactionsScreenData, 'isFetching' | 'refetchStale'>
-  & Pick<TransactionsScreenData, 'hasMore' | 'loadMore' | 'isLoadingMore'>;
+  & Pick<TransactionsScreenData, 'hasMore' | 'loadMore' | 'isLoadingMore'>
+  & { balancesLoaded: boolean };
 
 /** The account page (ABU-67): this account's own paged history (newest page first, Load More for
  *  older), the category lookup and the live balances. A pull snaps back to the newest page. */
@@ -972,7 +977,9 @@ export function useAccountTransactionsScreenData(accountId: string): AccountTran
   const authed = useIsAuthed();
   const feedQuery = useAccountFeedQuery(accountId, authed);
   const { categoriesQuery, category } = useCategoryLookup(authed);
-  const balances = useBalancesMap(authed);
+  // ABU-140: "account not found" needs a settled balances read — a balance-only account (the
+  // home loan) is unknown until then.
+  const { balances, balancesLoaded } = useBalancesMap(authed);
   const queryClient = useQueryClient();
 
   const transactions = useMemo(
@@ -991,7 +998,7 @@ export function useAccountTransactionsScreenData(accountId: string): AccountTran
     ]);
   }, [queryClient, accountId, feedQuery, categoriesQuery]);
 
-  return { transactions, category, balances, isLoading, isError, refetch, ...paging };
+  return { transactions, category, balances, balancesLoaded, isLoading, isError, refetch, ...paging };
 }
 
 /** The transaction detail screen: the category lookup plus the feed/taxonomy load status for its
@@ -1022,7 +1029,7 @@ export interface CategoryTransactionsScreenData {
   categoriesReady: boolean;
   isLoading: boolean;
   isError: boolean;
-  refetch: () => void;
+  refetch: () => Promise<unknown>;
   refetchStale: () => void;
 }
 export function useCategoryTransactionsScreenData(categoryId: string, cycle: number, range?: DateRange): CategoryTransactionsScreenData {
@@ -1051,7 +1058,7 @@ export interface SettingsScreenData {
   loanReadyError: boolean;
   isLoading: boolean; // first load, nothing cached → show "…" instead of a misleading "0"
   isError: boolean;
-  refetch: () => void;
+  refetch: () => Promise<unknown>;
   refetchStale: () => void;
 }
 
@@ -1084,7 +1091,7 @@ export interface RulesScreenData {
   // WHIT-198: first-load failure (nothing cached) — lets the Settings rules row show "—" rather
   // than a misleading "0", cache-first like categoriesError/loanReadyError.
   rulesError: boolean;
-  refetch: () => void; // force a refresh (the inline Retry button)
+  refetch: () => Promise<unknown>; // force a refresh (the inline Retry button)
   refetchStale: () => void; // focus refresh — only refetches when stale
 }
 

@@ -3,8 +3,9 @@
 // provider records every toast shown and the open sheet, for tests to read what the user sees.
 // Call resetAppProbe() in beforeEach. (Not a *.test file, so the jest testMatch never runs it.)
 import React, { useEffect } from 'react';
-import { render, renderHook } from '@testing-library/react-native';
-import { AppProvider, useAppContext, type Sheet } from '../../context';
+import { jest } from '@jest/globals';
+import { act, render, renderHook } from '@testing-library/react-native';
+import { AppProvider, useAppContext, TOAST_ACTION_MS, type Sheet } from '../../context';
 import { queryClient } from '../../queryClient';
 import type { Category, Transaction } from '../../types';
 import { WithQueries, settle, refreshInAct } from './renderWithQueries';
@@ -29,6 +30,9 @@ export const shownToasts = (): string[] => toasts;
 export const currentSheet = (): Sheet => sheet;
 // The live app context inside renderWithApp, to call a writer the screen under test has no button for.
 export const appContext = () => latestContext!;
+
+/** ABU-142: run out a toast's Undo window on the fake clock, so an undoable delete sends. */
+export const endUndoWindow = () => act(() => { jest.advanceTimersByTime(TOAST_ACTION_MS); });
 
 export function resetAppProbe() {
   toasts = [];

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, SectionList, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, StyleSheet, SectionList, ActivityIndicator, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { C, FONT, tint } from '../theme';
@@ -11,10 +11,10 @@ import { useRulesScreenData, useCategories } from '../queries';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { Header } from '../components/Header';
 import { useScrollEdge } from '../hooks/useScrollEdge';
+import { usePullToRefresh } from '../hooks/usePullToRefresh';
 import { usePageSidePadding } from '../hooks/useHeaderSidePadding';
 import { SearchField } from '../components/SearchField';
 import { RetryButton, HeaderIconButton } from '../components/ui';
-import { confirmDelete } from '../confirmDelete';
 
 // How long typing must settle before the filter recomputes. The text box stays instant;
 // only the (potentially large) grouping recompute waits, so fast typing never stutters.
@@ -22,7 +22,7 @@ const SEARCH_DEBOUNCE_MS = 250;
 
 // ABU-112: `onClose` given = shown in the wide-screen pane beside Settings — no back arrow.
 export function RulesView({ onClose }: { onClose?: () => void }) {
-  const s = useAppContext(); // setSheet + deleteRule (writers)
+  const s = useAppContext(); // setSheet + deleteRuleWithUndo (writers)
   const insets = useSafeAreaInsets();
   const edge = useScrollEdge();
   const pagePadding = usePageSidePadding();
@@ -32,6 +32,7 @@ export function RulesView({ onClose }: { onClose?: () => void }) {
   const { rules, isLoading, isError, refetch, refetchStale } = useRulesScreenData();
   const { categories } = useCategories();
   useFocusEffect(useCallback(() => { refetchStale(); }, [refetchStale]));
+  const { pulling, onRefresh } = usePullToRefresh(refetch);
 
   // `query` drives the text box live (instant keystrokes + clear button + the box's own
   // visibility); its debounced copy drives the filter so a burst of typing recomputes once.
@@ -74,14 +75,14 @@ export function RulesView({ onClose }: { onClose?: () => void }) {
   );
 
   const footer = (
-    <Pressable onPress={() => s.setSheet({ mode: 'addrule' })} style={styles.newRuleBtn}>
+    <Pressable onPress={() => s.setSheet({ mode: 'addrule' })} accessibilityRole="button" style={styles.newRuleBtn}>
       <Glyph name="plus" size={18} color={C.accentSoft} />
       <Text style={styles.newRuleText}>Add a rule</Text>
     </Pressable>
   );
 
-  // Renders in place of the rows when there are none: the load/error/no-match cards. Returns
-  // null for the genuinely-empty idle case (no rules, no query), so only intro + footer show.
+  // Renders in place of the rows when there are none: the load/error/no-match cards, or an
+  // example rule when the list is genuinely empty.
   const renderEmpty = () => {
     if (isError) {
       return (
@@ -106,7 +107,11 @@ export function RulesView({ onClose }: { onClose?: () => void }) {
         </View>
       );
     }
-    return null;
+    return (
+      <View style={styles.stateCard}>
+        <Text style={styles.stateText}>No rules yet. For example: Woolworths → Groceries files every Woolworths charge as Groceries.</Text>
+      </View>
+    );
   };
 
   // Stable renderer identities so SectionList can skip re-rendering unchanged cells while
@@ -130,16 +135,12 @@ export function RulesView({ onClose }: { onClose?: () => void }) {
     const saving = isSavingRule(item);
     return (
       <View style={styles.row}>
-        <Pressable testID={`edit-rule-${item.id}`} disabled={saving} accessibilityState={{ disabled: saving }} onPress={() => s.setSheet({ mode: 'addrule', ruleId: item.id })} style={[styles.ruleBody, saving && styles.saving]}>
+        <Pressable testID={`edit-rule-${item.id}`} disabled={saving} accessibilityState={{ disabled: saving }} onPress={() => s.setSheet({ mode: 'addrule', ruleId: item.id })} style={[styles.ruleBody, saving && styles.saving]} accessibilityRole="button" accessibilityLabel={`Edit rule ${item.pattern}`}>
           <Text style={styles.pattern} numberOfLines={1}>{item.pattern}</Text>
           <Glyph name="chevron" size={15} color={C.textFaint} />
         </Pressable>
         {item.isNew && <Text style={styles.newBadge}>NEW</Text>}
-        <Pressable testID={`delete-rule-${item.id}`} disabled={saving} accessibilityState={{ disabled: saving }} onPress={() => confirmDelete(
-          'Delete this rule?',
-          "Its transactions may become Uncategorized. Can't be undone.",
-          () => s.deleteRule(item.id),
-        )} style={[styles.trash, saving && styles.saving]}>
+        <Pressable testID={`delete-rule-${item.id}`} disabled={saving} accessibilityState={{ disabled: saving }} onPress={() => s.deleteRuleWithUndo(item.id)} style={[styles.trash, saving && styles.saving]} hitSlop={5} accessibilityRole="button" accessibilityLabel={`Delete rule ${item.pattern}`}>
           <Glyph name="trash" size={18} color={C.textFaint} />
         </Pressable>
       </View>
@@ -177,6 +178,7 @@ export function RulesView({ onClose }: { onClose?: () => void }) {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         stickySectionHeadersEnabled={false}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.accent} />}
       />
     </View>
   );

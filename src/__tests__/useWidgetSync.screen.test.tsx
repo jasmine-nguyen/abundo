@@ -1,7 +1,6 @@
 // ABU-138 — the widget sync pushes the Budgets data to the iOS widget, and wipes it only on a real
 // sign-out: a locked app (Face ID pending) or a session still loading leaves the last figures.
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
-import { AppState } from 'react-native';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { WithQueries, useTestQueryClient, settle } from './support/renderWithQueries';
 import { installFakeServer } from './support/fakeServer';
@@ -9,6 +8,8 @@ import { seedBudgets } from './support/budgetsTab';
 import { queryClient } from '../queryClient';
 import { budgetsKey } from '../queryKeys';
 import type { AuthStatus } from '../auth';
+import { recordAppState, staleAtOnce } from './support/appForeground';
+import { refreshOnReturn } from '../refreshOnReturn';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
 import { resetAuth, setAuthStatus } from './support/authMock';
@@ -60,20 +61,13 @@ describe('useWidgetSync', () => {
   });
 
   describe('when the app comes back to the foreground', () => {
-    let onAppState: (next: string) => void = () => undefined;
-    const staleTime = () => queryClient.getDefaultOptions().queries?.staleTime;
-    let savedStaleTime: ReturnType<typeof staleTime>;
+    let comeBack: () => Promise<void>;
+    staleAtOnce();
     beforeEach(() => {
-      // Every read is stale at once, as it is after the app sat in the background.
-      savedStaleTime = staleTime();
-      queryClient.setDefaultOptions({ queries: { ...queryClient.getDefaultOptions().queries, staleTime: 0 } });
-      jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
-        onAppState = listener as unknown as (next: string) => void;
-        return { remove: jest.fn() } as never;
-      });
+      ({ comeBack } = recordAppState());
+      refreshOnReturn();
     });
     afterEach(() => {
-      queryClient.setDefaultOptions({ queries: { ...queryClient.getDefaultOptions().queries, staleTime: savedStaleTime } });
       jest.restoreAllMocks();
     });
 
@@ -82,14 +76,14 @@ describe('useWidgetSync', () => {
       await renderHook(() => useWidgetSync(), { wrapper: WithQueries });
       await waitFor(() => expect(pushedLeft()).toEqual(['$50']));
 
-      await act(() => onAppState('active'));
+      await comeBack();
       await waitFor(() => expect(server.sent('GET', '/budgets')).toHaveLength(2));
       await settle();
       expect(pushedLeft()).toEqual(['$50']);
 
       server.seed('/budgets', { coffee: { target: 100, posted: 70, pending: 10 } });
       const payCycle = server.hold('/paycycle');
-      await act(() => onAppState('active'));
+      await comeBack();
       await waitFor(() => expect(server.sent('GET', '/budgets')).toHaveLength(3));
       await waitFor(() => expect(queryClient.isFetching({ queryKey: budgetsKey })).toBe(0));
       await act(() => undefined);

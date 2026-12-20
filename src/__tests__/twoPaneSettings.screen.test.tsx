@@ -68,13 +68,13 @@ describe('wide screen', () => {
     expect(pushed()).toEqual([]);
   });
 
-  it('a category edit still opens full screen from the pane', async () => {
+  it('a category opens its spending page full screen from the pane', async () => {
     await drawAndOpen('Categories');
 
     await fireEvent.press(await screen.findByText(GROCERIES_TOP.name));
     await fireEvent.press(screen.getByText('New category'));
 
-    expect(pushed()).toEqual([`/category/edit?categoryId=${GROCERIES_TOP.id}`, '/category/edit']);
+    expect(pushed()).toEqual([`/category/${GROCERIES_TOP.id}?cycle=0`, '/category/edit']);
   });
 
   it.each([

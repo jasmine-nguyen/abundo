@@ -9,6 +9,7 @@ import { useBudgetsScreenData } from '../../src/queries';
 import { queryClient } from '../../src/queryClient';
 import { Header } from '../../src/components/Header';
 import { SwitchRow } from '../../src/components/ui';
+import { ListStates } from '../../src/components/ListStates';
 import { useInFlightGuard } from '../../src/hooks/useInFlightGuard';
 import { useScrollEdge } from '../../src/hooks/useScrollEdge';
 import { usePageSidePadding } from '../../src/hooks/useHeaderSidePadding';
@@ -20,9 +21,9 @@ export default function BudgetEdit() {
   const insets = useSafeAreaInsets();
   const edge = useScrollEdge();
   const pagePadding = usePageSidePadding();
-  const { categoryId } = useLocalSearchParams<{ categoryId: string; from?: string }>();
+  const { categoryId, from } = useLocalSearchParams<{ categoryId: string; from?: string }>();
   // WHIT-203: the taxonomy + budgets + cycle name feed budgetEditInfo from the query layer.
-  const { budgets, category, cycleName } = useBudgetsScreenData();
+  const { budgets, category, cycleName, isLoading, isError, refetch } = useBudgetsScreenData();
   const info = budgetEditInfo({ budgets, category, cycleName }, categoryId);
   const [input, setInput] = useState(info.existing ? String(info.existing.budget) : '');
   // Rollover toggle, seeded from the stored flag. Like the amount, `budgets` may resolve
@@ -41,7 +42,17 @@ export default function BudgetEdit() {
   // above the early returns below, to satisfy the rules of hooks).
   const runSave = useInFlightGuard();
 
-  if (!info.category) return <View style={{ flex: 1 }}><Header title="Set budget" /></View>;
+  if (!info.category) {
+    return (
+      <View style={{ flex: 1 }}>
+        <Header title="Set budget" />
+        <ListStates
+          showSpinner={isLoading} showError={isError && !isLoading} idPrefix="budget-edit"
+          errorText="Couldn't load this budget." retryLabel="Retry loading this budget" onRetry={refetch}
+        />
+      </View>
+    );
+  }
   const categoryRow = (
     <View style={styles.categoryRow}>
       <View style={[styles.chip, { backgroundColor: tint(info.category.color, 0.15) }]}><Icon name={info.category.icon} size={30} color={info.category.color} /></View>
@@ -76,8 +87,13 @@ export default function BudgetEdit() {
         // otherwise the just-saved change wouldn't show until the 45s staleTime elapsed.
         // Prefix key ['budgets'] matches every ['budgets', cycleLen] entry.
         queryClient.invalidateQueries({ queryKey: ['budgets'] });
-        router.dismissAll?.();
-        router.replace('/(tabs)/budgets');
+        // Opened from a budget's page → back to it; otherwise land on the Budgets tab.
+        if (from === 'detail' && router.canGoBack()) {
+          router.back();
+        } else {
+          router.dismissAll?.();
+          router.replace('/(tabs)/budgets');
+        }
       } else {
         setSubmitting(false); // stay on the screen so the user can retry
       }
@@ -104,8 +120,14 @@ export default function BudgetEdit() {
         <Text style={styles.fieldLabel}>{info.periodLabel} BUDGET</Text>
         <View style={styles.amountBox}>
           <Text style={styles.dollar}>$</Text>
-          <TextInput value={input} onChangeText={(t) => setInput(cleanAmount(t))} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={C.placeholder} style={styles.amountInput} />
+          <TextInput
+            value={input} onChangeText={(t) => setInput(cleanAmount(t))} keyboardType="decimal-pad" placeholder="0"
+            placeholderTextColor={C.placeholder} style={styles.amountInput} autoFocus
+            accessibilityLabel={`${info.periodLabel.toLowerCase()} budget amount`}
+          />
         </View>
+        {/* Only once the read settles, so a saved amount filling in on a cold cache doesn't flash it. */}
+        {num <= 0 && !isLoading && <Text style={styles.hint}>Enter an amount above $0</Text>}
 
         {info.smoothingShown && (
           <SwitchRow
@@ -116,7 +138,7 @@ export default function BudgetEdit() {
           />
         )}
 
-        <Pressable onPress={save} style={[styles.saveBtn, { backgroundColor: canSave ? C.accent : tint(C.accentAlt, 0.25) }]}>
+        <Pressable onPress={save} disabled={!canSave} accessibilityRole="button" accessibilityState={{ disabled: !canSave }} style={[styles.saveBtn, { backgroundColor: canSave ? C.accent : tint(C.accentAlt, 0.25) }]}>
           <Text style={[styles.saveText, { color: canSave ? C.accentInk : '#6a6a90' }]}>{info.saveText}</Text>
         </Pressable>
       </ScrollView>
@@ -133,6 +155,7 @@ const styles = StyleSheet.create({
   amountBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.card, borderWidth: 1, borderColor: 'rgba(255,255,255,.08)', borderRadius: 16, paddingHorizontal: 18 },
   dollar: { fontFamily: FONT.display, fontSize: 28, fontWeight: '700', color: C.textMid },
   amountInput: { flex: 1, fontFamily: FONT.display, fontSize: 30, fontWeight: '800', color: '#fff', paddingVertical: 16, marginLeft: 4 },
+  hint: { fontFamily: FONT.body, fontSize: 13, color: C.textDim, marginTop: 8, marginHorizontal: 2 },
   saveBtn: { marginTop: 20, paddingVertical: 16, borderRadius: 15, alignItems: 'center' },
   saveText: { fontFamily: FONT.body, fontSize: 16, fontWeight: '700' },
 });

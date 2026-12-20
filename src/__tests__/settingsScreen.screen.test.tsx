@@ -4,7 +4,8 @@
 // settingsProfile (WHIT-180).
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import React from 'react';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
+import { spyOnAlert, pressAlertButton } from './support/alertSpy';
 import { installFakeServer } from './support/fakeServer';
 import { renderWithQueries, refreshInAct, settle, useTestQueryClient } from './support/renderWithQueries';
 import { resetAuth } from './support/authMock';
@@ -40,11 +41,23 @@ beforeEach(() => {
 });
 
 describe('Log out and Back', () => {
-  // WHIT-176: Log out must END the session (signOut), not merely navigate. Fail-on-revert:
-  // reverting to router.replace('/') alone drops the signOut() call.
-  it('Log out calls signOut() and returns to the login screen', async () => {
+  const alerts = spyOnAlert();
+
+  // WHIT-176: Log out must END the session (signOut), not merely navigate. ABU-142: it asks
+  // first, so a stray tap can't sign the user out; Cancel leaves them signed in.
+  it('Log out asks first; Cancel stays signed in, confirming signs out and returns to login', async () => {
     await renderWithQueries(<Settings />);
     await fireEvent.press(screen.getByTestId('settings-logout'));
+    expect(alerts.spy).toHaveBeenCalledTimes(1);
+    expect(mockSignOut).not.toHaveBeenCalled();
+    expect(routerSpies.replace).not.toHaveBeenCalled();
+
+    await act(async () => { await pressAlertButton(alerts, 'Cancel'); });
+    expect(mockSignOut).not.toHaveBeenCalled();
+    expect(routerSpies.replace).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('settings-logout'));
+    await act(async () => { await pressAlertButton(alerts, 'Log out'); });
     expect(mockSignOut).toHaveBeenCalledTimes(1);
     expect(routerSpies.replace).toHaveBeenCalledWith('/');
   });

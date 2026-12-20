@@ -7,16 +7,19 @@ import { Icon, Glyph } from '../icons';
 import { sortCheckpointsForDirection } from '../checkpoints';
 import { Bar } from './ui';
 
-// WHIT-749: a goal's head row — icon chip, name, "Saving toward $Y · by Mon YYYY" and the
-// headline % (only when there's a bar to back it). Shared by the Goals-tab card and the goal page.
+// WHIT-749: a goal's head row — icon chip, name, "On pace · Saving toward $Y · by Mon YYYY" and
+// the headline % (only when there's a bar to back it). Shared by the Goals-tab card and the goal page.
+// ABU-141: the coloured pace word leads the subtitle, so it's the first thing read.
 export function GoalHead({ goal, view, chevron }: { goal: GoalRecord; view: BalanceGoalView; chevron?: boolean }) {
   const pct = view.progress != null ? Math.round(view.progress * 100) : null;
+  const pace = view.targetReached ? null : paceLabel(view.status, view.aheadBy);
   return (
     <View style={styles.head}>
       <View style={styles.chip}><Icon name={goal.icon} size={22} color={C.accentSoft} /></View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.name} numberOfLines={1}>{goal.name}</Text>
         <Text style={styles.sub}>
+          {pace && <><Text testID={`goal-pace-${goal.id}`} style={[styles.pace, { color: pace.color }]}>{pace.text}</Text> · </>}
           {/* WHIT-812: non-breaking spaces keep "by Jun 2029" on one line. */}
           {/* With a bar, the "$X of $Y" line under it already shows the target. */}
           {pct == null && <>{goal.direction === 'grow' ? 'Saving toward' : 'Paying down'} {fmt(goal.target_amount)} · </>}
@@ -29,7 +32,7 @@ export function GoalHead({ goal, view, chevron }: { goal: GoalRecord; view: Bala
   );
 }
 
-// WHIT-748: the calm pace pill. Behind is amber, never the alarm rose.
+// WHIT-748: the calm pace word. Behind is amber, never the alarm rose.
 function paceLabel(status: BalanceGoalStatus | null, aheadBy: number | null): { text: string; color: string } | null {
   if (status === 'on_track') return { text: 'On pace', color: C.good };
   if (status === 'behind') return { text: 'A little behind', color: C.warn };
@@ -67,13 +70,11 @@ function footRight(view: BalanceGoalView): string | null {
   return 'before your next payday';
 }
 
-// WHIT-749: a goal's progress block — bar, amount line, pace pill, milestone line and the
-// pace foot. Shared by the Goals-tab card and the goal page so the two can't drift.
+// WHIT-749: a goal's progress block — bar, amount line, milestone line and the pace foot. Shared by the Goals-tab card and the goal page so the two can't drift.
 // hideMilestoneCount: the goal page shows its own fuller "Next: …" line instead (WHIT-812).
 export function GoalProgress({ goal, view, onPastDue, hideMilestoneCount = false }: {
   goal: GoalRecord; view: BalanceGoalView; onPastDue: () => void; hideMilestoneCount?: boolean;
 }) {
-  const pace = view.targetReached ? null : paceLabel(view.status, view.aheadBy);
   const amount = amountLabel(goal, view);
   // A met goal past its date has nothing to nudge about — it falls through to the normal foot.
   const nudge = view.pastDue && (view.pacePerPayday == null || view.pacePerPayday > 0);
@@ -96,15 +97,8 @@ export function GoalProgress({ goal, view, onPastDue, hideMilestoneCount = false
         </View>
       )}
 
-      {(amount || pace) && (
-        <View style={styles.meta}>
-          {amount && <Text testID={`goal-amount-${goal.id}`} style={styles.amount}>{amount}</Text>}
-          {pace && (
-            <View testID={`goal-pace-${goal.id}`} style={[styles.pacePill, { backgroundColor: tint(pace.color, 0.14) }]}>
-              <Text style={[styles.pacePillText, { color: pace.color }]}>{pace.text}</Text>
-            </View>
-          )}
-        </View>
+      {amount && (
+        <Text testID={`goal-amount-${goal.id}`} style={styles.amount}>{amount}</Text>
       )}
 
       {/* WHIT-486: the milestone line travels with the dots — both show only when the bar has a scale to
@@ -120,7 +114,7 @@ export function GoalProgress({ goal, view, onPastDue, hideMilestoneCount = false
           <Text testID={`goal-reached-${goal.id}`} style={styles.reached}>Goal reached</Text>
         </View>
       ) : nudge ? (
-        <Pressable testID={`goal-pastdue-${goal.id}`} onPress={onPastDue} hitSlop={8} style={styles.foot}>
+        <Pressable testID={`goal-pastdue-${goal.id}`} onPress={onPastDue} hitSlop={8} accessibilityRole="button" style={[styles.foot, styles.footTap]}>
           <Text style={[styles.footText, styles.footLink]}>Past your date — pick a new one?</Text>
         </Pressable>
       ) : (
@@ -154,7 +148,7 @@ export function GoalBalanceRow({ goal, onUpdate }: { goal: GoalRecord; onUpdate:
         </Text>
         {stale && <Text style={styles.staleTag}>Haven’t updated in a while</Text>}
       </View>
-      <Pressable testID={`goal-balance-${goal.id}`} onPress={onUpdate} hitSlop={8} style={styles.updateBtn}>
+      <Pressable testID={`goal-balance-${goal.id}`} onPress={onUpdate} hitSlop={8} accessibilityRole="button" style={styles.updateBtn}>
         <Text style={styles.updateText}>Update balance</Text>
       </Pressable>
     </View>
@@ -167,19 +161,18 @@ const styles = StyleSheet.create({
   name: { fontFamily: FONT.body, fontSize: 15.5, fontWeight: '700', color: C.textBright, letterSpacing: -0.2 },
   sub: { fontFamily: FONT.body, fontSize: 12.5, color: C.textDim, marginTop: 2 },
   pct: { fontFamily: FONT.display, fontSize: 18, fontWeight: '800', color: C.text, letterSpacing: -0.5 },
-  meta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  amount: { fontFamily: FONT.display, fontSize: 13, fontWeight: '700', color: C.textMid, letterSpacing: -0.2 },
-  pacePill: { borderRadius: 12, paddingVertical: 4, paddingHorizontal: 10 },
-  pacePillText: { fontFamily: FONT.body, fontSize: 13, fontWeight: '600' },
+  amount: { fontFamily: FONT.display, fontSize: 13, fontWeight: '700', color: C.textMid, letterSpacing: -0.2, marginTop: 10 },
+  pace: { fontWeight: '700' },
   checkpoints: { fontFamily: FONT.body, fontSize: 11.5, fontWeight: '600', color: C.textDim, marginTop: 8 },
   foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 11 },
   footText: { fontFamily: FONT.body, fontSize: 12.5, fontWeight: '700', color: C.text },
   footLink: { color: C.accentSoft },
+  footTap: { minHeight: 44 },
   footR: { fontFamily: FONT.body, fontSize: 11.5, fontWeight: '600', color: C.textDim },
   reached: { fontFamily: FONT.body, fontSize: 12.5, fontWeight: '700', color: C.good },
   manualRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.hairline },
   asOf: { fontFamily: FONT.body, fontSize: 11.5, fontWeight: '600', color: C.textDim },
   staleTag: { fontFamily: FONT.body, fontSize: 11, fontWeight: '700', color: C.warn, marginTop: 2 },
-  updateBtn: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 11, backgroundColor: tint(C.accentAlt, 0.14) },
+  updateBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 11, backgroundColor: tint(C.accentAlt, 0.14) },
   updateText: { fontFamily: FONT.body, fontSize: 12.5, fontWeight: '700', color: C.accentSoft },
 });

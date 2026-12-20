@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { C, FONT, tint } from '../theme';
 import { Icon, Glyph } from '../icons';
@@ -9,10 +9,11 @@ import { toggleIn, visibleTreeRows } from '../setutil';
 // WHIT-273 / WHIT-796: the foldable parent→child category list both category pickers share.
 // Empty `collapsed` = everything expanded, so a picker opens fully revealed (you're here to find a
 // category fast). Returns bare rows (no ScrollView) so a caller can put its own rows above them.
-export function CategoryTree({ categories, onPick, testID }: {
+export function CategoryTree({ categories, onPick, testID, trailing }: {
   categories: Category[];
   onPick: (id: string) => void;
   testID: string;
+  trailing?: (c: Category) => ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const visibleRows = visibleTreeRows(categoryTreeRows(categories), (row) => row.category.id, (id) => !collapsed.has(id));
@@ -29,11 +30,12 @@ export function CategoryTree({ categories, onPick, testID }: {
             key={c.id}
             style={[pickStyles.pickRow, depth > 0 && { marginLeft: depth * 18, borderLeftWidth: 2, borderLeftColor: c.color, paddingLeft: 11 }]}
           >
-            <Pressable testID={testID} onPress={() => onPick(c.id)} style={pickStyles.pickNameHit}>
+            <Pressable testID={testID} accessibilityRole="button" onPress={() => onPick(c.id)} style={pickStyles.pickNameHit}>
               <View style={[pickStyles.pickChip, { backgroundColor: tint(c.color, 0.15) }]}>
                 <Icon name={c.icon} size={19} color={c.color} />
               </View>
               <Text testID={`${testID}-name`} style={pickStyles.pickName}>{c.name}</Text>
+              {trailing?.(c)}
             </Pressable>
             {hasChildren && (
               <Pressable

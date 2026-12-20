@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Image, ScrollView } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Image, ScrollView, RefreshControl } from 'react-native';
+import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { C, FONT, tint } from '../src/theme';
@@ -12,6 +13,8 @@ import { Header } from '../src/components/Header';
 import { useScrollEdge } from '../src/hooks/useScrollEdge';
 import { usePageSidePadding } from '../src/hooks/useHeaderSidePadding';
 import { useOpenDetail } from '../src/hooks/useOpenDetail';
+import { usePullToRefresh } from '../src/hooks/usePullToRefresh';
+import { confirmDelete } from '../src/confirmDelete';
 import { TwoPane } from '../src/components/TwoPane';
 import { EmptyState } from '../src/components/EmptyState';
 import { CategoryListView } from '../src/screens/CategoryListView';
@@ -28,6 +31,9 @@ import { LoanView } from '../src/screens/LoanView';
 type SettingsPage = 'category' | 'rules' | 'loan';
 const settingsHref = (page: SettingsPage) => `/${page}`;
 const SETTINGS_PAGES = { category: CategoryListView, rules: RulesView, loan: LoanView };
+const APP_VERSION = Constants.expoConfig?.version;
+// A row's value as a screen reader should say it: "…" and "—" don't read well.
+const SPOKEN_VALUES: Record<string, string> = { '…': 'loading', '—': "couldn't load" };
 
 // WHIT-180: avatar initials from the real signed-in identity (name → first+last
 // initial; else the first two letters of the email's local part). A whitespace-only
@@ -71,7 +77,8 @@ export default function Settings() {
   // and its Retry re-reads all three (the two composites' refetches).
   const setupLoading = isLoading || rulesLoading;
   const setupHasError = categoriesError || loanReadyError || rulesError;
-  const retrySetup = useCallback(() => { refetch(); refetchRules(); }, [refetch, refetchRules]);
+  const retrySetup = useCallback(() => Promise.all([refetch(), refetchRules()]), [refetch, refetchRules]);
+  const { pulling, onRefresh } = usePullToRefresh(retrySetup);
 
   // WHIT-180: real identity from the Cognito ID token, not the "Jordan Diaz" mock.
   const user = getCurrentUser();
@@ -88,10 +95,11 @@ export default function Settings() {
   // token + sentinel, and best-effort clears the Hosted UI cookie. Without it, a
   // bare router.replace('/') left the session intact and the auth gate bounced the
   // still-authed user straight back into the tabs — i.e. no working log out.
-  const logOut = () => {
+  // ABU-142: ask first, so a stray tap can't sign the user out.
+  const logOut = () => confirmDelete('Log out?', 'You’ll need to sign in again.', () => {
     void signOut();
     router.replace('/');
-  };
+  }, 'Log out');
 
   const pane = useOpenDetail(settingsHref);
   const paneId = pane.selected;
@@ -100,7 +108,9 @@ export default function Settings() {
   const list = (
     <View style={{ flex: 1 }}>
       <Header title="Settings" divider={edge.scrolled} />
-      <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 40 }} showsVerticalScrollIndicator={false}>
+      <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 40 }} showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.accent} />}
+      >
         {/* profile */}
         <View style={styles.profile}>
           {showPhoto ? (
@@ -134,13 +144,13 @@ export default function Settings() {
 
         <SectionLabel>ACCOUNT</SectionLabel>
         <View style={styles.group}>
-          <Pressable testID="settings-logout" onPress={logOut} style={[styles.rowBase, { borderBottomWidth: 0 }]}>
+          <Pressable testID="settings-logout" onPress={logOut} accessibilityRole="button" style={[styles.rowBase, { borderBottomWidth: 0 }]}>
             <View style={[styles.rowIcon, { backgroundColor: 'rgba(255,107,107,.12)' }]}><Glyph name="logout" size={19} color={C.bad} /></View>
             <Text style={[styles.rowLabel, { color: C.bad }]}>Log out</Text>
           </Pressable>
         </View>
 
-        <Text style={styles.version}>Abundo · v1.0 · death-pledge slayer</Text>
+        <Text style={styles.version}>{APP_VERSION ? `Abundo · v${APP_VERSION}` : 'Abundo'}</Text>
       </ScrollView>
     </View>
   );
@@ -158,7 +168,13 @@ function Row({ icon, label, value, onPress, last, selected, testID }: {
   icon: string; label: string; value: string; onPress: () => void; last?: boolean; selected?: boolean; testID?: string;
 }) {
   return (
-    <Pressable testID={testID} onPress={onPress} style={[styles.rowBase, last && { borderBottomWidth: 0 }, selected && { backgroundColor: tint(C.accentAlt, 0.1) }]}>
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${SPOKEN_VALUES[value] ?? value}`}
+      accessibilityState={{ selected: !!selected }}
+      style={[styles.rowBase, last && { borderBottomWidth: 0 }, selected && { backgroundColor: tint(C.accentAlt, 0.1) }]}>
       <View style={[styles.rowIcon, { backgroundColor: tint(C.accentAlt, 0.14) }]}><Glyph name={icon} size={19} color={C.accentSoft} /></View>
       <Text style={styles.rowLabel}>{label}</Text>
       <Text style={styles.rowValue}>{value}</Text>

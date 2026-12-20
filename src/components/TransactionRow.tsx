@@ -12,6 +12,7 @@ import type { Transaction, Category } from '../types';
 // so the row doesn't read the store for it. openPicker stays on the store (client-state).
 // WHIT-843: the row body opens the category picker when unfiled and the detail page otherwise;
 // the trailing chevron (its own Pressable) also opens the detail page, as a hint of where taps go.
+// A long-press on the body opens the picker for any row.
 // WHIT-291: in the Transactions selection mode (`selectable`), the row is a checkbox instead —
 // the whole row toggles selection, and the single-tap categorise + detail chevron are suppressed.
 // ABU-58: memoised, so a screen redraw (a search keystroke, a Select-mode tick) skips rows whose
@@ -63,6 +64,9 @@ function TransactionRowView({ t, category, selectable = false, selected = false,
       )}
       <Pressable
         onPress={onPress}
+        accessibilityRole="button"
+        // ABU-139: long-press re-files any row straight from the list, filed or not.
+        onLongPress={selectable ? undefined : () => s.openPicker(t.transaction_id)}
         // In selection mode the labelled checkbox is the SOLE accessibility target for the row —
         // hide this body (merchant/amount) from assistive tech so a screen reader doesn't stop on
         // an unlabelled second tap target. The whole-row tap still works for sighted users.

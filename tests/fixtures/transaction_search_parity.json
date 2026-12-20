@@ -1,5 +1,5 @@
 {
-  "_comment": "WHIT-576 parity: the app's transactionMatchesSearch (src/context.tsx) and the server's transaction_matches_search (lambda_api/transaction_search.py) must agree on every case. Loaded by src/__tests__/transactionSearchParity.logic.test.ts and tests/lambda_api/test_transaction_search.py.",
+  "_comment": "WHIT-576 parity: the app's transactionMatchesSearch (src/context.tsx) and the server's transaction_matches_search (lambda_api/transaction_search.py) must agree on every case; filterCases hold transactionMatchesFilters and transaction_matches_filters (ABU-139) in step the same way. Loaded by src/__tests__/transactionSearchParity.logic.test.ts and tests/lambda_api/test_transaction_search.py.",
   "queryMaxLength": 100,
   "categories": [
     { "id": "groceries", "name": "Groceries" },
@@ -43,5 +43,18 @@
     { "name": "sharp s is not folded to ss (no casefold on either side)", "txn": { "merchant_name": "STRASSE BAKERY", "description": "x", "amount": -4, "category": null }, "query": "straße", "match": false },
     { "name": "decomposed accent is not normalised to the composed one", "txn": { "merchant_name": "Cafe\u0301 Luna", "description": "x", "amount": -4, "category": null }, "query": "caf\u00e9", "match": false },
     { "name": "dotted capital I lower-cases the same on both sides", "txn": { "merchant_name": "İSTANBUL KEBAB", "description": "x", "amount": -4, "category": null }, "query": "istanbul", "match": false }
+  ],
+  "filterCases": [
+    { "name": "no filter keeps every row", "txn": { "account_id": "up-spending", "date": "2026-07-15" }, "filters": { "account": null, "from": null, "to": null }, "match": true },
+    { "name": "same account", "txn": { "account_id": "up-spending", "date": "2026-07-15" }, "filters": { "account": "up-spending", "from": null, "to": null }, "match": true },
+    { "name": "wrong account", "txn": { "account_id": "anz-rewards-black-visa", "date": "2026-07-15" }, "filters": { "account": "up-spending", "from": null, "to": null }, "match": false },
+    { "name": "on the from date is inside", "txn": { "account_id": "up-spending", "date": "2026-07-01" }, "filters": { "account": null, "from": "2026-07-01", "to": "2026-07-31" }, "match": true },
+    { "name": "the day before from is outside", "txn": { "account_id": "up-spending", "date": "2026-06-30" }, "filters": { "account": null, "from": "2026-07-01", "to": "2026-07-31" }, "match": false },
+    { "name": "on the to date is inside", "txn": { "account_id": "up-spending", "date": "2026-07-31" }, "filters": { "account": null, "from": "2026-07-01", "to": "2026-07-31" }, "match": true },
+    { "name": "a timestamp on the to date is inside", "txn": { "account_id": "up-spending", "date": "2026-07-31T23:59:00+10:00" }, "filters": { "account": null, "from": "2026-07-01", "to": "2026-07-31" }, "match": true },
+    { "name": "the day after to is outside", "txn": { "account_id": "up-spending", "date": "2026-08-01" }, "filters": { "account": null, "from": "2026-07-01", "to": "2026-07-31" }, "match": false },
+    { "name": "from only keeps later rows", "txn": { "account_id": "up-spending", "date": "2027-01-05" }, "filters": { "account": null, "from": "2026-07-01", "to": null }, "match": true },
+    { "name": "to only drops later rows", "txn": { "account_id": "up-spending", "date": "2026-07-02" }, "filters": { "account": null, "from": null, "to": "2026-07-01" }, "match": false },
+    { "name": "account and dates must both hold", "txn": { "account_id": "anz-rewards-black-visa", "date": "2026-07-15" }, "filters": { "account": "up-spending", "from": "2026-07-01", "to": "2026-07-31" }, "match": false }
   ]
 }

@@ -2,7 +2,7 @@
 // account detail screen can't drift. The subtitle is a useful fact, not a count of loaded rows:
 // cards → credit left; everyday → when money last went out; home loan → its payoff line.
 import { it, expect, afterEach, jest } from '@jest/globals';
-import { accountSubtitle, accountKind, orderAccounts, balanceDisplay, availableCredit, accountAccent } from '../accountDisplay';
+import { accountSubtitle, accountKind, orderAccounts, balanceDisplay, availableCredit, accountAccent, netWorth } from '../accountDisplay';
 import { C, ACCOUNT_ACCENTS } from '../theme';
 import type { AccountBalance } from '../api';
 import { pinToday } from './support/clock';
@@ -79,4 +79,14 @@ it('accountAccent: each account keeps its slot in the colour list', () => {
   expect(accountAccent('a1')).toBe(C.accent);
   expect(accountAccent('visa-9912')).toBe(C.accountMagenta);
   expect(accountAccent('acc-up-spending')).toBe(C.warn);
+});
+
+// ABU-140: net worth is money held minus money owed; cards and home loans come in negative and count as owed.
+it('netWorth: cards and home loans count as owed, spending accounts as held', () => {
+  const balances = [
+    bal({ account_id: 'day', amount: 96270.59, account_type: 'checking' }),
+    bal({ account_id: 'visa', amount: -6492.26, account_type: 'unknown' }),
+    bal({ account_id: 'loan', amount: -596642.43, available_balance: 0, account_type: 'mortgage' }),
+  ];
+  expect(netWorth(balances)).toEqual({ assets: 96270.59, owed: 603134.69, net: -506864.1 });
 });
