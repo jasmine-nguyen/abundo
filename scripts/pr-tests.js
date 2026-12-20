@@ -46,13 +46,13 @@ function main() {
   const diff = execFileSync('git', ['diff', '--name-only', `origin/${baseRef}...HEAD`], { encoding: 'utf8' });
   const changedFiles = diff.split('\n').filter(Boolean);
 
-  let decision = `Screen tests: only those linked to the changes against origin/${baseRef}.`;
+  let message = `All logic tests run. Screen tests: only those linked to the changes against origin/${baseRef}.`;
   if (needsFullScreenSuite(changedFiles)) {
-    decision = 'Screen tests: full suite, because a shared test file changed.';
+    message = 'All logic tests run. Screen tests: full suite, because a shared test file changed.';
   }
-  console.log(`All logic tests run. ${decision}`);
+  console.log(message);
   if (process.env.GITHUB_STEP_SUMMARY) {
-    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `All logic tests run. ${decision}\n`);
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${message}\n`);
   }
 
   let failed = false;
@@ -68,4 +68,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { needsFullScreenSuite, prTestRuns };
+module.exports = { prTestRuns };
