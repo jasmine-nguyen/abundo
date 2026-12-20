@@ -8,6 +8,7 @@ runs them, so a PR is never merged without its checks having run.
 Hand-parsed via _workflow_paths (no PyYAML on the CI runner).
 """
 
+import fnmatch
 import pathlib
 import re
 
@@ -50,6 +51,21 @@ def test_main_push_runs_on_the_same_paths_as_pull_requests(workflow):
         f"Only on push: {sorted(set(push_paths) - set(pull_request_paths))}; "
         f"only on pull_request: {sorted(set(pull_request_paths) - set(push_paths))}"
     )
+
+
+def test_a_workflow_only_change_runs_the_workflow_guards():
+    # The pytest suite guards every workflow file (this file, test_ci_security_guards.py's
+    # read-only token, test_twin_guards_job.py), so python-tests.yml must fire when any one
+    # changes; otherwise a PR or merge that breaks a guarded workflow lands green.
+    text = (_WORKFLOWS / "python-tests.yml").read_text()
+    pull_request_paths = _workflow_paths.pull_request_paths(text)
+    unguarded = [
+        workflow.name for workflow in sorted(_WORKFLOWS.glob("*.yml"))
+        if not any(
+            fnmatch.fnmatchcase(f".github/workflows/{workflow.name}", pattern) for pattern in pull_request_paths
+        )
+    ]
+    assert not unguarded, f"python-tests.yml does not run when these workflows change: {unguarded}"
 
 
 # workflow -> (jobs that must skip drafts, jobs that must NOT carry the draft condition).

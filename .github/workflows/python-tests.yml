@@ -4,7 +4,8 @@ name: Python tests
 #   - push only on `main` → feature branches are covered by their PR, so a branch
 #     push no longer runs CI a SECOND time alongside the pull_request event.
 #   - pull_request and push to main share ONE `paths` list → this server suite runs only
-#     when server files change; a client-only or docs PR or merge skips it entirely (the
+#     when server, terraform or workflow files change (its guards read all three); a
+#     client-only or docs PR or merge skips it entirely (the
 #     Client workflow still runs). Pinned equal by test_main_push_trigger.py.
 #   - draft PRs skip the job; marking the PR ready (`ready_for_review`) runs it.
 # Caveat: if branch protection ever marks this a REQUIRED check, a path-skipped run
@@ -20,7 +21,8 @@ on:
       - "tests/**"
       - "pytest.ini"
       - "**/requirements*.txt"
-      - ".github/workflows/python-tests.yml"
+      - "terraform/**"
+      - ".github/workflows/**"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
@@ -33,7 +35,10 @@ on:
       # marker), replacing the hand-maintained per-file pin WHIT-406 added (WHIT-436).
       - "pytest.ini"
       - "**/requirements*.txt"
-      - ".github/workflows/python-tests.yml"
+      # pytest guards read these too: terraform/ via tests/shared/_terraform.py (IAM,
+      # alarms, routes) and every workflow (read-only token, trigger and twin-guard pins).
+      - "terraform/**"
+      - ".github/workflows/**"
 
 # Cancel an in-progress run when a newer commit lands on the same branch/PR, so a
 # quick succession of pushes doesn't stack up runs (each burning minutes to finish).
