@@ -6,7 +6,7 @@ import { Icon, Glyph } from '../icons';
 import { useAppContext, merchantLabel,ruleConflict, ruleOverlap, categoryLabel, accountSummaries, accountNameFromId, APPLY_RULES_MAX_WRITES } from '../context';
 import type { RuleConflict, ApplyRulesResult, ApplyRulesJob, FilingResult, FilingTarget } from '../context';
 import type { Category } from '../types';
-import type { RuleWrite } from '../model';
+import { isSavingRule, type RuleWrite } from '../model';
 import { needsBackground } from '../filingRun';
 import type { UncategorizedMerchantGroup, RuleCondition, RuleLogic } from '../api';
 import { RULE_FIELD_OPERATORS, RULE_DIRECTIONS, ruleValueIsSafe } from '../ruleVocabulary';
@@ -570,7 +570,10 @@ function AddRuleSheet() {
       <View style={styles.ruleConflict} testID="rule-conflict">
         <Text style={styles.ruleConflictText}>“{primaryValue}” already files as {existingName}.</Text>
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-          <SheetButton primary testID="rule-conflict-replace" label="Replace" onPress={replace} style={{ flex: 1 }} />
+          {/* ABU-48: a still-saving rule has only a temp id, so it can't be replaced yet. */}
+          {!isSavingRule(conflict.existing) && (
+            <SheetButton primary testID="rule-conflict-replace" label="Replace" onPress={replace} style={{ flex: 1 }} />
+          )}
           <SheetButton testID="rule-conflict-cancel" label="Cancel" onPress={() => setConflict(null)} style={{ flex: 1 }} />
         </View>
       </View>

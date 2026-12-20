@@ -10,7 +10,7 @@ import type { RuleRecord } from '../api';
 import { installFakeServer } from './support/fakeServer';
 import { COFFEE_RECORD, SUBSCRIPTIONS } from './support/categories';
 import { useTestQueryClient, refreshInAct, settle as settleQueries } from './support/renderWithQueries';
-import { renderWithApp, shownToasts, currentSheet, resetAppProbe } from './support/renderWithApp';
+import { renderWithApp, shownToasts, currentSheet, resetAppProbe, appContext } from './support/renderWithApp';
 import { resetAuth } from './support/authMock';
 import { queryClient } from '../queryClient';
 import { rulesKey } from '../queryKeys';
@@ -119,6 +119,36 @@ describe('ABU-85: the trash button asks before deleting', () => {
     expect(server.sent('DELETE', '/rules/e1')).toHaveLength(0);
     expect(screen.getByText('NETFLIX')).toBeTruthy();
   });
+});
+
+// ABU-48: a rule still being created shows under a temporary id. Its delete and edit taps must be
+// switched off until the create lands, or a DELETE /rules/tmp-… removes nothing on the server and
+// the rule comes back. Once the create lands, the row deletes by its real id.
+it('a rule that is still saving cannot be deleted or edited until it lands (ABU-48)', async () => {
+  server.seed('/rules', [NETFLIX]);
+  await renderWithApp(<Rules />);
+  await flush();
+  const create = server.hold('/rules');
+  // No clock run while the create is held: the request's timeout would fire and fail the save.
+  await refreshInAct(() => { void appContext().saveManualRule('SPOTIFY', 'subs'); });
+
+  const trash = () => screen.getByTestId(/^delete-rule-tmp-/);
+  const edit = () => screen.getByTestId(/^edit-rule-tmp-/);
+  await fireEvent.press(trash());
+  // Without the fix the confirm pop-up opens, and answering Delete sends DELETE /rules/tmp-…
+  if (alerts.spy.mock.calls.length > 0) await act(async () => { await pressAlertButton(alerts, 'Delete'); });
+  expect(server.sentUnder('DELETE', '/rules/tmp-').map((request) => request.path)).toEqual([]);
+  await fireEvent.press(edit());
+  expect(currentSheet()).toBeNull();
+  expect(trash().props.accessibilityState?.disabled).toBe(true);
+  expect(edit().props.accessibilityState?.disabled).toBe(true);
+
+  create.release();
+  await settleQueries();
+  await flush();
+  const serverId = screen.getByTestId(/^delete-rule-rule-/).props.testID.replace('delete-rule-', '');
+  await deleteRule(serverId);
+  expect(screen.queryByText('SPOTIFY')).toBeNull();
 });
 
 it('tapping a rule body opens the edit sheet with its id', async () => {

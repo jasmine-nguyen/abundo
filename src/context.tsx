@@ -16,7 +16,7 @@ export type { FilingResult, FilingTarget, FilingWhen } from './filingRun';
 export { APPLY_RULES_MAX_WRITES } from './filingRun';
 import type { Bucket, Category, Transaction } from './types';
 import type { BankSyncedAccount } from './queries';
-import { loanFactsReady, toCategory, toRule, EMPTY_LOAN_FACTS, UNCATEGORIZED_KEY, EARNED_KEY, INCOME_KEY, ROLLUP_KEY, readRollup, type Budget, type Rule, type RuleWrite, type HomeLoanState } from './model';
+import { loanFactsReady, toCategory, toRule, EMPTY_LOAN_FACTS, UNCATEGORIZED_KEY, EARNED_KEY, INCOME_KEY, ROLLUP_KEY, PENDING_RULE_ID_PREFIX, readRollup, type Budget, type Rule, type RuleWrite, type HomeLoanState } from './model';
 import { paydaysPerYear, elapsedFrac, cycleIndex } from './payCycle';
 import { contributesToBudget, pacePct, paceTarget, paceWarning, paidInOneGo } from './budgetMath';
 import { breakdownKey, budgetsKey, categoriesKey, filingSuggestionsKey, goalsKey, loanFactsKey, milestonesKey, payCycleKey, rulesKey, transactionsSearchKey } from './queryKeys';
@@ -907,7 +907,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         seenIdentities.add(identity);
         const conflict = ruleConflict(existingRules, value, categoryId);
         if (conflict === null) {
-          mints.push({ value, tempId: `tmp-${Date.now()}-${mints.length}` });
+          mints.push({ value, tempId: `${PENDING_RULE_ID_PREFIX}${Date.now()}-${mints.length}` });
         } else if (conflict.kind === 'conflict' && existingConflict === null) {
           existingConflict = conflict;
         }
@@ -1363,8 +1363,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }), [showToast, patchRules, runSave]);
 
   // Optimistically remove the rule, then delete it in BankSync; on failure put it back and tell
-  // the user. A temp-id rule (mid-create) deletes fine too — the server DELETE is idempotent
-  // (unknown id -> 200), and a refresh reconciles any brief create/delete race.
+  // the user. The Rules screen won't offer delete on a rule that is still saving (ABU-48), so a
+  // temp id never reaches the server.
   const deleteRule = useCallback(async (id: string) => {
     const apply = listRemoval<Rule>(rulesKey, id);
     if (!apply) return;
@@ -1393,7 +1393,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // WHIT-192: the toast copy needs the category name — sourced from the ['categories']
     // query cache the screens read, not a store useState.
     const c = cachedCategory(categoryId);
-    const tempRuleId = 'tmp-' + Date.now();
+    const tempRuleId = PENDING_RULE_ID_PREFIX + Date.now();
     const optimistic: Rule = { id: tempRuleId, isNew: true, ...fields };
     // WHIT-502: a new rule only files FUTURE charges (the webhook applies rules as charges land); no stored
     // charge changes category here, so ['uncategorizedCount'] is intentionally NOT invalidated. Any later
