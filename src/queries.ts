@@ -545,6 +545,7 @@ function useCombineScreenQueries(queries: ScreenQuery[]): CombinedQueryStatus {
 // --- the Budgets screen's composite view -------------------------------------
 export interface BudgetsScreenData {
   budgets: Budget[];
+  budgetsLoaded: boolean; // budgets have loaded at least once (else every category looks unbudgeted)
   category: (id: string) => Category | undefined;
   categories: Category[];
   breakdown: Record<string, CategorySpend> | undefined; // undefined until loaded, so no false $0 sub-rows
@@ -595,6 +596,7 @@ export function useBudgetsScreenData(): BudgetsScreenData {
 
   return {
     budgets: budgetsQuery.data ?? [],
+    budgetsLoaded: budgetsQuery.data !== undefined,
     category,
     cycleLen,
     cycleName: cycleName(payCycle.length),

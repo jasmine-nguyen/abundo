@@ -3,8 +3,8 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, FONT, tint } from '../../src/theme';
 import { Icon } from '../../src/icons';
-import { BUCKETS } from '../../src/context';
-import { useBudgetsQuery, useBudgetsScreenData, useIsAuthed } from '../../src/queries';
+import { useBudgetsScreenData } from '../../src/queries';
+import { bucketSections } from '../../src/breakdownSections';
 import { Header } from '../../src/components/Header';
 import { DetailStates } from '../../src/components/DetailStates';
 import { SectionLabel } from '../../src/components/ui';
@@ -17,15 +17,14 @@ export default function BudgetPick() {
   const edge = useScrollEdge();
   const pagePadding = usePageSidePadding();
   // WHIT-203: budgets + the pickable category list come from the cached query layer.
-  const { budgets, categories, category, isLoading, isError, refetch } = useBudgetsScreenData();
-  // Budgets must have loaded at least once, else every category would look unbudgeted.
-  const budgetsLoaded = useBudgetsQuery(useIsAuthed()).data !== undefined;
-  const budgeted = budgets.map((b) => b.id);
+  const { budgets, budgetsLoaded, categories, category, isLoading, isError, refetch } = useBudgetsScreenData();
+  const budgeted = new Set(budgets.map((b) => b.id));
   // Income categories are pickable too: their budget is an earn-target / floor
   // (over-is-good, WHIT-69), not a spend ceiling. Savings is NOT budgetable here:
   // savings is an account balance, not categorised spend, so a Savings target renders
   // a permanently-empty bar — excluded until a real account-balance goal exists (WHIT-201).
-  const list = categories.filter((c) => !budgeted.includes(c.id) && c.bucket !== 'Savings');
+  const list = categories.filter((c) => !budgeted.has(c.id) && c.bucket !== 'Savings');
+  const sections = bucketSections(list.map((c) => ({ ...c, depth: 0 })), (c) => c.bucket);
   const displayName = (c: typeof list[number]) => {
     const parent = c.parent ? category(c.parent) : undefined;
     if (!parent) return c.name;
@@ -42,36 +41,32 @@ export default function BudgetPick() {
           isLoading={isLoading} isError={isError} hasCache={categories.length > 0 && budgetsLoaded && !isLoading} idPrefix="budget-pick"
           errorText="Couldn't load your categories." retryLabel="Retry loading categories" onRetry={refetch}
         >
-            {budgets.length === 0 ? (
-              <Text style={styles.title}>Kick things off by <Text style={{ color: C.accentSoft }}>picking a category to budget</Text></Text>
-            ) : (
-              <Text style={styles.title}>Pick a category to budget</Text>
-            )}
-            <Text style={styles.sub}>These categories don't have a budget yet.</Text>
+          <Text style={styles.title}>
+            {budgets.length === 0
+              ? <>Kick things off by <Text style={{ color: C.accentSoft }}>picking a category to budget</Text></>
+              : 'Pick a category to budget'}
+          </Text>
+          <Text style={styles.sub}>These categories don't have a budget yet.</Text>
 
-            {list.length === 0 && (
-              <View style={styles.empty}>
-                <Text style={styles.emptyText}>Every category already has a budget. Nice.</Text>
-              </View>
-            )}
+          {list.length === 0 && (
+            <View style={styles.empty}>
+              <Text style={styles.emptyText}>Every category already has a budget. Nice.</Text>
+            </View>
+          )}
 
-            {BUCKETS.map((bucket) => {
-              const rows = list.filter((c) => c.bucket === bucket);
-              if (rows.length === 0) return null;
-              return (
-                <View key={bucket}>
-                  <SectionLabel style={styles.bucket}>{bucket.toUpperCase()}</SectionLabel>
-                  {rows.map((c) => (
-                    <Pressable key={c.id} onPress={() => router.push(`/budget/edit?categoryId=${c.id}&from=pick`)} style={styles.row}>
-                      <View style={[styles.chip, { backgroundColor: tint(c.color, 0.15) }]}><Icon name={c.icon} size={22} color={c.color} /></View>
-                      <Text style={styles.name}>{displayName(c)}</Text>
-                      {/* Income's budget is an earn-target (a floor), not a spend ceiling (WHIT-69). */}
-                      {c.bucket === 'Income' && <Text style={styles.earnTag}>earn-target</Text>}
-                    </Pressable>
-                  ))}
-                </View>
-              );
-            })}
+          {sections.map((section) => (
+            <View key={section.key}>
+              <SectionLabel style={styles.bucket}>{section.heading}</SectionLabel>
+              {section.rows.map((c) => (
+                <Pressable key={c.id} onPress={() => router.push(`/budget/edit?categoryId=${c.id}&from=pick`)} style={styles.row}>
+                  <View style={[styles.chip, { backgroundColor: tint(c.color, 0.15) }]}><Icon name={c.icon} size={22} color={c.color} /></View>
+                  <Text style={styles.name}>{displayName(c)}</Text>
+                  {/* Income's budget is an earn-target (a floor), not a spend ceiling (WHIT-69). */}
+                  {c.bucket === 'Income' && <Text style={styles.earnTag}>earn-target</Text>}
+                </Pressable>
+              ))}
+            </View>
+          ))}
         </DetailStates>
       </ScrollView>
     </View>

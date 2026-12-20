@@ -67,8 +67,9 @@ export default function Insights() {
   const { rows, total } = categoryBreakdown({ breakdown, category });
   // ABU-143: the Budgets tab's "Available" total for the hero. Its loading/error flags are ignored
   // on purpose, so Insights never blanks because of it.
-  const budgetsView = budgetViews(useBudgetsScreenData());
-  const hasSpendingBudget = budgetsView.rows.some((b) => b.section === 'spending');
+  // totBudget sums only top-level spending budgets, so > 0 already means one exists.
+  const budgetsData = useBudgetsScreenData();
+  const availableTotal = cycle === 0 ? budgetViews(budgetsData).totBudget : 0;
 
   // WHIT-373: one list, a switch. "Spending" shows the category breakdown; "Earning" shows the same
   // cycle's income sources. Default is Spending. `side` is clamped to 'spending' whenever the toggle
@@ -121,7 +122,7 @@ export default function Insights() {
   const wide = useWideLayout();
 
   let heroSub = `spent across ${topLevelCount} ${topLevelCount === 1 ? 'category' : 'categories'}`;
-  if (cycle === 0 && hasSpendingBudget && budgetsView.totBudget > 0) heroSub += ` · of ${fmt(budgetsView.totBudget)} available`;
+  if (availableTotal > 0) heroSub += ` · of ${fmt(availableTotal)} available`;
   if (cycle === 0 && payCycleReady) heroSub += ` · day ${dayOfCycle({ cycleLen, daysLeft })} of ${cycleLen}`;
 
   // ABU-68: the spending cards grouped under LIVING / LIFESTYLE / UNCATEGORISED headings.

@@ -108,7 +108,7 @@ export function BudgetDetailView({ id, onClose }: { id: string; onClose?: () => 
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 6 }}>
                 <Text style={styles.spentBig}>{bd.spentBig}</Text>
                 <Text style={styles.ofBudget}>{bd.ofBudget}</Text>
-                <Text style={[styles.ofBudget, bd.statusColor === C.bad && { color: C.bad }]}>· {bd.leftLabel}</Text>
+                <Text style={[styles.ofBudget, { color: bd.leftColor }]}>· {bd.leftLabel}</Text>
               </View>
             </View>
           </View>
