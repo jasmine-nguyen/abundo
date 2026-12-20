@@ -280,19 +280,19 @@ it('a valid range with a leftover cycle=1 still shows the range, not last cycle'
 });
 
 // ABU-140 [A3] (P0) Edit opens the form for this category; the "?" bucket has no category to edit.
-it.each([
-  ['coffee', ['/category/edit?categoryId=coffee']],
-  ['__uncategorized__', null],
-])('Edit on %s opens %j', async (id, pushed) => {
-  setParams({ id, cycle: '0' });
-  server.seed(`/categories/${id}/transactions`, [ROW]);
+it('Edit opens the form for this category', async () => {
+  setParams({ id: 'coffee', cycle: '0' });
+  server.seed('/categories/coffee/transactions', [ROW]);
   await renderWithQueries(<CategoryDetail />);
-  if (!pushed) {
-    expect(screen.queryByTestId('category-edit')).toBeNull();
-    return;
-  }
   await fireEvent.press(screen.getByTestId('category-edit'));
-  expect(routerSpies.push.mock.calls).toEqual([pushed]);
+  expect(routerSpies.push.mock.calls).toEqual([['/category/edit?categoryId=coffee']]);
+});
+
+it('the uncategorised bucket has no Edit', async () => {
+  setParams({ id: '__uncategorized__', cycle: '0' });
+  server.seed('/categories/__uncategorized__/transactions', [ROW]);
+  await renderWithQueries(<CategoryDetail />);
+  expect(screen.queryByTestId('category-edit')).toBeNull();
 });
 
 // Deleting the category from Edit returns past its (now gone) spending page to the list.

@@ -19,6 +19,7 @@ import { LoadMoreButton } from '../components/LoadMoreButton';
 import { DetailStates } from '../components/DetailStates';
 import { EmptyState } from '../components/EmptyState';
 import { BalanceFreshnessPill } from '../components/BalanceFreshnessPill';
+import { balanceCardStyles } from '../components/ui';
 import { isHomeLoanAccount } from '../homeLoanAccount';
 import { SECTION_LIST_FIRST_DRAW } from '../motion/ScrollChromeHeader';
 import type { Transaction } from '../types';
@@ -71,30 +72,30 @@ export function AccountDetailView({ id, onClose }: { id: string; onClose?: () =>
       retryLabel="Retry loading this account"
       onRetry={refetch}
     >
-      {/* ABU-140: the balance isn't in yet — keep the card, no figure. Without transactions the
-          account may still turn out to be balance-only (the home loan), so it isn't "not found" yet. */}
-      {!bal && (detail || !balancesLoaded) && (
-        <View testID="account-balance-pending" style={styles.balCard}>
-          <Text style={styles.balLabel} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Current balance</Text>
-          <Text style={styles.balPending} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Balance updating…</Text>
-        </View>
-      )}
-      {bal && display && (
-        <View testID="account-balance" style={styles.balCard}>
-          <Text style={styles.balLabel} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Current balance</Text>
-          <Text
-            style={[styles.balAmount, { color: display.color }]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}
-          >
-            {display.text}
-          </Text>
-          {display.owed && <Text style={styles.balOwed} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>owed</Text>}
-          {credit !== null && (
-            <Text style={styles.balAvailable} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{fmt(credit)} available</Text>
+      {/* ABU-140: until the balance is in, the card stays with "Balance updating…". Without transactions
+          the account may still turn out to be balance-only (the home loan), so it isn't "not found" yet. */}
+      {(bal || detail || !balancesLoaded) && (
+        <View testID={bal ? 'account-balance' : 'account-balance-pending'} style={[balanceCardStyles.card, styles.balCard]}>
+          <Text style={balanceCardStyles.label} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Current balance</Text>
+          {bal && display ? (
+            <>
+              <Text
+                style={[balanceCardStyles.amount, { color: display.color }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}
+              >
+                {display.text}
+              </Text>
+              {display.owed && <Text style={styles.balOwed} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>owed</Text>}
+              {credit !== null && (
+                <Text style={styles.balAvailable} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{fmt(credit)} available</Text>
+              )}
+              <BalanceFreshnessPill asOf={bal.as_of} tone="card" />
+            </>
+          ) : (
+            <Text style={styles.balPending} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Balance updating…</Text>
           )}
-          <BalanceFreshnessPill asOf={bal.as_of} tone="card" />
         </View>
       )}
       {/* ABU-64: the home loan opens into its payoff progress on the Home loan screen. */}
@@ -159,9 +160,7 @@ export function AccountDetailView({ id, onClose }: { id: string; onClose?: () =>
 }
 
 const styles = StyleSheet.create({
-  balCard: { backgroundColor: C.card, borderWidth: 1, borderColor: C.hairline, borderRadius: 18, padding: 18, marginTop: 6 },
-  balLabel: { fontFamily: FONT.body, fontSize: 12.5, fontWeight: '600', color: C.textMid, letterSpacing: 0.2 },
-  balAmount: { fontFamily: FONT.display, fontSize: 30, fontWeight: '800', letterSpacing: -0.6, marginTop: 4 },
+  balCard: { marginTop: 6 },
   balPending: { fontFamily: FONT.body, fontSize: 15, fontWeight: '600', color: C.textFaint, marginTop: 8 },
   backButton: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 22, borderRadius: 12, borderWidth: 1, borderColor: C.hairline, backgroundColor: C.card },
   backText: { fontFamily: FONT.body, fontSize: 15, fontWeight: '600', color: C.accent },

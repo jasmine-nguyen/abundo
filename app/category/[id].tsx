@@ -47,14 +47,16 @@ export default function CategoryDetail() {
   const [cycleNum, setCycleNum] = useState(() => Math.min(1, Math.max(0, Math.floor(Number(cycle) || 0))));
   const { transactions, category, categoriesReady, isLoading, isError, refetch } = useCategoryTransactionsScreenData(id, cycleNum, range);
   const { pulling, onRefresh } = usePullToRefresh(refetch);
+  const thisCategory = category(id);
   // Deleting the category from Edit pops back here; a deleted category has no page, so keep going back to the list.
+  // shortcut: edit.tsx's delete only pops one screen (another PR owns it); once it returns to the list itself, drop this.
   const openedEdit = useRef(false);
   useFocusEffect(useCallback(() => {
-    if (openedEdit.current && categoriesReady && !category(id)) router.back();
-  }, [categoriesReady, category, id, router]));
+    if (openedEdit.current && categoriesReady && !thisCategory) router.back();
+  }, [categoriesReady, thisCategory, router]));
   const detail = categoryTransactions({ transactions, category }, id);
   // WHIT-366: an Income-bucket category reached from the Earned drill reads "Earned", not "Spent".
-  const isIncome = category(id)?.bucket === 'Income';
+  const isIncome = thisCategory?.bucket === 'Income';
   const verb = isIncome ? 'Earned' : 'Spent';
   let periodLabel = cycleNum === 0 ? 'this cycle' : 'last cycle';
   if (range) periodLabel = formatDateRange(range.from, range.to);
@@ -65,7 +67,7 @@ export default function CategoryDetail() {
         title={detail?.name ?? 'Category'}
         divider={edge.scrolled}
         // Only a real category can be edited, not the "?" uncategorised bucket.
-        right={category(id) && (
+        right={thisCategory && (
           <HeaderTextButton label="Edit" testID="category-edit" onPress={() => { openedEdit.current = true; router.push(`/category/edit?categoryId=${encodeURIComponent(id)}`); }} />
         )}
       />

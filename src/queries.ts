@@ -788,12 +788,13 @@ const EMPTY_TX: Transaction[] = [];
 // already-computed `authed` flag so the composite gates its queries once.
 function useBalancesMap(authed: boolean) {
   const balancesQuery = useAccountBalancesQuery(authed);
-  // Secondary data: a balances failure/empty just means the cards show "—", so it is NOT
+  // Secondary data: a balances failure/empty just means the cards show "Updating…", so it is NOT
   // combined into isLoading/isError (it must not blank the list).
-  return useMemo(
+  const balances = useMemo(
     () => new Map((balancesQuery.data ?? []).map((b) => [b.account_id, b])),
     [balancesQuery.data],
   );
+  return { balances, balancesLoaded: balancesQuery.isSuccess };
 }
 
 // Load More over a paged feed: whether older pages remain, a guarded "fetch the next page" (no
@@ -842,7 +843,7 @@ export function useTransactionsScreenData(tab: 'all' | 'uncategorized' = 'all', 
   const feedQuery = onUncategorized ? uncategorizedFeedQuery : allFeedQuery;
   const activeFeedKey = onUncategorized ? uncategorizedFeedKey : transactionsKey;
   const { categoriesQuery, category } = useCategoryLookup(authed);
-  const balances = useBalancesMap(authed);
+  const { balances } = useBalancesMap(authed);
   const queryClient = useQueryClient();
 
   // Flatten the active feed's loaded pages into one newest-first list, with a stable identity
@@ -950,7 +951,7 @@ export function useRecentTransactionsScreenData(): RecentTransactionsScreenData 
   const authed = useIsAuthed();
   const recentQuery = useRecentTransactionsQuery(authed);
   const { categoriesQuery, category } = useCategoryLookup(authed);
-  const balances = useBalancesMap(authed);
+  const { balances } = useBalancesMap(authed);
 
   const status = useCombineScreenQueries([recentQuery, categoriesQuery]);
   const isFetching = recentQuery.isFetching || categoriesQuery.isFetching;
@@ -973,10 +974,9 @@ export function useAccountTransactionsScreenData(accountId: string): AccountTran
   const authed = useIsAuthed();
   const feedQuery = useAccountFeedQuery(accountId, authed);
   const { categoriesQuery, category } = useCategoryLookup(authed);
-  const balances = useBalancesMap(authed);
   // ABU-140: "account not found" needs a settled balances read — a balance-only account (the
   // home loan) is unknown until then.
-  const balancesLoaded = useAccountBalancesQuery(authed).isSuccess;
+  const { balances, balancesLoaded } = useBalancesMap(authed);
   const queryClient = useQueryClient();
 
   const transactions = useMemo(

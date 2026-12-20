@@ -13,6 +13,7 @@ import { LARGE_TEXT_MAX_SCALE, useLargeText } from '../../src/hooks/useLargeText
 import { ScrollChromeHeader } from '../../src/motion/ScrollChromeHeader';
 import { ListStates, StaleDataLine } from '../../src/components/ListStates';
 import { EmptyState } from '../../src/components/EmptyState';
+import { balanceCardStyles } from '../../src/components/ui';
 import { StackingRowHeader } from '../../src/components/StackingRowHeader';
 import { TwoPane } from '../../src/components/TwoPane';
 import { useOpenDetail } from '../../src/hooks/useOpenDetail';
@@ -38,7 +39,7 @@ export default function Accounts() {
   // order by account type (cards → everyday → home loan), so a busy day never reshuffles them.
   const accounts = orderAccounts(accountSummaries({ transactions }, balances.keys()), balances);
   // ABU-140: accounts without a balance yet are left out of net worth and counted as updating.
-  const worth = netWorth([...balances.values()]);
+  const worth = netWorth(balances.values());
   const worthDisplay = balanceDisplay(worth.net);
   const updatingCount = accounts.filter((a) => !balances.has(a.id)).length;
   const worthHeld = `Held ${fmtBalance(worth.assets)} · Owed ${fmtBalance(worth.owed)}`;
@@ -96,11 +97,11 @@ export default function Accounts() {
               testID="accounts-net-worth"
               accessible
               accessibilityLabel={worthLabel}
-              style={styles.worthCard}
+              style={[balanceCardStyles.card, styles.worthCard]}
             >
               <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                <Text style={styles.worthLabel} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Net worth</Text>
-                <Text style={[styles.worthAmount, { color: worthDisplay.color }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{worthDisplay.text}</Text>
+                <Text style={balanceCardStyles.label} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Net worth</Text>
+                <Text style={[balanceCardStyles.amount, { color: worthDisplay.color }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{worthDisplay.text}</Text>
                 {worthDisplay.owed && <Text style={styles.acctOwed} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>owed</Text>}
                 <Text style={styles.worthSub} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{worthHeld}</Text>
                 {updatingCount > 0 && <Text style={styles.worthSub} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{updatingCount} still updating</Text>}
@@ -167,8 +168,6 @@ const styles = StyleSheet.create({
   acctBal: { fontFamily: FONT.display, fontSize: 16, fontWeight: '700', letterSpacing: -0.3 },
   acctOwed: { fontFamily: FONT.body, fontSize: 11, color: C.textDim, marginTop: 1 },
   acctBalPending: { fontFamily: FONT.body, fontSize: 13, fontWeight: '600', color: C.textFaint },
-  worthCard: { backgroundColor: C.card, borderWidth: 1, borderColor: C.hairline, borderRadius: 18, padding: 18, marginBottom: 14 },
-  worthLabel: { fontFamily: FONT.body, fontSize: 12.5, fontWeight: '600', color: C.textMid, letterSpacing: 0.2 },
-  worthAmount: { fontFamily: FONT.display, fontSize: 30, fontWeight: '800', letterSpacing: -0.6, marginTop: 4 },
+  worthCard: { marginBottom: 14 },
   worthSub: { fontFamily: FONT.body, fontSize: 13, color: C.textDim, marginTop: 4 },
 });
