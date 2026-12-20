@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { C, FONT, fmt, tint } from '../src/theme';
@@ -13,6 +13,7 @@ import { usePageSidePadding } from '../src/hooks/useHeaderSidePadding';
 import { EquityCard, EquityBody, EquitySetupTeaser } from '../src/components/EquityCard';
 import { formatMonthYear } from '../src/dateutil';
 import { BalanceFreshnessPill } from '../src/components/BalanceFreshnessPill';
+import { usePullToRefresh } from '../src/hooks/usePullToRefresh';
 
 export default function Milestone() {
   const insets = useSafeAreaInsets();
@@ -25,6 +26,8 @@ export default function Milestone() {
   // (not the aggregate) — a repayment/loanFacts failure must not show as a balance error.
   const { loanFacts, homeLoan, milestones, homeLoanError, loanFactsLoaded, milestonesLoaded, milestonesError, refetch, refetchMilestones, refetchStale } = useGoalScreenData();
   useFocusEffect(useCallback(() => { refetchStale(); }, [refetchStale]));
+  // The milestones card shows its own loading state, so the pull spinner waits only for the balance reads.
+  const { pulling, onRefresh } = usePullToRefresh(() => { refetchMilestones(); return refetch(); });
   const v = milestoneView({ loanFacts, homeLoan, milestones });
 
   const scheduleColor = !v.schedule
@@ -36,7 +39,9 @@ export default function Milestone() {
   return (
     <View style={{ flex: 1 }}>
       <Header title="Home loan plan" divider={edge.scrolled} />
-      <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 40 }} showsVerticalScrollIndicator={false}>
+      <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 40 }} showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.accent} />}
+      >
         {/* hero: current balance + schedule verdict */}
         <View style={styles.hero}>
           <HeroGradientFill />
@@ -44,7 +49,7 @@ export default function Milestone() {
           <Text style={styles.heroEyebrow}>HOME LOAN · BALANCE OWING</Text>
           {v.hasBalance ? (
             <>
-              <Text style={styles.heroBig}>{v.balanceLabel}</Text>
+              <Text style={styles.heroBig} numberOfLines={1} adjustsFontSizeToFit>{v.balanceLabel}</Text>
               {v.schedule && (
                 <View style={[styles.pill, { backgroundColor: C.heroInkWash }]}>
                   <View style={[styles.pillDot, { backgroundColor: scheduleColor }]} />
@@ -101,6 +106,7 @@ export default function Milestone() {
               <Pressable
                 testID="milestone-edit-plan"
                 onPress={() => router.push('/milestone/edit')}
+                hitSlop={12}
                 accessibilityRole="button"
                 accessibilityLabel="Edit your milestone plan"
               >
@@ -120,7 +126,7 @@ export default function Milestone() {
                 {r.targetEquity != null && (
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={styles.rowEquity}>{fmt(r.targetEquity)}</Text>
-                    <Text style={styles.rowEquityLabel}>equity</Text>
+                    <Text style={styles.rowEquityLabel}>usable equity</Text>
                   </View>
                 )}
               </View>
@@ -151,8 +157,9 @@ export default function Milestone() {
             <>
               <View style={styles.equityHead}>
                 <Text style={styles.equityBig}>{v.usableEquityLabel}</Text>
-                <Text style={styles.equityHint}>at {fmt(v.propertyValue!)} value · {Math.round((loanFacts.lvr ?? 0) * 100)}% LVR</Text>
+                <Text style={styles.equityHint}>at {fmt(v.propertyValue!)} value · banks lend up to {Math.round((loanFacts.lvr ?? 0) * 100)}% of it</Text>
               </View>
+              <EquityBody>Usable equity is what you could borrow against your home: the share of its value a bank will lend, minus what you still owe.</EquityBody>
               <EquityBody>Pay down more to unlock more. 📈</EquityBody>
             </>
           ) : (
