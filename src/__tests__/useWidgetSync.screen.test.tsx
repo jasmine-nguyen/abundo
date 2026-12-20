@@ -8,7 +8,7 @@ import { seedBudgets } from './support/budgetsTab';
 import { queryClient } from '../queryClient';
 import { budgetsKey } from '../queryKeys';
 import type { AuthStatus } from '../auth';
-import { recordAppState } from './support/appForeground';
+import { recordAppState, staleAtOnce } from './support/appForeground';
 import { refreshOnReturn } from '../refreshOnReturn';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
@@ -62,17 +62,12 @@ describe('useWidgetSync', () => {
 
   describe('when the app comes back to the foreground', () => {
     let comeBack: () => Promise<void>;
-    const staleTime = () => queryClient.getDefaultOptions().queries?.staleTime;
-    let savedStaleTime: ReturnType<typeof staleTime>;
+    staleAtOnce();
     beforeEach(() => {
-      // Every read is stale at once, as it is after the app sat in the background.
-      savedStaleTime = staleTime();
-      queryClient.setDefaultOptions({ queries: { ...queryClient.getDefaultOptions().queries, staleTime: 0 } });
       ({ comeBack } = recordAppState());
       refreshOnReturn();
     });
     afterEach(() => {
-      queryClient.setDefaultOptions({ queries: { ...queryClient.getDefaultOptions().queries, staleTime: savedStaleTime } });
       jest.restoreAllMocks();
     });
 

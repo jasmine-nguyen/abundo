@@ -18,7 +18,7 @@ import { queryClient } from '../queryClient';
 import { useBudgetsScreenData } from '../queries';
 import { loadFailureReason } from '../apiError';
 import { resetAuth } from './support/authMock';
-import { recordAppState, setConnected } from './support/appForeground';
+import { recordAppState, setConnected, staleAtOnce } from './support/appForeground';
 
 jest.mock('../hooks/useWideLayout', () => require('./support/wideLayoutMock').wideLayoutMockModule(() => true));
 jest.mock('expo',() => require('./support/expoNativeMock').expoNativeMockModule());
@@ -76,29 +76,25 @@ describe('root stack on a wide screen', () => {
 describe('refreshing when the app comes back', () => {
   const server = installFakeServer();
   useTestQueryClient();
+  const setStaleTime = staleAtOnce();
   let setAppState: (state: string) => Promise<void>;
+  let comeBack: () => Promise<void>;
   const budgetsReads = () => server.sent('GET', '/budgets').length;
   let shown: ReturnType<typeof useBudgetsScreenData> | undefined;
   const BudgetsProbe = () => {
     shown = useBudgetsScreenData();
     return <Text testID="page">Budgets</Text>;
   };
-  const queries = () => queryClient.getDefaultOptions().queries;
-  let savedStaleTime: unknown;
 
   beforeEach(() => {
     resetAuth();
     seedBudgets(server);
     shown = undefined;
-    // Every read is stale at once, as it is after the app sat in the background past 45s.
-    savedStaleTime = queries()?.staleTime;
-    queryClient.setDefaultOptions({ queries: { ...queries(), staleTime: 0 } });
-    ({ setAppState } = recordAppState());
+    ({ setAppState, comeBack } = recordAppState());
   });
   afterEach(async () => {
     await setAppState('active');
     await setConnected(true);
-    queryClient.setDefaultOptions({ queries: { ...queries(), staleTime: savedStaleTime as number } });
     jest.restoreAllMocks();
   });
 
@@ -109,26 +105,43 @@ describe('refreshing when the app comes back', () => {
     await renderBudgets();
     await waitFor(() => expect(budgetsReads()).toBe(1));
 
-    await setAppState('background');
-    await setAppState('active');
+    await comeBack();
 
     await waitFor(() => expect(budgetsReads()).toBe(2));
   });
 
+  // A read asked with no signal fails into "You look offline" instead of waiting with an empty screen.
   it('shows "You look offline" while the signal is gone, then reloads by itself when it returns', async () => {
-    const held = server.hold('/budgets');
     await renderBudgets();
     await waitFor(() => expect(budgetsReads()).toBe(1));
 
     await setConnected(false);
-    await act(async () => { held.fail('GET'); });
+    server.once('GET', '/budgets', 'dropped');
+    await comeBack();
     await waitFor(() => expect(shown?.isError).toBe(true));
+    expect(budgetsReads()).toBe(2);
     expect(loadFailureReason(shown?.error)).toBe('You look offline. Check your connection and retry.');
 
     await setConnected(true);
 
-    await waitFor(() => expect(budgetsReads()).toBe(2));
+    await waitFor(() => expect(budgetsReads()).toBe(3));
     await waitFor(() => expect(shown?.budgets.map((budget) => budget.budget)).toEqual([100]));
     expect(shown?.isError).toBe(false);
+  });
+
+  // [A1] [A2] Reads still inside their fresh window are not asked again.
+  it.each([
+    ['comes back to the front', () => comeBack()],
+    ['regains signal', async () => { await setConnected(false); await setConnected(true); }],
+  ])('does not re-ask fresh reads when the app %s', async (_case, event) => {
+    setStaleTime(60_000);
+    await renderBudgets();
+    await waitFor(() => expect(shown?.budgets.map((budget) => budget.budget)).toEqual([100]));
+    expect(budgetsReads()).toBe(1);
+
+    await event();
+    await act(async () => undefined);
+
+    expect(budgetsReads()).toBe(1);
   });
 });
