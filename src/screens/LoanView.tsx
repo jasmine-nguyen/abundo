@@ -76,7 +76,8 @@ function LoanForm({ facts: f, lastRepayment, scrollProps, onClose }: {
   const router = useRouter();
 
   // Seed each input from the saved facts (empty when unset).
-  const seed = loanSeedValues(f, lastRepayment);
+  // Taken once: the inputs never re-seed, so a late repayment or a refetch mustn't move the baseline.
+  const [seed] = useState(() => loanSeedValues(f, lastRepayment));
   const [original, setOriginal] = useState(seed.original);
   const [homeValue, setHomeValue] = useState(seed.homeValue);
   const [lvr, setLvr] = useState(seed.lvr);

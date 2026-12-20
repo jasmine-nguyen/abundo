@@ -54,7 +54,9 @@ export default function GoalEdit() {
   today.setHours(0, 0, 0, 0);
   const todayISO = toISODate(today);
 
-  const seed = goalSeedValues(existing, todayISO);
+  // The values the form was last filled with — the baseline for the unsaved-edits check, so a
+  // later background refetch (which doesn't re-fill the form) can't make it look edited.
+  const [seed, setSeed] = useState(() => goalSeedValues(existing, todayISO));
   const [name, setName] = useState(seed.name);
   const [icon, setIcon] = useState(seed.icon);
   const [direction, setDirection] = useState<Direction>(seed.direction);
@@ -80,6 +82,7 @@ export default function GoalEdit() {
     if (!existing || seeded.current) return;
     seeded.current = true;
     const values = goalSeedValues(existing, todayISO);
+    setSeed(values);
     setName(values.name);
     setIcon(values.icon);
     setDirection(values.direction);

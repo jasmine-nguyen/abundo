@@ -55,14 +55,15 @@ beforeEach(() => {
   resetAuth();
 });
 
-it('saves the facts (LVR as a fraction) and navigates back', async () => {
-  const { saveLoanFacts } = mountSpies();
+it('saves the facts (LVR as a fraction), confirms it and navigates back', async () => {
+  const { saveLoanFacts, showToast } = mountSpies();
   await renderLoaded(<Loan />);
   await fillValid();
   await startTaps(screen.getByText('Save loan details'));
 
   // 80% entered → stored as the fraction 0.8; no goal date set → payoffGoalDate null.
   expect(saveLoanFacts).toHaveBeenCalledWith({ original: 600000, homeValue: 770000, lvr: 0.8, ratePct: 5.74, baseRepay: 1240, extra: 200, payoffGoalDate: null, depositTarget: null });
+  expect(showToast).toHaveBeenCalledTimes(1); // [A5] the save is confirmed
   expect(routerSpies.back).toHaveBeenCalled();
 });
 

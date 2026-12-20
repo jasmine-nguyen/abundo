@@ -43,7 +43,10 @@ export default function MilestoneEdit() {
   const savedQuery = useMilestonesQuery(useIsAuthed());
   const saved = savedQuery.data;
 
-  const [rows, setRows] = useState<DraftRow[]>(() => seedRows(saved));
+  // The rows the editor was last filled with — the baseline for the unsaved-edits check, so a
+  // later background refetch (which doesn't re-fill the editor) can't make it look edited.
+  const [seed, setSeed] = useState<DraftRow[]>(() => seedRows(saved));
+  const [rows, setRows] = useState<DraftRow[]>(seed);
   const [saving, setSaving] = useState(false);
 
   // Re-seed ONCE when the query first resolves (cold cache / deep-link), so the editor never shows
@@ -53,7 +56,9 @@ export default function MilestoneEdit() {
   useEffect(() => {
     if (saved === undefined || seeded.current) return;
     seeded.current = true;
-    setRows(seedRows(saved));
+    const next = seedRows(saved);
+    setSeed(next);
+    setRows(next);
   }, [saved]);
 
   // Block save until the plan has actually resolved: while `saved` is undefined (a cold load OR a
@@ -63,9 +68,7 @@ export default function MilestoneEdit() {
   // Once the query resolves to [] (new user → whatever they build, or the opt-in template, is the
   // intended save) or real rows, save unlocks.
   const unloaded = saved === undefined;
-  // Ids are left out: a blank row mints a fresh one each time it's seeded.
-  const withoutIds = (draft: DraftRow[]) => draft.map(({ id: _id, ...rest }) => rest);
-  const allowLeave = useDiscardChangesGuard(!unloaded && !sameFormValues(withoutIds(rows), withoutIds(seedRows(saved))));
+  const allowLeave = useDiscardChangesGuard(!unloaded && !sameFormValues(rows, seed));
 
   const records = toRecords(rows);
   const outOfOrder = milestoneOutOfOrderRows(records);

@@ -6,7 +6,9 @@ import { Pressable, Text } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
 import { renderRouter, fireEvent, screen, act } from 'expo-router/testing-library';
 import { installFakeServer } from './support/fakeServer';
-import { useTestQueryClient, settle } from './support/renderWithQueries';
+import { useTestQueryClient, settle, refreshInAct } from './support/renderWithQueries';
+import { COFFEE_RECORD, LATTE } from './support/categories';
+import { queryClient } from '../queryClient';
 import { WithApp } from './support/renderWithApp';
 import { resetAuth, setAuthStatus } from './support/authMock';
 import { spyOnAlert, pressAlertButton } from './support/alertSpy';
@@ -19,6 +21,9 @@ jest.mock('expo-modules-core', () => require('./support/expoNativeMock').expoNat
 
 import { useDiscardChangesGuard } from '../hooks/useDiscardChangesGuard';
 import GoalEdit from '../../app/goal/edit';
+import Loan from '../../app/loan';
+import CategoryEdit from '../../app/category/edit';
+import MilestoneEdit from '../../app/milestone/edit';
 
 const server = installFakeServer();
 useTestQueryClient();
@@ -118,4 +123,72 @@ describe('leaving a form with unsaved edits', () => {
     expect(getPathname()).toBe('/');
     expect(screen.getByText('Index screen')).toBeTruthy();
   });
+});
+
+// One stack: an index and the form under test, opened by a push so Back has somewhere to go.
+async function openFormRoute(route: string, Screen: React.ComponentType, href: string) {
+  const view = await renderRouter({ index: () => <Text>Index screen</Text>, [route]: Screen }, { initialUrl: '/', wrapper: WithApp });
+  await act(async () => { const { router } = require('expo-router'); router.push(href); });
+  await settle();
+  return view;
+}
+
+// [A2] [A3] Each guarded form: untouched, Back leaves silently; after one edit, Back asks and stays.
+describe.each([
+  {
+    form: 'loan details', route: 'loan', Screen: Loan, href: '/loan', seed: undefined,
+    edit: () => fireEvent.changeText(screen.getByPlaceholderText('e.g. 6.2'), '6.5'),
+  },
+  {
+    // A legacy cross-bucket parent: the form drops it on open, which must not count as an edit.
+    form: 'category edit', route: 'category/edit', Screen: CategoryEdit, href: '/category/edit?categoryId=latte',
+    seed: () => server.seed('/categories', [COFFEE_RECORD, { id: LATTE.id, name: LATTE.name, icon: LATTE.icon, bucket: 'Living', parent: 'coffee' }]),
+    edit: () => fireEvent.changeText(screen.getByDisplayValue('Lattes'), 'Flat whites'),
+  },
+  {
+    form: 'new category', route: 'category/edit', Screen: CategoryEdit, href: '/category/edit', seed: undefined,
+    edit: () => fireEvent.changeText(screen.getByPlaceholderText('e.g. Coffee runs'), 'Pets'),
+  },
+  {
+    form: 'milestone plan', route: 'milestone/edit', Screen: MilestoneEdit, href: '/milestone/edit', seed: undefined,
+    edit: () => fireEvent.changeText(screen.getByTestId('milestone-label-0'), 'Halfway'),
+  },
+  {
+    form: 'new goal', route: 'goal/edit', Screen: GoalEdit, href: '/goal/edit',
+    seed: () => { server.seed('/goals', []); server.seed('/transactions', []); server.seed('/accounts/balances', []); },
+    edit: () => fireEvent.press(screen.getByTestId('goal-direction-paydown')),
+  },
+])('the $form form', ({ route, Screen, href, seed, edit }) => {
+  it('untouched, Back leaves without asking', async () => {
+    seed?.();
+    const { getPathname } = await openFormRoute(route, Screen, href);
+    await fireEvent.press(screen.getByLabelText('Back'));
+    expect(alerts.spy).not.toHaveBeenCalled();
+    expect(getPathname()).toBe('/');
+  });
+
+  it('after an edit, Back asks and stays', async () => {
+    seed?.();
+    const { getPathname } = await openFormRoute(route, Screen, href);
+    await edit();
+    await fireEvent.press(screen.getByLabelText('Back'));
+    expect(alerts.spy).toHaveBeenCalledTimes(1);
+    expect(alerts.last().title).toBe('Discard changes?');
+    expect(getPathname()).toBe(`/${route}`);
+  });
+});
+
+// [A1] The last repayment pre-fills Scheduled repayment. When it only arrives on a later read
+// (the first one failed), the untouched form must still leave without asking.
+it('an untouched loan form leaves without asking after the last repayment arrives late', async () => {
+  server.seed('/repayment', { amount: 1240, date: '2026-12-01', principal: 900, interest: 340 });
+  server.once('GET', '/repayment', { status: 500 });
+  const { getPathname } = await openFormRoute('loan', Loan, '/loan');
+  expect(screen.getByPlaceholderText('e.g. 2500').props.value).toBe('');
+
+  await refreshInAct(() => queryClient.refetchQueries({ queryKey: ['repayment'] }));
+  await fireEvent.press(screen.getByLabelText('Back'));
+
+  expect(alerts.spy).not.toHaveBeenCalled();
+  expect(getPathname()).toBe('/');
 });

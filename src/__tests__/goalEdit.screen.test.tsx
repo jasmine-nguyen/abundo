@@ -251,6 +251,7 @@ describe('edit', () => {
     expect(mockDeleteGoal).toHaveBeenCalledTimes(1);
     expect(mockDeleteGoal).toHaveBeenCalledWith('g1');
     await waitFor(() => expect(routerSpies.replace).toHaveBeenCalledWith('/(tabs)/goals'));
+    expect(mockShowToast).toHaveBeenCalledTimes(1); // [A4] the delete is confirmed
     expect(routerSpies.dismissAll).toHaveBeenCalledTimes(1);
     expect(routerSpies.back).not.toHaveBeenCalled();
   });
