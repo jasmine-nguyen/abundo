@@ -1,7 +1,7 @@
 // ABU-138: keeps the iOS widgets in step with the Budgets tab. Pushes a fresh timeline whenever the
 // data changes, and the signed-out state when the user signs out. iOS only; a no-op elsewhere.
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { AppState, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import { useIsFetching } from '@tanstack/react-query';
 import { getStatus, subscribe } from '../auth';
 import { useBudgetsScreenData } from '../queries';
@@ -22,15 +22,6 @@ export function useWidgetSync(): void {
   const data = useBudgetsScreenData();
   const payCycleFetching = useIsFetching({ queryKey: payCycleKey }) > 0;
   const lastPushed = useRef('');
-  const { refetchStale } = data;
-
-  // The app has no focus manager: reload stale data when it comes back to the foreground.
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (next) => {
-      if (next === 'active') refetchStale();
-    });
-    return () => subscription.remove();
-  }, [refetchStale]);
 
   useEffect(() => {
     // 'loading' and 'locked' leave the widget as it is: only a real sign-out wipes it.

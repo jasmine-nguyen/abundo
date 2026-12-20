@@ -2,14 +2,23 @@
 // a page pushed onto the root stack sits in the readable column, while the tabs stay full width.
 // Only the launch side effects and app-wide providers are stand-ins; the Stack and its
 // screenLayout run for real.
-import { describe, it, expect, jest } from '@jest/globals';
+import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import React from 'react';
 import { Text } from 'react-native';
+import { act, waitFor } from '@testing-library/react-native';
 import { Slot } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import type { TestInstance } from 'test-renderer';
 import { styleOf } from './support/layout';
 import { READABLE_MAX_WIDTH } from '../hooks/useWideLayout';
+import { installFakeServer } from './support/fakeServer';
+import { useTestQueryClient } from './support/renderWithQueries';
+import { seedBudgets } from './support/budgetsTab';
+import { queryClient } from '../queryClient';
+import { useBudgetsScreenData } from '../queries';
+import { loadFailureReason } from '../apiError';
+import { resetAuth } from './support/authMock';
+import { recordAppState, setConnected } from './support/appForeground';
 
 jest.mock('../hooks/useWideLayout', () => require('./support/wideLayoutMock').wideLayoutMockModule(() => true));
 jest.mock('expo',() => require('./support/expoNativeMock').expoNativeMockModule());
@@ -26,6 +35,7 @@ jest.mock('../chat/ChatSheet', () => require('./support/rootLayoutMock').chatShe
 jest.mock('../components/Overlays', () => require('./support/rootLayoutMock').overlaysMock());
 jest.mock('../components/NotificationRouter', () => require('./support/rootLayoutMock').notificationRouterMock());
 jest.mock('../hooks/useWidgetSync', () => require('./support/rootLayoutMock').widgetSyncMock());
+jest.mock('../auth', () => require('./support/authMock').authMockModule());
 
 import RootLayout from '../../app/_layout';
 
@@ -58,5 +68,67 @@ describe('root stack on a wide screen', () => {
   it('the tabs stay full width', async () => {
     await renderApp('/budgets');
     expect(cappedAbove(screen.getByTestId('page'))).toBe(false);
+  });
+});
+
+// ABU-34 — the app reloads the screen's reads when it comes back to the front, or when the
+// connection returns, without the user changing screens.
+describe('refreshing when the app comes back', () => {
+  const server = installFakeServer();
+  useTestQueryClient();
+  let setAppState: (state: string) => Promise<void>;
+  const budgetsReads = () => server.sent('GET', '/budgets').length;
+  let shown: ReturnType<typeof useBudgetsScreenData> | undefined;
+  const BudgetsProbe = () => {
+    shown = useBudgetsScreenData();
+    return <Text testID="page">Budgets</Text>;
+  };
+  const queries = () => queryClient.getDefaultOptions().queries;
+  let savedStaleTime: unknown;
+
+  beforeEach(() => {
+    resetAuth();
+    seedBudgets(server);
+    shown = undefined;
+    // Every read is stale at once, as it is after the app sat in the background past 45s.
+    savedStaleTime = queries()?.staleTime;
+    queryClient.setDefaultOptions({ queries: { ...queries(), staleTime: 0 } });
+    ({ setAppState } = recordAppState());
+  });
+  afterEach(async () => {
+    await setAppState('active');
+    await setConnected(true);
+    queryClient.setDefaultOptions({ queries: { ...queries(), staleTime: savedStaleTime as number } });
+    jest.restoreAllMocks();
+  });
+
+  const renderBudgets = () =>
+    renderRouter({ _layout: RootLayout, '(tabs)/_layout': () => <Slot />, '(tabs)/budgets': BudgetsProbe }, { initialUrl: '/budgets' });
+
+  it("re-asks the Budgets screen's reads when the app comes back to the front", async () => {
+    await renderBudgets();
+    await waitFor(() => expect(budgetsReads()).toBe(1));
+
+    await setAppState('background');
+    await setAppState('active');
+
+    await waitFor(() => expect(budgetsReads()).toBe(2));
+  });
+
+  it('shows "You look offline" while the signal is gone, then reloads by itself when it returns', async () => {
+    const held = server.hold('/budgets');
+    await renderBudgets();
+    await waitFor(() => expect(budgetsReads()).toBe(1));
+
+    await setConnected(false);
+    await act(async () => { held.fail('GET'); });
+    await waitFor(() => expect(shown?.isError).toBe(true));
+    expect(loadFailureReason(shown?.error)).toBe('You look offline. Check your connection and retry.');
+
+    await setConnected(true);
+
+    await waitFor(() => expect(budgetsReads()).toBe(2));
+    await waitFor(() => expect(shown?.budgets.map((budget) => budget.budget)).toEqual([100]));
+    expect(shown?.isError).toBe(false);
   });
 });
