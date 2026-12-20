@@ -3,7 +3,7 @@
 // The number is not decoration: the preview says "we file up to N at a time, so this will take a
 // few rounds" BEFORE the user taps. If the client's copy says 300 while the server writes 100, the
 // sheet promises three times what one tap delivers — exactly the dishonest-preview problem this
-// feature exists to avoid. The repo's older CATEGORY_BATCH_LIMIT mirror is guarded by a comment
+// feature exists to avoid. The repo's older TRANSACTION_BATCH_LIMIT mirror is guarded by a comment
 // alone, which is why this one is guarded by a test instead.
 //
 // Fail-on-revert: change either number and this reddens.

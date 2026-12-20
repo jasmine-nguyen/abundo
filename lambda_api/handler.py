@@ -555,18 +555,20 @@ def delete_transaction(event: dict, repo: TransactionRepository) -> dict:
 
 
 def patch_transactions_batch(event: dict, repo: TransactionRepository) -> dict:
-    """PATCH /transactions — set the category on many transactions in one request.
+    """PATCH /transactions — set the category, tags and/or budget-exclude flag on many
+    transactions in one request.
 
-    Body: {"updates": [{"id": "<txn id>", "category": "<non-empty string>",
-    "account_id"?: "<non-empty string>"}, ...]}. The optional account_id lets the
-    repository skip the id-index lookup.
-    This exists so the "All from this merchant" sweep persists in ONE round-trip
-    instead of N single PATCHes. Each update is applied INDEPENDENTLY (best-effort):
-    the response is {"results": [{"id", "status"}, ...]} where status is "updated"
-    or "not_found", so one unknown/vanished row doesn't fail the whole batch. Per-
-    item validation mirrors the single route (any non-empty category string — the
-    taxonomy is not enforced here, matching PATCH /transactions/{id}). A missing/
-    non-list/empty `updates`, an oversized batch, or a malformed item is a 400.
+    Body: {"updates": [{"id": "<txn id>", "account_id"?: "<non-empty string>",
+    "category"?, "tags"?, "budget_excluded"?}, ...]}; each item needs at least one of
+    the three fields. The optional account_id lets the repository skip the id-index
+    lookup. This exists so bulk edits (the merchant sweep, the selection bar's
+    Re-categorise / Exclude / Tag) persist in ONE round-trip instead of N single
+    PATCHes. Each update is applied INDEPENDENTLY (best-effort): the response is
+    {"results": [{"id", "status"}, ...]} where status is "updated" or "not_found", so
+    one unknown/vanished row doesn't fail the whole batch. Per-item fields are
+    validated and cleaned as on the single route (_validate_transaction_patch); notes
+    stay single-route only. A missing/non-list/empty `updates`, an oversized batch, or
+    a malformed item is a 400.
     """
     body, error = _parse_json_body(event)
     if error:
@@ -577,21 +579,29 @@ def patch_transactions_batch(event: dict, repo: TransactionRepository) -> dict:
         return _json_response(400, {"error": "updates is required"})
     if len(updates) > TRANSACTION_BATCH_MAX:
         return _json_response(400, {"error": f"too many updates (max {TRANSACTION_BATCH_MAX})"})
+    cleaned = []
     for item in updates:
         if not isinstance(item, dict):
             return _json_response(400, {"error": "each update must be an object"})
         item_id = item.get("id")
         if not isinstance(item_id, str) or not item_id.strip():
             return _json_response(400, {"error": "id is required"})
-        category = item.get("category")
-        if not isinstance(category, str) or not category.strip():
-            return _json_response(400, {"error": "category is required"})
         if "account_id" in item:
             account_id = item["account_id"]
             if not isinstance(account_id, str) or not account_id.strip():
                 return _json_response(400, {"error": "account_id must be a non-empty string"})
+        if "notes" in item:
+            return _json_response(400, {"error": "notes can only be set one transaction at a time"})
+        changes = {k: item[k] for k in ("category", "tags", "budget_excluded") if k in item}
+        if not changes:
+            return _json_response(400, {"error": "category, tags, or budget_excluded is required"})
+        fields, error = _validate_transaction_patch(changes)
+        if error:
+            return error
+        keys = {k: item[k] for k in ("id", "account_id") if k in item}
+        cleaned.append({**keys, **fields})
 
-    results = repo.update_transaction_categories(updates)
+    results = repo.update_transactions_fields(cleaned)
     return _json_response(200, {"results": results})
 
 

@@ -873,24 +873,27 @@ export interface BatchCategoryResult {
   status: "updated" | "not_found";
 }
 
-/** One charge in a batch category update; `account_id` lets the server skip a lookup (ABU-57). */
-export interface BatchCategoryUpdate {
+/** One charge in a batch update; `account_id` lets the server skip a lookup (ABU-57). */
+export interface BatchTransactionUpdate {
   id: string;
-  category: string;
   account_id?: string;
+  category?: string;
+  tags?: string[];
+  budget_excluded?: boolean;
 }
 
 /**
- * Set the category on many transactions in ONE request (WHIT-70) — the batch
- * behind "All from this merchant", replacing N parallel single PATCHes. Each
+ * Set the category, tags and/or budget exclusion on many transactions in ONE
+ * request (WHIT-70, ABU-139) — the batch behind "All from this merchant" and the
+ * selection bar, replacing N parallel single PATCHes. Each
  * update is applied independently server-side; the returned `results` carry a
  * per-item status (keyed by `id`, not position) so the caller can roll back only
  * the ones that didn't land. Auth-gated like every app route (WHIT-110).
  *
  * @throws If the response status is not OK.
  */
-export const setTransactionCategories = endpoint(
-  (send, updates: BatchCategoryUpdate[]): Promise<{ results: BatchCategoryResult[] }> =>
+export const setTransactionsFields = endpoint(
+  (send, updates: BatchTransactionUpdate[]): Promise<{ results: BatchCategoryResult[] }> =>
     send({ path: "/transactions", method: "PATCH", body: { updates } }),
 );
 

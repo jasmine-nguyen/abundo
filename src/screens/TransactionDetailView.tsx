@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { C, FONT, tint, PRESSED } from '../theme';
-import { transactionView, useAppContext, ruleFiledLabel, RULE_FILED_FALLBACK } from '../context';
+import { transactionView, useAppContext, ruleFiledLabel, RULE_FILED_FALLBACK, TAG_MAX_COUNT, TAG_MAX_LEN } from '../context';
 import type { Transaction } from '../types';
 import { formatDayMonthYear, pendingLabel } from '../dateutil';
 import { useTransactionDetailScreenData, useTransactionResolver, useRulesScreenData } from '../queries';
@@ -23,11 +23,10 @@ import { useDetailBottomPadding } from '../hooks/useDetailBottomPadding';
 // fields (WHIT-272) plus an editable note + tags (WHIT-275) that save optimistically and roll
 // back on failure via applyTransactionEdit.
 // Server caps (mirrored here as input limits for good UX; the server is the real gate).
-// TAG_MAX_COUNT must match TAG_MAX_COUNT in lambda_api/handler.py — no shared constant
-// spans the TS/Python boundary, so if the server cap moves, move this too.
+// TAG_MAX_COUNT and TAG_MAX_LEN (imported from context, shared with bulk Tag) must match the same
+// names in lambda_api/handler.py — no shared constant spans the TS/Python boundary, so if the
+// server cap moves, move them too.
 const NOTE_MAX_LEN = 500;
-const TAG_MAX_LEN = 50;
-const TAG_MAX_COUNT = 20;
 
 // ABU-110: `onClose` given = shown in the wide-screen pane beside the list — no back arrow, and a
 // delete (or the charge leaving every list) calls `onClose` instead of going back.

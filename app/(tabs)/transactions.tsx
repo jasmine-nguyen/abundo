@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { C, FONT, tint, PRESSED, fmtExact, fmtSignedExact } from '../../src/theme';
 import { Glyph } from '../../src/icons';
-import { transactionGroups, transactionMatchesSearch, countUncategorized, unionById, useAppContext, SEARCH_QUERY_MAX_LEN } from '../../src/context';
+import { transactionGroups, transactionMatchesSearch, countUncategorized, unionById, useAppContext, mergeTag, SEARCH_QUERY_MAX_LEN, TAG_MAX_COUNT, TAG_MAX_LEN } from '../../src/context';
 import { useTransactionsScreenData, useUncategorizedCount, useUncategorizedMerchants } from '../../src/queries';
 import { usePullToRefresh } from '../../src/hooks/usePullToRefresh';
 import { usePageSidePadding } from '../../src/hooks/useHeaderSidePadding';
@@ -52,7 +52,7 @@ export default function Transactions() {
   const serverQuery = needsServerSearch(debouncedQuery) ? debouncedQuery : '';
   const insets = useSafeAreaInsets();
   const pagePadding = usePageSidePadding();
-  const { openMultiPicker, showToast, sheet, setSheet, pendingUncategorizedSelect, clearUncategorizedSelect } = useAppContext();
+  const { openMultiPicker, applyEditToMany, showToast, sheet, setSheet, pendingUncategorizedSelect, clearUncategorizedSelect } = useAppContext();
   // WHIT-846: the Uncategorised hint hides for good once the user reaches a category pick's
   // confirm step (one charge, a selection, or File by shop).
   const { seen: firstFilingSeen, markSeen: markFirstFilingSeen } = useFirstFilingSeen();
@@ -72,7 +72,9 @@ export default function Transactions() {
   // the picker returns to the normal list.
   const [selectionMode, setSelectionMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const exitSelection = useCallback(() => { setSelectionMode(false); setSelected(new Set()); }, []);
+  // ABU-139: bulk Tag types its tag into the action bar; null while the bar shows its buttons.
+  const [bulkTag, setBulkTag] = useState<string | null>(null);
+  const exitSelection = useCallback(() => { setSelectionMode(false); setSelected(new Set()); setBulkTag(null); }, []);
   const toggleSelect = useCallback((id: string) => setSelected((prev) => toggleIn(prev, id)), []);
   // Switching between All and Uncategorized leaves selection mode, so a selection never
   // straddles a filter the user can no longer see.
@@ -88,13 +90,6 @@ export default function Transactions() {
     setSearch('');
     clearUncategorizedSelect();
   }, [pendingUncategorizedSelect, clearUncategorizedSelect]);
-  // Only carry ids still in the live list — a background refetch (pull-to-refresh) can evict a
-  // selected charge mid-selection, and this keeps the picker's "File N" count honest.
-  const onRecategorize = () => {
-    const live = new Set(transactions.map((t) => t.transaction_id));
-    openMultiPicker([...selected].filter((id) => live.has(id)));
-    exitSelection();
-  };
 
   const view = { transactions, category };
   // WHIT-501: the badge / dot / "All caught up" now reflect the WHOLE history via the server tally,
@@ -140,7 +135,39 @@ export default function Transactions() {
     matchCount = serverSearch.matchCount;
     matchTotal = serverSearch.matchTotal;
   }
-  const showMatchSummary = !showSpinner && !showError && searchAnswered && matchCount > 0;
+  // Only act on selected rows still on screen — a background refetch can evict a selected charge,
+  // and a search narrowed after selecting hides some. Search results count too (ABU-139): an
+  // answered search lists older charges the feed never loaded.
+  const selectedRows = shownMatches.filter((t) => selected.has(t.transaction_id));
+  const selectedIds = selectedRows.map((t) => t.transaction_id);
+  const allShownSelected = shownMatches.length > 0 && selectedRows.length === shownMatches.length;
+  const allExcluded = selectedRows.length > 0 && selectedRows.every((t) => t.budget_excluded);
+  const onSelectAll = () => {
+    setSelected(allShownSelected ? new Set() : new Set(shownMatches.map((t) => t.transaction_id)));
+  };
+  const onRecategorize = () => {
+    openMultiPicker(selectedIds);
+    exitSelection();
+  };
+  const onExclude = () => {
+    applyEditToMany(selectedIds, () => ({ budget_excluded: !allExcluded }));
+    exitSelection();
+  };
+  const onTag = () => {
+    const tag = (bulkTag ?? '').trim();
+    if (!tag) return;
+    const tagged = selectedRows.filter((t) => mergeTag(t.tags, tag)).length;
+    const atLimit = selectedRows.filter((t) => (t.tags?.length ?? 0) >= TAG_MAX_COUNT).length;
+    applyEditToMany(selectedIds, (t) => {
+      const tags = mergeTag(t.tags, tag);
+      return tags && { tags };
+    });
+    let message = `Tagged ${tagged} ${tagged === 1 ? 'transaction' : 'transactions'} “${tag}”.`;
+    if (atLimit > 0) message += ` ${atLimit} already had ${TAG_MAX_COUNT} tags.`;
+    showToast(message);
+    exitSelection();
+  };
+  const showMatchSummary =!showSpinner && !showError && searchAnswered && matchCount > 0;
   const matchSummary = `${matchCount} ${matchCount === 1 ? 'match' : 'matches'} · ${matchTotal > 0 ? '+' + fmtExact(matchTotal) : fmtSignedExact(matchTotal)}`;
   // The uncategorized feed is paged: when the badge says there ARE unfiled charges but none are
   // in the loaded pages yet, they sit deeper in history (a "Load More" away) — or a cross-device
@@ -163,7 +190,7 @@ export default function Transactions() {
   const headerRight = selectionMode ? (
     <HeaderTextButton label="Cancel" onPress={exitSelection} />
   ) : (
-    <HeaderTextButton label="Select" onPress={() => { setSelectionMode(true); setSearch(''); }} />
+    <HeaderTextButton label="Select" onPress={() => setSelectionMode(true)} />
   );
 
   const freshnessLine = !searchingServer && !showSpinner && !showError
@@ -304,15 +331,13 @@ export default function Transactions() {
           ]}
         />
 
-        {!selectionMode && (
-          <SearchField
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search transactions"
-            accessibilityLabel="Search transactions"
-            maxLength={SEARCH_QUERY_MAX_LEN}
-          />
-        )}
+        <SearchField
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search transactions"
+          accessibilityLabel="Search transactions"
+          maxLength={SEARCH_QUERY_MAX_LEN}
+        />
 
         {showMatchSummary && (
           <Text testID="transactions-search-summary" style={[styles.searchStatusText, styles.searchSummary]}>{matchSummary}</Text>
@@ -375,16 +400,41 @@ export default function Transactions() {
     {/* WHIT-291: the selection action bar floats above the tab bar while selecting. */}
     {selectionMode && (
       <View style={[styles.actionBar, pagePadding, { paddingBottom: insets.bottom + 12 }]}>
-        <Text style={styles.actionCount}>{selected.size} selected</Text>
-        <Pressable
-          onPress={onRecategorize}
-          disabled={selected.size === 0}
-          accessibilityRole="button"
-          accessibilityLabel="Re-categorise selected transactions"
-          style={[styles.actionBtn, selected.size === 0 && styles.actionBtnDisabled]}
-        >
-          <Text style={[styles.actionBtnText, selected.size === 0 && styles.actionBtnTextDisabled]}>Re-categorise</Text>
-        </Pressable>
+        <Text style={styles.actionCount}>{selectedIds.length} selected</Text>
+        <ActionButton
+          label={allShownSelected ? 'Clear' : `Select all (${shownMatches.length})`}
+          accessibilityLabel={allShownSelected ? 'Clear the selection' : 'Select every transaction shown'}
+          onPress={onSelectAll}
+          disabled={shownMatches.length === 0}
+        />
+        {bulkTag === null ? (
+          <>
+            <ActionButton label="Re-categorise" accessibilityLabel="Re-categorise selected transactions" onPress={onRecategorize} disabled={selectedIds.length === 0} />
+            <ActionButton
+              label={allExcluded ? 'Include' : 'Exclude'}
+              accessibilityLabel={allExcluded ? 'Count selected transactions in budgets' : 'Exclude selected transactions from budgets'}
+              onPress={onExclude}
+              disabled={selectedIds.length === 0}
+            />
+            <ActionButton label="Tag" accessibilityLabel="Tag selected transactions" onPress={() => setBulkTag('')} disabled={selectedIds.length === 0} />
+          </>
+        ) : (
+          <View style={styles.tagRow}>
+            <TextInput
+              style={styles.tagInput}
+              value={bulkTag}
+              onChangeText={setBulkTag}
+              onSubmitEditing={onTag}
+              placeholder="Tag"
+              placeholderTextColor={C.textDim}
+              accessibilityLabel="Tag to add to the selected transactions"
+              maxLength={TAG_MAX_LEN}
+              autoFocus
+              returnKeyType="done"
+            />
+            <ActionButton label="Add" accessibilityLabel="Add this tag" onPress={onTag} disabled={!bulkTag.trim()} />
+          </View>
+        )}
       </View>
     )}
     </View>
@@ -399,17 +449,36 @@ export default function Transactions() {
   );
 }
 
+function ActionButton({ label, accessibilityLabel, onPress, disabled }: {
+  label: string; accessibilityLabel: string; onPress: () => void; disabled: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      style={[styles.actionBtn, disabled && styles.actionBtnDisabled]}
+    >
+      <Text style={[styles.actionBtnText, disabled && styles.actionBtnTextDisabled]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   // WHIT-291: header Select/Cancel button.
   // Extra bottom padding so the last rows can scroll clear of the floating action bar and the
   // Ask pill (card 609).
   contentWithBar: { paddingBottom: 108 + ASK_BUTTON_BOTTOM_CLEARANCE },
-  actionBar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 12, backgroundColor: C.sheet, borderTopWidth: 1, borderTopColor: C.hairline },
+  // Wraps to a second row on a narrow screen (ABU-139: the count plus four actions).
+  actionBar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingTop: 12, backgroundColor: C.sheet, borderTopWidth: 1, borderTopColor: C.hairline },
   actionCount: { fontFamily: FONT.body, fontSize: 14.5, fontWeight: '600', color: C.textMid },
-  actionBtn: { paddingVertical: 12, paddingHorizontal: 20, borderRadius: 13, backgroundColor: C.accent },
+  actionBtn: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 13, backgroundColor: C.accent },
   actionBtnDisabled: { backgroundColor: tint(C.accentAlt, 0.22) },
   actionBtnText: { fontFamily: FONT.body, fontSize: 14.5, fontWeight: '700', color: C.accentInk },
   actionBtnTextDisabled: { color: C.textDisabled },
+  tagRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexGrow: 1 },
+  tagInput: { flex: 1, minWidth: 120, backgroundColor: C.card, borderWidth: 1, borderColor: C.hairline, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, fontFamily: FONT.body, fontSize: 14, color: C.textBright },
 
   hint: { flexDirection: 'row', gap: 11, alignItems: 'flex-start', backgroundColor: tint(C.accentAlt, 0.1), borderWidth: 1, borderColor: tint(C.accentAlt, 0.22), borderRadius: 16, padding: 13, paddingHorizontal: 14, marginTop: 10 },
   hintText: { flex: 1, fontFamily: FONT.body, fontSize: 12.5, color: C.accentSofter, lineHeight: 18 },

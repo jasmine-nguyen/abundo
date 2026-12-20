@@ -2,7 +2,7 @@ import React, { createContext, useContext, useMemo, useRef, useState, useCallbac
 import { C, tint, fmt, fmt2, fmtExact, fmtSignedExact, MINUS, ADJUSTMENT_ROW, RECONCILE_EPSILON } from './theme';
 import { writeFailureMessage } from './apiError';
 import { formatDayMonth, formatMonthYear, formatWeekdayShort, isoToUtcDayMs, dateToUtcDayMs, wholeDaysBetween, toISODate } from './dateutil';
-import { createCategory, updateCategory, deleteCategory as apiDeleteCategory, setBudget as apiSetBudget, deleteBudget as apiDeleteBudget, setTransactionCategory as apiSetTransactionCategory, setTransactionCategories as apiSetTransactionCategories, setTransactionFields as apiSetTransactionFields, deleteTransaction as apiDeleteTransaction, setPayCycle as apiSetPayCycle, setLoanFacts as apiSetLoanFacts, saveGoal as apiSaveGoal, deleteGoal as apiDeleteGoal, setMilestones as apiSetMilestones, GoalRecord, GoalWriteBody, LoanFacts, LoanFactsInput, MilestoneRecord, Repayment, BudgetRollup, CategorySpend, BreakdownRollup, createRule, updateRule as apiUpdateRule, deleteRule as apiDeleteRule, RuleRecord, RuleCondition, RuleLogic, AiGoalSignal, ApplyRulesJob, CreatedRule, UncategorizedMerchantGroup, type BatchCategoryUpdate, type PayCycle } from './api';
+import { createCategory, updateCategory, deleteCategory as apiDeleteCategory, setBudget as apiSetBudget, deleteBudget as apiDeleteBudget, setTransactionCategory as apiSetTransactionCategory, setTransactionsFields as apiSetTransactionsFields, setTransactionFields as apiSetTransactionFields, deleteTransaction as apiDeleteTransaction, setPayCycle as apiSetPayCycle, setLoanFacts as apiSetLoanFacts, saveGoal as apiSaveGoal, deleteGoal as apiDeleteGoal, setMilestones as apiSetMilestones, GoalRecord, GoalWriteBody, LoanFacts, LoanFactsInput, MilestoneRecord, Repayment, BudgetRollup, CategorySpend, BreakdownRollup, createRule, updateRule as apiUpdateRule, deleteRule as apiDeleteRule, RuleRecord, RuleCondition, RuleLogic, AiGoalSignal, ApplyRulesJob, CreatedRule, UncategorizedMerchantGroup, type BatchTransactionUpdate, type PayCycle } from './api';
 import * as Crypto from 'expo-crypto';
 import type { QueryKey } from '@tanstack/react-query';
 import { usableEquity as computeUsableEquity } from './milestones';
@@ -44,6 +44,8 @@ export function ruleFiledLabel(rule: Rule): string {
   const operator = rule.operator ?? 'contains';
   return `Filed by your rule: ${operator} "${rule.pattern}"`;
 }
+// One charge's change in a bulk Exclude/Include or Tag (ABU-139).
+export type BulkEdit = { tags?: string[]; budget_excluded?: boolean };
 export type Sheet =
   // WHIT-324: the detail screen and the Transactions list share ONE categorize flow — picker →
   // confirm offering "All from this merchant" vs "Just this one".
@@ -76,34 +78,51 @@ export type Sheet =
 
 export const BUCKETS: Bucket[] = ['Living', 'Lifestyle', 'Income', 'Savings'];
 
-// Max charges per batch category write. Mirrors the server's TRANSACTION_BATCH_MAX
-// (lambda_api/api_constants.py) — the "All from this merchant" sweep splits into chunks
-// of this size so a large merchant spans multiple requests instead of tripping the
+// Max charges per batch write. Mirrors the server's TRANSACTION_BATCH_MAX
+// (lambda_api/api_constants.py) — the "All from this merchant" sweep and the selection bar split
+// into chunks of this size so a large set spans multiple requests instead of tripping the
 // server's per-request cap. Keep the two equal.
-const CATEGORY_BATCH_LIMIT = 100;
+const TRANSACTION_BATCH_LIMIT = 100;
 
-// WHIT-292: the batch category write shared by applyCategory('all') and applyCategoryToMany.
-// Chunk the ids under the server's per-request cap (CATEGORY_BATCH_LIMIT), send the chunks
-// together, then reconcile BY ID — never array position, so server order is never trusted.
-// An id counts as saved only if some chunk returned it with status 'updated'; a rejected chunk
-// (or a malformed/missing `results`, guarded by `?? []`) leaves its ids in failedIds. Empty ids
-// yield no chunks -> no API call (the server would 400 an empty body). Each caller keeps its OWN
-// optimistic write, rollback strategy, and toasts — only this common middle lives here.
-export async function persistCategoryBatch(
-  ids: string[],
-  categoryId: string,
+// TAG_MAX_COUNT / TAG_MAX_LEN must match the same names in lambda_api/handler.py — no shared
+// constant across the app/server boundary, so keep them in step by hand. One app-side home: the
+// detail editor and bulk Tag both read them.
+export const TAG_MAX_COUNT = 20;
+export const TAG_MAX_LEN = 50;
+
+// Bulk Tag (ABU-139): a charge's tags plus `tag`, or null when there's nothing to write — the
+// tag is already there (case-insensitive, like the server's dedupe) or the charge is at the cap.
+export function mergeTag(tags: string[] | undefined, tag: string): string[] | null {
+  const current = tags ?? [];
+  const lowered = tag.toLowerCase();
+  if (current.some((t) => t.toLowerCase() === lowered)) return null;
+  if (current.length >= TAG_MAX_COUNT) return null;
+  return [...current, tag];
+}
+
+// WHIT-292: the batch write shared by applyCategory('all'), applyCategoryToMany and
+// applyEditToMany. Fill in each cached charge's account (ABU-57), chunk under the server's
+// per-request cap (TRANSACTION_BATCH_LIMIT), send the chunks together, then reconcile BY ID —
+// never array position, so server order is never trusted. An id counts as saved only if some
+// chunk returned it with status 'updated'; a rejected chunk (or a malformed/missing `results`,
+// guarded by `?? []`) leaves its ids in failedIds. No updates -> no API call (the server would
+// 400 an empty body). Each caller keeps its OWN optimistic write, rollback strategy, and toasts —
+// only this common middle lives here.
+export async function persistTransactionBatch(
+  edits: BatchTransactionUpdate[],
   transactions: Transaction[],
 ): Promise<{ savedIds: Set<string>; failedIds: string[] }> {
   const accountOf = new Map(transactions.map((t) => [t.transaction_id, t.account_id]));
-  const updates: BatchCategoryUpdate[] = ids.map((id) => {
-    const account = accountOf.get(id);
-    return { id, category: categoryId, ...(account ? { account_id: account } : {}) };
+  const updates: BatchTransactionUpdate[] = edits.map((edit) => {
+    const account = accountOf.get(edit.id);
+    return account ? { ...edit, account_id: account } : edit;
   });
-  const chunks: BatchCategoryUpdate[][] = [];
-  for (let i = 0; i < updates.length; i += CATEGORY_BATCH_LIMIT) {
-    chunks.push(updates.slice(i, i + CATEGORY_BATCH_LIMIT));
+  const chunks: BatchTransactionUpdate[][] = [];
+  for (let i = 0; i < updates.length; i += TRANSACTION_BATCH_LIMIT) {
+    chunks.push(updates.slice(i, i + TRANSACTION_BATCH_LIMIT));
   }
-  const outcomes = await Promise.allSettled(chunks.map((chunk) => apiSetTransactionCategories(chunk)));
+  const ids = edits.map((edit) => edit.id);
+  const outcomes = await Promise.allSettled(chunks.map((chunk) => apiSetTransactionsFields(chunk)));
   const savedIds = new Set<string>();
   for (const outcome of outcomes) {
     if (outcome.status !== 'fulfilled') continue;
@@ -535,6 +554,8 @@ export interface AppContext {
   applyCategory: (scope: 'one' | 'all') => Promise<void>;
   // WHIT-291: re-file every id under one category in a single batch (partial rollback on failure).
   applyCategoryToMany: (txIds: string[], categoryId: string) => Promise<void>;
+  // ABU-139: bulk Exclude/Include and Tag; `patchFor` returns null to skip a charge.
+  applyEditToMany: (txIds: string[], patchFor: (t: Transaction) => BulkEdit | null) => Promise<void>;
   // WHIT-629: the one filing run behind the three filing sheets (see filingRun.ts). A sheet says what
   // to file; the run picks "file now" or "background job" and answers with one FilingResult.
   // `applyRulesJob` is the live job status the sheets render (null when idle).
@@ -945,7 +966,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       // Persist the rule AND all the categorisations CONCURRENTLY. The rule hits BankSync;
-      // the charges go through persistCategoryBatch (the batch endpoint, WHIT-70, chunked
+      // the charges go through persistTransactionBatch (the batch endpoint, WHIT-70, chunked
       // under the server cap) — shared with applyCategoryToMany since WHIT-292. Wrapping the
       // rule call in Promise.allSettled BEFORE awaiting the batch attaches its rejection
       // handler synchronously, so a rule failure can never float as an unhandled rejection
@@ -957,11 +978,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const ruleSettled = mints.length > 0
             ? Promise.allSettled(mints.map((mint) => createRule({ value: mint.value, categoryId })))
             : null;
-          const { failedIds } = await persistCategoryBatch(sameMerchantIds, categoryId, transactions);
+          const { failedIds } = await persistTransactionBatch(sameMerchantIds.map((id) => ({ id, category: categoryId })), transactions);
           const ruleOutcomes = ruleSettled ? await ruleSettled : [];
           return { failedIds, ruleOutcomes };
         },
-        // Partial-failure undo lives in onSaved because persistCategoryBatch never throws.
+        // Partial-failure undo lives in onSaved because persistTransactionBatch never throws.
         onSaved: ({ failedIds, ruleOutcomes }) => {
           // Reconcile each optimistic rule against ITS OWN temp id (allSettled preserves order, so
           // outcome i belongs to mints[i]): swap in the real BankSync id on success (so a later
@@ -1036,8 +1057,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // applyCategory('all') since WHIT-292). A rejected/malformed chunk leaves its ids in
     // failedIds -> rolled back to their previous category.
     await runSave({
-      send: () => persistCategoryBatch(ids, categoryId, transactions),
-      // Partial-failure undo lives in onSaved because persistCategoryBatch never throws.
+      send: () => persistTransactionBatch(ids.map((id) => ({ id, category: categoryId })), transactions),
+      // Partial-failure undo lives in onSaved because persistTransactionBatch never throws.
       onSaved: ({ failedIds }) => {
         if (failedIds.length > 0) {
           rollback(failedIds);
@@ -1052,6 +1073,54 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       whenSignedOut: undefined,
     });
   }, [showToast, runSave]);
+
+  // ABU-139: the selection bar's Exclude/Include and Tag. `patchFor` builds each charge's change
+  // from its cached row (null skips it, e.g. a tag it already has). Optimistic on every copy,
+  // persisted in one batch, and only the ids that didn't land roll back to their own old values.
+  const applyEditToMany = useCallback(
+    async (txIds: string[], patchFor: (t: Transaction) => BulkEdit | null): Promise<void> => {
+      const transactions = readTransactionCopies(queryClient, { includeScopedLists: false });
+      const wanted = new Set(txIds);
+      const edits = new Map<string, BulkEdit>();
+      const previous = new Map<string, BulkEdit>();
+      for (const t of transactions) {
+        if (!wanted.has(t.transaction_id)) continue;
+        const patch = patchFor(t);
+        if (!patch) continue;
+        edits.set(t.transaction_id, patch);
+        const before: BulkEdit = {};
+        if ('tags' in patch) before.tags = t.tags;
+        if ('budget_excluded' in patch) before.budget_excluded = t.budget_excluded;
+        previous.set(t.transaction_id, before);
+      }
+      if (edits.size === 0) return;
+
+      const stamp = (fieldsOf: Map<string, BulkEdit>, ids: Iterable<string>) => {
+        const only = new Set(ids);
+        patchAllCopies((row) => (only.has(row.transaction_id) ? { ...row, ...fieldsOf.get(row.transaction_id) } : row));
+      };
+      const ids = [...edits.keys()];
+      const changesExclusion = [...edits.values()].some((patch) => 'budget_excluded' in patch);
+      await runSave({
+        apply: () => {
+          stamp(edits, ids);
+          return () => stamp(previous, ids);
+        },
+        send: () => persistTransactionBatch(ids.map((id) => ({ id, ...edits.get(id) })), transactions),
+        // Partial-failure undo lives in onSaved because persistTransactionBatch never throws.
+        onSaved: ({ failedIds }) => {
+          if (failedIds.length > 0) {
+            stamp(previous, failedIds);
+            showToast('Could not save some changes. Please try again.');
+          }
+          if (changesExclusion && failedIds.length < ids.length) refreshAfter('budgetExclusion');
+        },
+        onFailed: () => showToast('Could not save some changes. Please try again.'),
+        whenSignedOut: undefined,
+      });
+    },
+    [showToast, runSave],
+  );
 
   // WHIT-508: bring the server-derived reads back in line after an apply-rules run.
   //
@@ -1533,8 +1602,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSheet, readSheetDraft, writeSheetDraft, getSessionEpoch, showToast,
     requestUncategorizedSelect, clearUncategorizedSelect,
     setPayCycleLength, setPayday,
-    openPicker, openMultiPicker, openGoalBalance, chooseCategory, applyCategory, applyCategoryToMany, previewFiling, fileCharges, retryApplyRulesJob, applyRulesJob, applyRulesStalled, applyTransactionEdit, deleteTransaction, saveBudget, deleteBudget, saveCategory, createCategoryInline, deleteCategory, deleteRule, saveManualRule, updateRule, saveGoal, deleteGoal, saveLoanFacts, saveMilestones,
-  }), [sheet, toast, pendingUncategorizedSelect, readSheetDraft, writeSheetDraft, getSessionEpoch, showToast, requestUncategorizedSelect, clearUncategorizedSelect, setPayCycleLength, setPayday, openPicker, openMultiPicker, openGoalBalance, chooseCategory, applyCategory, applyCategoryToMany, previewFiling, fileCharges, retryApplyRulesJob, applyRulesJob, applyRulesStalled, applyTransactionEdit, deleteTransaction, saveBudget, deleteBudget, saveCategory, createCategoryInline, deleteCategory, deleteRule, saveManualRule, updateRule, saveGoal, deleteGoal, saveLoanFacts, saveMilestones]);
+    openPicker, openMultiPicker, openGoalBalance, chooseCategory, applyCategory, applyCategoryToMany, applyEditToMany, previewFiling, fileCharges, retryApplyRulesJob, applyRulesJob, applyRulesStalled, applyTransactionEdit, deleteTransaction, saveBudget, deleteBudget, saveCategory, createCategoryInline, deleteCategory, deleteRule, saveManualRule, updateRule, saveGoal, deleteGoal, saveLoanFacts, saveMilestones,
+  }), [sheet, toast, pendingUncategorizedSelect, readSheetDraft, writeSheetDraft, getSessionEpoch, showToast, requestUncategorizedSelect, clearUncategorizedSelect, setPayCycleLength, setPayday, openPicker, openMultiPicker, openGoalBalance, chooseCategory, applyCategory, applyCategoryToMany, applyEditToMany, previewFiling, fileCharges, retryApplyRulesJob, applyRulesJob, applyRulesStalled, applyTransactionEdit, deleteTransaction, saveBudget, deleteBudget, saveCategory, createCategoryInline, deleteCategory, deleteRule, saveManualRule, updateRule, saveGoal, deleteGoal, saveLoanFacts, saveMilestones]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

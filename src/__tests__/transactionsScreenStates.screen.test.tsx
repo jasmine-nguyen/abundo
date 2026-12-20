@@ -365,7 +365,7 @@ it('[E4] a pull on the SETTLED EMPTY list does NOT raise the pull spinner (lengt
 
 // ===== Search (folded from transactionsSearch.screen.test.tsx) =====
 // The Transactions-tab search box: typing filters the list live, the ✕ clears it, no matches
-// shows an empty state, and entering selection mode clears the search. Seeds its own
+// shows an empty state. (Selecting over a search: transactionsSelection.provider.screen.test.tsx.) Seeds its own
 // two-category taxonomy (Groceries + Cafes & Coffee).
 describe('Transactions — search', () => {
 const CATS = [
@@ -420,19 +420,6 @@ it('the ✕ clears the search and restores the full list', async () => {
   await fireEvent.press(screen.getByLabelText('Clear search'));
   expect(screen.getByText('−\u2060$42.00')).toBeTruthy();
   expect(screen.getByText('−\u2060$8.50')).toBeTruthy();
-});
-
-it('entering selection mode clears an active search (the box hides, so no secret filter)', async () => {
-  await draw();
-  await type('wool');
-  expect(screen.queryByText('−\u2060$8.50')).toBeNull();
-
-  await fireEvent.press(screen.getByText('Select'));
-  // The search box is gone in selection mode, and the list is back to the full set. In selection
-  // mode the row body is a11y-hidden (the checkbox owns the label), so assert on the checkboxes.
-  expect(screen.queryByPlaceholderText('Search transactions')).toBeNull();
-  expect(screen.getByLabelText('Select Woolworths')).toBeTruthy();
-  expect(screen.getByLabelText('Select ST Ali')).toBeTruthy();
 });
 });
 

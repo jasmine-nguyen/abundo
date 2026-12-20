@@ -25,7 +25,7 @@ from _transaction_range_fakes import _AccountPagesTransactionRepo
 
 
 class FakeBatchRepo:
-    """Stand-in for TransactionRepository's batch category write. Records the updates
+    """Stand-in for TransactionRepository's batch field write. Records the updates
     it was handed and returns a configurable per-item results list (default: every
     id 'updated'), so the handler's validation + response-shaping is what's tested."""
 
@@ -33,7 +33,7 @@ class FakeBatchRepo:
         self._results = results
         self.batch_calls = []
 
-    def update_transaction_categories(self, updates):
+    def update_transactions_fields(self, updates):
         self.batch_calls.append(updates)
         if self._results is not None:
             return self._results
@@ -245,6 +245,25 @@ def test_batch_exactly_max_succeeds(handler):
     assert len(json.loads(resp["body"])["results"]) == n
 
 
+@pytest.mark.parametrize("item, forwarded", [
+    ({"id": "t1", "budget_excluded": True}, {"id": "t1", "budget_excluded": True}),
+    ({"id": "t1", "budget_excluded": False, "account_id": "acct-1"},
+     {"id": "t1", "budget_excluded": False, "account_id": "acct-1"}),
+    # tags are cleaned as on the single route: trimmed, blanks dropped, deduped case-insensitively
+    ({"id": "t1", "tags": [" work ", "Work", "", "trip"]}, {"id": "t1", "tags": ["work", "trip"]}),
+    ({"id": "t1", "category": "coffee", "tags": ["work"], "budget_excluded": True},
+     {"id": "t1", "category": "coffee", "tags": ["work"], "budget_excluded": True}),
+])
+def test_batch_saves_exclude_and_tags_per_item_without_a_category(handler, item, forwarded):
+    repo = FakeBatchRepo()
+
+    resp = handler.patch_transactions_batch(_batch_event(json.dumps({"updates": [item]})), repo)
+
+    assert resp["statusCode"] == 200
+    assert json.loads(resp["body"]) == {"results": [{"id": "t1", "status": "updated"}]}
+    assert repo.batch_calls == [[forwarded]]
+
+
 _OVERSIZED_BATCH = json.dumps({"updates": [
     {"id": f"t{i}", "category": "coffee"} for i in range(api_constant("TRANSACTION_BATCH_MAX") + 1)]})
 
@@ -257,6 +276,12 @@ _OVERSIZED_BATCH = json.dumps({"updates": [
     '{"updates": [1, 2]}',
     '{"updates": [{"category": "coffee"}]}',                # item without an id
     '{"updates": [{"id": "t1", "category": "   "}]}',
+    '{"updates": [{"id": "t1"}]}',                          # no field to change
+    '{"updates": [{"id": "t1", "account_id": "acct-1"}]}',  # an account alone is not a change
+    '{"updates": [{"id": "t1", "budget_excluded": "yes"}]}',
+    '{"updates": [{"id": "t1", "tags": "work"}]}',
+    '{"updates": [{"id": "t1", "notes": "lunch"}]}',        # notes are single-route only
+    '{"updates": [{"id": "t1", "category": "coffee"}, {"id": "t2", "budget_excluded": 1}]}',
     '{"updates": [{"id": "t1", "category": "coffee", "account_id": ""}]}',
     '{"updates": [{"id": "t1", "category": "coffee", "account_id": 5}]}',
     '{"updates": [{"id": "t1", "category": "coffee", "account_id": null}]}',  # [A2]
