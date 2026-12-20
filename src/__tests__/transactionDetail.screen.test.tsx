@@ -105,10 +105,13 @@ it('finds a row that is only in the recent list (not the feed)', async () => {
   expect(screen.getByText('Woolworths')).toBeTruthy();
 });
 
-it('shows a not-found state when no transaction carries the route id (stale link)', async () => {
+// ABU-139: the not-found state isn't a dead end — its button goes back to the Transactions tab.
+it('shows a not-found state when no transaction carries the route id (stale link), with a way back', async () => {
   setParams({ id: 'ghost' });
   await draw();
   expect(screen.getByText('Transaction not found')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('transaction-not-found-back'));
+  expect(routerSpies.replace).toHaveBeenCalledWith('/(tabs)/transactions');
 });
 
 it('a hard read failure with nothing cached shows the inline error + an accessible Retry', async () => {

@@ -528,6 +528,8 @@ export function groupTransactionsByDate(items: Transaction[]): { label: string; 
 export interface AppContext {
   // ephemeral ui
   sheet: Sheet; toast: string | null;
+  // ABU-139: an optional button on the current toast (e.g. Undo).
+  toastAction: ToastAction | null;
   // WHIT-544: a one-shot intent set by the "File by shop" leftover sheet so the Transactions
   // screen can jump the user into the Uncategorized tab's multi-select. Consumed-and-cleared
   // by that screen; the sheet can't reach its local selection state directly.
@@ -543,7 +545,7 @@ export interface AppContext {
   // WHIT-282: the current session stamp; a screen captures it at save start and compares across an
   // await, so it bails on any session change (sign-out OR a different-account re-auth), not just anon.
   getSessionEpoch: () => number;
-  showToast: (m: string) => void;
+  showToast: (m: string, action?: ToastAction) => void;
   setPayCycleLength: (len: number) => void;
   setPayday: (last_pay_date: string) => void;
   openPicker: (txId: string) => void;
@@ -659,6 +661,8 @@ function categoryInput(form: CategoryForm, name: string) {
   return input;
 }
 
+export type ToastAction = { label: string; onPress: () => void };
+
 const Ctx = createContext<AppContext | null>(null);
 
 const PAY_CYCLE_SAVE_FAILED = 'Could not save pay cycle. Please try again.';
@@ -666,6 +670,7 @@ const PAY_CYCLE_SAVE_FAILED = 'Could not save pay cycle. Please try again.';
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastAction, setToastAction] = useState<ToastAction | null>(null);
   // WHIT-544: one-shot flag bridging the "File by shop" sheet → the Uncategorized tab's
   // multi-select (the sheet can't touch that screen's local selection state).
   const [pendingUncategorizedSelect, setPendingUncategorizedSelect] = useState(false);
@@ -755,13 +760,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSheet(null);
     sheetDrafts.current.clear(); // WHIT-277: wipe any half-typed draft on sign-out (WHIT-268 parity)
     setToast(null);
+    setToastAction(null);
     setPendingUncategorizedSelect(false); // WHIT-544: don't carry a pending jump into the next session
   }), []);
 
-  const showToast = useCallback((m: string) => {
+  const showToast = useCallback((m: string, action?: ToastAction) => {
+    const hide = () => {
+      clearTimeout(toastTimer.current);
+      setToast(null);
+      setToastAction(null);
+    };
     setToast(m);
+    // Tapping the action also dismisses the toast, so Undo can't be tapped twice.
+    setToastAction(action ? { label: action.label, onPress: () => { hide(); action.onPress(); } } : null);
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 3400);
+    toastTimer.current = setTimeout(hide, 3400);
   }, []);
 
   // WHIT-544: arm / disarm the one-shot Uncategorized-tab multi-select jump.
@@ -1597,13 +1610,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [showToast, runSave]);
 
   const value = useMemo<AppContext>(() => ({
-    sheet, toast,
+    sheet, toast, toastAction,
     pendingUncategorizedSelect,
     setSheet, readSheetDraft, writeSheetDraft, getSessionEpoch, showToast,
     requestUncategorizedSelect, clearUncategorizedSelect,
     setPayCycleLength, setPayday,
     openPicker, openMultiPicker, openGoalBalance, chooseCategory, applyCategory, applyCategoryToMany, applyEditToMany, previewFiling, fileCharges, retryApplyRulesJob, applyRulesJob, applyRulesStalled, applyTransactionEdit, deleteTransaction, saveBudget, deleteBudget, saveCategory, createCategoryInline, deleteCategory, deleteRule, saveManualRule, updateRule, saveGoal, deleteGoal, saveLoanFacts, saveMilestones,
-  }), [sheet, toast, pendingUncategorizedSelect, readSheetDraft, writeSheetDraft, getSessionEpoch, showToast, requestUncategorizedSelect, clearUncategorizedSelect, setPayCycleLength, setPayday, openPicker, openMultiPicker, openGoalBalance, chooseCategory, applyCategory, applyCategoryToMany, applyEditToMany, previewFiling, fileCharges, retryApplyRulesJob, applyRulesJob, applyRulesStalled, applyTransactionEdit, deleteTransaction, saveBudget, deleteBudget, saveCategory, createCategoryInline, deleteCategory, deleteRule, saveManualRule, updateRule, saveGoal, deleteGoal, saveLoanFacts, saveMilestones]);
+  }), [sheet, toast, toastAction, pendingUncategorizedSelect, readSheetDraft, writeSheetDraft, getSessionEpoch, showToast, requestUncategorizedSelect, clearUncategorizedSelect, setPayCycleLength, setPayday, openPicker, openMultiPicker, openGoalBalance, chooseCategory, applyCategory, applyCategoryToMany, applyEditToMany, previewFiling, fileCharges, retryApplyRulesJob, applyRulesJob, applyRulesStalled, applyTransactionEdit, deleteTransaction, saveBudget, deleteBudget, saveCategory, createCategoryInline, deleteCategory, deleteRule, saveManualRule, updateRule, saveGoal, deleteGoal, saveLoanFacts, saveMilestones]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
