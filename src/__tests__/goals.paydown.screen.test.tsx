@@ -10,13 +10,14 @@
 // useAppContext is stubbed empty (the screen doesn't read it).
 import { it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import React from 'react';
-import { screen } from '@testing-library/react-native';
+import { screen, fireEvent } from '@testing-library/react-native';
+import { EMPTY_LOAN_FACTS } from './factory';
 import { installFakeServer } from './support/fakeServer';
 import { renderWithQueries, useTestQueryClient } from './support/renderWithQueries';
 import { resetAuth } from './support/authMock';
 import { pinToday } from './support/clock';
 import { seedGoal } from './support/goalsScreen';
-import { resetRouter } from './support/routerMock';
+import { resetRouter, routerSpies } from './support/routerMock';
 import type { LoanFacts } from '../api';
 import type { HomeLoanState } from '../model';
 
@@ -73,7 +74,7 @@ it("'none': the honest 'won't pay off' nudge, no fabricated date", async () => {
   await renderWithQueries(<Mortgage />);
   expect(screen.getByText("Won't pay off at this rate")).toBeTruthy();
   expect(screen.getByText(/Pay a bit more to cut the balance/)).toBeTruthy();
-  expect(screen.queryByText('Mortgage-free')).toBeNull();
+  expect(screen.queryByText('Home loan paid off')).toBeNull();
 });
 
 it("'none' with a payoff goal date: shows the required repayment, not the static nudge (WHIT-126)", async () => {
@@ -121,7 +122,27 @@ it("'none' with a too-soon goal date OVER $1M: shows the hint in place of the st
 it("'unready' (balance not loaded): renders NO payoff card at all", async () => {
   seedPaydown({ homeLoan: { balance: null, asOf: null } });
   await renderWithQueries(<Mortgage />);
-  expect(screen.queryByText('Mortgage-free')).toBeNull();
+  expect(screen.queryByText('Home loan paid off')).toBeNull();
   expect(screen.queryByText("Won't pay off at this rate")).toBeNull();
   expect(screen.queryByText("Interest you'll dodge")).toBeNull();
+});
+
+// [A1] (P0) Once set up, the loan details open from Home loan: the contribution card's link
+// ('ahead') and the "Won't pay off" card's link ('none').
+it.each([
+  ['Edit loan details →', 528000],
+  ['Change repayments or target date →', 900000],
+])('"%s" opens the loan details form', async (label, balance) => {
+  seedPaydown({ homeLoan: { balance, asOf: null } });
+  await renderWithQueries(<Mortgage />);
+  fireEvent.press(screen.getByText(label));
+  expect(routerSpies.push).toHaveBeenCalledWith('/loan');
+});
+
+// [A2] (P1) Not set up yet: the set-up prompt is the way in, with no "Edit loan details".
+it('offers no "Edit loan details" before the loan is set up', async () => {
+  seedPaydown({ homeLoan: { balance: 528000, asOf: null }, loanFacts: EMPTY_LOAN_FACTS });
+  await renderWithQueries(<Mortgage />);
+  expect(screen.getByText('Set up loan details →')).toBeTruthy();
+  expect(screen.queryByText('Edit loan details →')).toBeNull();
 });

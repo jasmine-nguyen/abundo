@@ -142,7 +142,7 @@ it('The mortgage screen shows a balance error + Retry when the balance read fail
   server.fail('/homeloan', 500);
   await renderWithQueries(<Mortgage />);
   expect(screen.getByText("Couldn't load your balance.")).toBeTruthy();
-  expect(screen.queryByText('Mortgage-free')).toBeNull();
+  expect(screen.queryByText('Home loan paid off')).toBeNull();
   await refreshInAct(() => fireEvent.press(screen.getByTestId('hero-balance-retry')));
   expect(server.sent('GET', '/homeloan')).toHaveLength(2);
 });
@@ -157,7 +157,7 @@ it('The mortgage screen shows a set-up prompt (not fake numbers) when loan facts
   expect(screen.getByText('Set up loan details →')).toBeTruthy();
   // The facts-ready "PAID DOWN SO FAR" hero must NOT appear in the unset state.
   expect(screen.queryByText(/paid down so far/i)).toBeNull();
-  expect(screen.queryByText('Mortgage-free')).toBeNull();  // seed projection hidden until set up
+  expect(screen.queryByText('Home loan paid off')).toBeNull();  // seed projection hidden until set up
 });
 
 it('milestone screen shows an equity set-up prompt when the property value is unset', async () => {

@@ -162,10 +162,9 @@ describe('create', () => {
     await waitFor(() => expect(routerSpies.back).toHaveBeenCalledTimes(1));
   });
 
-  it('a manual goal → saveGoal(null, {…manual_balance, manual_as_of}) with no account arm', async () => {
+  it('a new goal defaults to a manual balance → saveGoal(null, {…manual_balance, manual_as_of}) with no account arm', async () => {
     await renderForm();
     await fireEvent.changeText(screen.getByPlaceholderText('e.g. Emergency fund'), 'Cash pot');
-    await fireEvent.press(screen.getByTestId('goal-source-manual'));
     await fireEvent.changeText(screen.getByPlaceholderText('e.g. 2500'), '800');
     const body = await saveNewGoalWith5000Target();
 
@@ -184,7 +183,7 @@ describe('create', () => {
     await setTargetDate();
     await press('goal-save');
 
-    expect(mockShowToast).not.toHaveBeenCalled();
+    expect(mockShowToast).toHaveBeenCalledTimes(1); // only the save confirmation, no validation message
     const [, body] = mockSaveGoal.mock.calls[0] as [string | null, Record<string, unknown>];
     expect(body).toMatchObject({ direction: 'paydown', target_amount: 0, manual_balance: 1200 });
   });
@@ -251,6 +250,7 @@ describe('edit', () => {
     expect(mockDeleteGoal).toHaveBeenCalledTimes(1);
     expect(mockDeleteGoal).toHaveBeenCalledWith('g1');
     await waitFor(() => expect(routerSpies.replace).toHaveBeenCalledWith('/(tabs)/goals'));
+    expect(mockShowToast).toHaveBeenCalledTimes(1); // [A4] the delete is confirmed
     expect(routerSpies.dismissAll).toHaveBeenCalledTimes(1);
     expect(routerSpies.back).not.toHaveBeenCalled();
   });
@@ -310,14 +310,13 @@ describe('WHIT-249: an unexpected writer throw re-enables the button', () => {
   });
 });
 
-describe('validation blocks the save (toast, no writer call)', () => {
+describe('validation blocks the save (inline field errors, no toast, no writer call)', () => {
   const type = (placeholder: string, value: string) => fireEvent.changeText(screen.getByPlaceholderText(placeholder), value);
   const tap = (testID: string) => fireEvent.press(screen.getByTestId(testID));
   const synced = async (amount: string) => { await tap('goal-source-synced'); await tap('goal-account-acc-1'); await type('e.g. 10000', amount); };
 
   it.each<[string, () => Promise<void>, string]>([
     ['empty name', async () => { await synced('5000'); await setTargetDate(); }, 'Give your goal a name.'],
-    ['no balance source chosen', async () => { await type('e.g. Emergency fund', 'X'); await type('e.g. 10000', '5000'); await setTargetDate(); }, "Choose where this goal's balance comes from."],
     ['a grow goal with a $0 target', async () => { await type('e.g. Emergency fund', 'X'); await synced('0'); await setTargetDate(); }, 'Enter a target amount above $0.'],
     ['no target date picked', async () => { await type('e.g. Emergency fund', 'X'); await synced('5000'); }, 'Pick a target date.'],
     ['a grow baseline that is not below the target', async () => {
@@ -334,12 +333,49 @@ describe('validation blocks the save (toast, no writer call)', () => {
       await type('e.g. Emergency fund', 'Cash'); await tap('goal-source-manual'); await type('e.g. 10000', '5000'); await setTargetDate();
     }, 'Enter a starting balance.'],
     ['non-numeric baseline', async () => { await fillValidSyncedGrow('Base'); await type('e.g. 500', 'abc'); }, 'Enter a valid starting amount.'],
-  ])('validation blocks the save: %s', async (_case, fill, toast) => {
+    // [A3] a synced goal with no account picked
+    ['synced with no account picked', async () => {
+      await type('e.g. Emergency fund', 'X'); await tap('goal-source-synced'); await type('e.g. 10000', '5000'); await setTargetDate();
+    }, 'Pick an account to track.'],
+  ])('validation blocks the save: %s', async (_case, fill, message) => {
     await renderForm();
     await fill();
     await press('goal-save');
-    expect(mockShowToast).toHaveBeenCalledWith(toast);
+    expect(screen.getByText(message)).toBeTruthy();
+    expect(mockShowToast).not.toHaveBeenCalled();
     expect(mockSaveGoal).not.toHaveBeenCalled();
+  });
+
+  it('Save on an untouched create form shows every missing field at once, not one at a time', async () => {
+    await renderForm();
+    await press('goal-save');
+    expect(screen.getByText('Give your goal a name.')).toBeTruthy();
+    expect(screen.getByText('Pick a target date.')).toBeTruthy();
+    expect(mockShowToast).not.toHaveBeenCalled();
+    expect(mockSaveGoal).not.toHaveBeenCalled();
+  });
+
+  // [A1] [A2] no errors before the first Save; after it they follow the edits, and fixing them all saves.
+  it('errors appear only after Save, clear as each field is fixed, and the fixed form saves', async () => {
+    await renderForm();
+    await type('e.g. Emergency fund', ' ');
+    expect(screen.queryByText('Give your goal a name.')).toBeNull();
+    expect(screen.queryByText('Pick a target date.')).toBeNull();
+
+    await press('goal-save');
+    expect(screen.getByText('Give your goal a name.')).toBeTruthy();
+
+    await type('e.g. Emergency fund', 'Holiday');
+    expect(screen.queryByText('Give your goal a name.')).toBeNull();
+    expect(screen.getByText('Pick a target date.')).toBeTruthy();
+
+    await type('e.g. 2500', '800');
+    await type('e.g. 10000', '5000');
+    await setTargetDate();
+    expect(screen.queryByText('Pick a target date.')).toBeNull();
+    await press('goal-save');
+    expect(mockSaveGoal).toHaveBeenCalledTimes(1);
+    expect(mockSaveGoal.mock.calls[0][1]).toMatchObject({ name: 'Holiday', target_amount: 5000, manual_balance: 800 });
   });
 });
 
@@ -354,13 +390,13 @@ describe('WHIT-257: save-time future-date guard on the target date', () => {
     await fireEvent.changeText(screen.getByPlaceholderText('e.g. 10000'), '5000');
   };
 
-  it('a freshly-picked PAST target date is rejected with a toast, no save', async () => {
+  it('a freshly-picked PAST target date is rejected inline, no save', async () => {
     setPickedDate(new Date(2020, 0, 1)); // definitively past
     await renderForm();
     await fillSyncedGrow();
     await setTargetDate();
     await press('goal-save');
-    expect(mockShowToast).toHaveBeenCalledWith('Pick a target date in the future.');
+    expect(screen.getByText('Pick a target date in the future.')).toBeTruthy();
     expect(mockSaveGoal).not.toHaveBeenCalled();
   });
 
@@ -371,7 +407,7 @@ describe('WHIT-257: save-time future-date guard on the target date', () => {
     await renderForm();
     await fireEvent.changeText(screen.getByDisplayValue('Rainy day'), 'Renamed');
     await press('goal-save');
-    expect(mockShowToast).not.toHaveBeenCalled();
+    expect(mockShowToast).toHaveBeenCalledTimes(1); // only the save confirmation, no validation message
     const [editId, body] = mockSaveGoal.mock.calls[0] as [string | null, Record<string, unknown>];
     expect(editId).toBe('gp');
     expect(body).toMatchObject({ name: 'Renamed', target_date: '2020-01-01' });
@@ -421,7 +457,7 @@ describe('edit a MANUAL goal', () => {
     expect(screen.getByDisplayValue('800')).toBeTruthy();
 
     await press('goal-save');
-    expect(mockShowToast).not.toHaveBeenCalled();
+    expect(mockShowToast).toHaveBeenCalledTimes(1); // only the save confirmation, no validation message
     const [editId, body] = mockSaveGoal.mock.calls[0] as [string | null, Record<string, unknown>];
     expect(editId).toBe('g2');
     expect(body).toMatchObject({ manual_balance: 800, manual_as_of: '2026-01-15', direction: 'grow' });
@@ -479,7 +515,7 @@ describe('WHIT-257: save-time guard on the manual as-of date', () => {
     await fireEvent.changeText(screen.getByPlaceholderText('e.g. 10000'), '5000');
   };
 
-  it('a freshly-picked FUTURE as-of date is rejected with a toast, no save', async () => {
+  it('a freshly-picked FUTURE as-of date is rejected inline, no save', async () => {
     setPickedDate(FUTURE); // future — drives BOTH pickers; target stays valid
     await renderForm();
     await fillManual();
@@ -489,7 +525,7 @@ describe('WHIT-257: save-time guard on the manual as-of date', () => {
     await fireEvent.press(screen.getAllByTestId('mock-datepicker')[0]); // as-of → future
     await setTargetDate();                                              // target → future (valid)
     await press('goal-save');
-    expect(mockShowToast).toHaveBeenCalledWith("The as-of date can't be in the future.");
+    expect(screen.getByText("The as-of date can't be in the future.")).toBeTruthy();
     expect(mockSaveGoal).not.toHaveBeenCalled();
   });
 });
@@ -571,14 +607,14 @@ describe('WHIT-477: the checkpoint editor', () => {
     expect(body.checkpoints).toEqual([]);
   });
 
-  it('blocks save with a toast when a rung is out of bounds (grow rung ≥ target)', async () => {
+  it('blocks save with an inline error when a rung is out of bounds (grow rung ≥ target)', async () => {
     goals = [RAINY_DAY];
     await renderForm();
     await fireEvent.press(screen.getByTestId('goal-cp-add'));
     await fireEvent.changeText(screen.getByTestId('goal-cp-amount-0'), '15000');   // ≥ 10000 target
     await press('goal-save');
 
-    expect(mockShowToast).toHaveBeenCalledWith(expect.stringMatching(/below the target/i));
+    expect(screen.getByText('Each checkpoint must be above $0 and below the target amount.')).toBeTruthy();
     expect(mockSaveGoal).not.toHaveBeenCalled();
   });
 });

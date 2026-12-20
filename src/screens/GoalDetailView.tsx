@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { C, FONT, fmt, fmtShort, tint } from '../theme';
 import { Glyph } from '../icons';
@@ -11,7 +11,8 @@ import { useScrollEdge } from '../hooks/useScrollEdge';
 import { useDetailBottomPadding } from '../hooks/useDetailBottomPadding';
 import { usePageSidePadding } from '../hooks/useHeaderSidePadding';
 import { DetailStates } from '../components/DetailStates';
-import { SectionLabel } from '../components/ui';
+import { SectionLabel, HeaderTextButton } from '../components/ui';
+import { usePullToRefresh } from '../hooks/usePullToRefresh';
 import { EmptyState } from '../components/EmptyState';
 import { GoalHead, GoalProgress, GoalBalanceRow } from '../components/GoalProgress';
 import type { GoalRecord } from '../api';
@@ -31,6 +32,7 @@ export function GoalDetailView({ id, onClose }: { id: string; onClose?: () => vo
   const ready = !!goal && !d.isLoading && !d.payCycleError;
   const editGoal = () => router.push(`/goal/edit?id=${encodeURIComponent(id)}`);
   const paddingBottom = useDetailBottomPadding(embedded);
+  const { pulling, onRefresh } = usePullToRefresh(d.refetch);
 
   // ABU-111: a pane goal that's gone (deleted from Edit) closes the pane rather than showing
   // "not found". Only once goals have loaded, so a cold reload doesn't close it.
@@ -43,16 +45,14 @@ export function GoalDetailView({ id, onClose }: { id: string; onClose?: () => vo
   return (
     <View style={{ flex: 1 }}>
       <Header
-        title="Goal"
+        title={goal && ready ? goal.name : 'Goal'}
         divider={edge.scrolled}
         back={!embedded}
-        right={ready && (
-          <Pressable testID="goal-detail-edit" onPress={editGoal} hitSlop={8}>
-            <Text style={styles.edit}>Edit</Text>
-          </Pressable>
-        )}
+        right={ready && <HeaderTextButton testID="goal-detail-edit" label="Edit" onPress={editGoal} />}
       />
-      <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom }} showsVerticalScrollIndicator={false}>
+      <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom }} showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.accent} />}
+      >
         <DetailStates
           isLoading={d.isLoading} isError={d.isError} hasCache={ready} idPrefix="goal-detail"
           errorText="Couldn't load this goal." retryLabel="Retry loading this goal" onRetry={d.refetch}
@@ -114,7 +114,6 @@ function NextLine({ next, allReached }: { next: CheckpointProgressRow | null; al
 }
 
 const styles = StyleSheet.create({
-  edit: { fontFamily: FONT.body, fontSize: 15, fontWeight: '600', color: C.accentSoft, paddingHorizontal: 4 },
   next: { fontFamily: FONT.body, fontSize: 15, fontWeight: '700', color: C.textBright, marginBottom: 12, marginHorizontal: 4 },
   card: { backgroundColor: C.card, borderWidth: 1, borderColor: C.hairline, borderRadius: 20, padding: 18 },
   milestone: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },

@@ -73,6 +73,7 @@ export function routerMockModule() {
     },
     useIsFocused: () => focused,
     usePathname: () => pathname,
+    usePreventRemove: () => () => {},
     Tabs: Object.assign(() => null, { Screen: () => null }),
   };
 }

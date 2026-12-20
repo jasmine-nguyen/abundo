@@ -51,7 +51,7 @@ describe('goal page edges', () => {
     expect(screen.queryByText('Holiday')).toBeNull();
 
     await startTaps(screen.getByTestId('goal-detail-retry'));
-    await waitFor(() => expect(screen.getByText('Holiday')).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText('Holiday')).toBeTruthy());
     expect(screen.getByTestId('goal-detail-edit')).toBeTruthy();
   });
 
