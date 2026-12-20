@@ -6,7 +6,7 @@ import { C, FONT, tint } from '../theme';
 import { Icon, Glyph } from '../icons';
 import { useAppContext, groupRulesByCategory, UNCATEGORIZED_RULE_GROUP } from '../context';
 import type { Category } from '../types';
-import type { Rule } from '../model';
+import { isSavingRule, type Rule } from '../model';
 import { useRulesScreenData, useCategories } from '../queries';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { Header } from '../components/Header';
@@ -130,18 +130,22 @@ export function RulesView({ onClose }: { onClose?: () => void }) {
     );
   }, []);
 
-  const renderItem = useCallback(({ item }: { item: Rule }) => (
-    <View style={styles.row}>
-      <Pressable testID={`edit-rule-${item.id}`} onPress={() => s.setSheet({ mode: 'addrule', ruleId: item.id })} style={styles.ruleBody} accessibilityRole="button" accessibilityLabel={`Edit rule ${item.pattern}`}>
-        <Text style={styles.pattern} numberOfLines={1}>{item.pattern}</Text>
-        <Glyph name="chevron" size={15} color={C.textFaint} />
-      </Pressable>
-      {item.isNew && <Text style={styles.newBadge}>NEW</Text>}
-      <Pressable testID={`delete-rule-${item.id}`} onPress={() => s.deleteRuleWithUndo(item.id)} style={styles.trash} hitSlop={5} accessibilityRole="button" accessibilityLabel={`Delete rule ${item.pattern}`}>
-        <Glyph name="trash" size={18} color={C.textFaint} />
-      </Pressable>
-    </View>
-  ), [s]);
+  // ABU-48: a rule still being created has only a temp id, so edit/delete wait for the real one.
+  const renderItem = useCallback(({ item }: { item: Rule }) => {
+    const saving = isSavingRule(item);
+    return (
+      <View style={styles.row}>
+        <Pressable testID={`edit-rule-${item.id}`} disabled={saving} accessibilityState={{ disabled: saving }} onPress={() => s.setSheet({ mode: 'addrule', ruleId: item.id })} style={[styles.ruleBody, saving && styles.saving]} accessibilityRole="button" accessibilityLabel={`Edit rule ${item.pattern}`}>
+          <Text style={styles.pattern} numberOfLines={1}>{item.pattern}</Text>
+          <Glyph name="chevron" size={15} color={C.textFaint} />
+        </Pressable>
+        {item.isNew && <Text style={styles.newBadge}>NEW</Text>}
+        <Pressable testID={`delete-rule-${item.id}`} disabled={saving} accessibilityState={{ disabled: saving }} onPress={() => s.deleteRuleWithUndo(item.id)} style={[styles.trash, saving && styles.saving]} hitSlop={5} accessibilityRole="button" accessibilityLabel={`Delete rule ${item.pattern}`}>
+          <Glyph name="trash" size={18} color={C.textFaint} />
+        </Pressable>
+      </View>
+    );
+  }, [s]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -199,6 +203,7 @@ const styles = StyleSheet.create({
   pattern: { flex: 1, fontFamily: FONT.body, fontSize: 14.5, fontWeight: '700', color: C.textBright, letterSpacing: 0.2 },
   newBadge: { fontFamily: FONT.body, fontSize: 10, fontWeight: '700', color: C.good, backgroundColor: tint(C.good, 0.14), paddingVertical: 3, paddingHorizontal: 7, borderRadius: 6, overflow: 'hidden' },
   trash: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
+  saving: { opacity: 0.4 },
   stateCard: { alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: C.card, borderWidth: 1, borderColor: C.hairline, borderRadius: 14, paddingVertical: 28, paddingHorizontal: 14, marginBottom: 8 },
   stateText: { fontFamily: FONT.body, fontSize: 13.5, color: C.textDim, textAlign: 'center' },
   retryBtn: { paddingVertical: 9, paddingHorizontal: 18, borderRadius: 10 },

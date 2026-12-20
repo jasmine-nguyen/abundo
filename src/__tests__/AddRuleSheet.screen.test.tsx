@@ -151,6 +151,17 @@ it('[WHIT-355] creating a CLASHING rule warns and does not mint until Replace', 
   expect(fns.saveManualRule).not.toHaveBeenCalled();                          // no second row
 });
 
+// ABU-48: the clashing rule is still being created (temp id), so Replace would PUT /rules/tmp-… and fail.
+it('a clash with a rule that is still saving offers no Replace, only Cancel', async () => {
+  await openNew({}, [{ ...NETFLIX_SUBS, id: 'tmp-1' }]);
+  await fireEvent.changeText(screen.getByPlaceholderText('e.g. NETFLIX'), 'NETFLIX');
+  await fireEvent.press(screen.getByText('Groceries'));
+  await fireEvent.press(screen.getByText('Add rule'));
+  expect(screen.getByTestId('rule-conflict')).toBeTruthy();
+  expect(screen.queryByTestId('rule-conflict-replace')).toBeNull();
+  expect(screen.getByTestId('rule-conflict-cancel')).toBeTruthy();
+});
+
 it('[WHIT-355] Cancel on a create conflict writes nothing and restores the submit button', async () => {
   await openNew({}, [NETFLIX_SUBS]);
   await fireEvent.changeText(screen.getByPlaceholderText('e.g. NETFLIX'), 'NETFLIX');

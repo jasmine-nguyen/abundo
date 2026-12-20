@@ -14,6 +14,7 @@ import { GROCERIES } from './categories';
 
 let toasts: string[] = [];
 let sheet: Sheet = null;
+let latestContext: ReturnType<typeof useAppContext> | null = null;
 
 function AppProbe() {
   const app = useAppContext();
@@ -21,11 +22,14 @@ function AppProbe() {
     if (app.toast !== null) toasts.push(app.toast);
   }, [app.toast]);
   sheet = app.sheet;
+  latestContext = app;
   return null;
 }
 
 export const shownToasts = (): string[] => toasts;
 export const currentSheet = (): Sheet => sheet;
+// The live app context inside renderWithApp, to call a writer the screen under test has no button for.
+export const appContext = () => latestContext!;
 
 /** ABU-142: run out a toast's Undo window on the fake clock, so an undoable delete sends. */
 export const endUndoWindow = () => act(() => { jest.advanceTimersByTime(TOAST_ACTION_MS); });
@@ -33,6 +37,7 @@ export const endUndoWindow = () => act(() => { jest.advanceTimersByTime(TOAST_AC
 export function resetAppProbe() {
   toasts = [];
   sheet = null;
+  latestContext = null;
 }
 
 /** The bare AppProvider, for renderHook's `wrapper` option. */

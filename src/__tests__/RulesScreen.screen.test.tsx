@@ -10,13 +10,15 @@ import type { RuleRecord } from '../api';
 import { installFakeServer } from './support/fakeServer';
 import { COFFEE_RECORD, SUBSCRIPTIONS } from './support/categories';
 import { useTestQueryClient, refreshInAct, settle as settleQueries } from './support/renderWithQueries';
-import { renderWithApp, shownToasts, currentSheet, resetAppProbe, endUndoWindow } from './support/renderWithApp';
+import { renderWithApp, shownToasts, currentSheet, resetAppProbe, appContext, endUndoWindow } from './support/renderWithApp';
 import { resetAuth } from './support/authMock';
 import { queryClient } from '../queryClient';
 import { rulesKey } from '../queryKeys';
 import { fireFocus } from './support/routerMock';
 import { withInsets, DUO_SIDEWAYS_INSETS } from './support/safeAreaMock';
 import { styleOf } from './support/layout';
+import { seedTransactionsCache } from './support/transactionsCache';
+import { colesTxn } from './factory';
 import { pullAndSettle } from './support/pull';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
@@ -123,6 +125,62 @@ it('Undo after deleting a rule puts it back and sends no delete (ABU-142)', asyn
   expect(server.sent('DELETE', '/rules/e1')).toHaveLength(0);
   expect(screen.getByText('NETFLIX')).toBeTruthy();
   expect(screen.getByText('STARBUCKS')).toBeTruthy();
+});
+
+// ABU-48: a rule still being created shows under a temporary id. Its delete and edit taps must be
+// switched off until the create lands, or a DELETE /rules/tmp-… removes nothing on the server and
+// the rule comes back. Once the create lands, the row deletes by its real id.
+it('a rule that is still saving cannot be deleted or edited until it lands (ABU-48)', async () => {
+  server.seed('/rules', [NETFLIX]);
+  await renderWithApp(<Rules />);
+  await flush();
+  const create = server.hold('/rules');
+  // No clock run while the create is held: the request's timeout would fire and fail the save.
+  await refreshInAct(() => { void appContext().saveManualRule('SPOTIFY', 'subs'); });
+
+  const trash = () => screen.getByTestId(/^delete-rule-tmp-/);
+  const edit = () => screen.getByTestId(/^edit-rule-tmp-/);
+  await fireEvent.press(trash());
+  // Without the fix the row hides behind a 'Rule deleted' toast, and the Undo window then sends DELETE /rules/tmp-…
+  expect(shownToasts()).not.toContain('Rule deleted');
+  expect(screen.getByText('SPOTIFY')).toBeTruthy();
+  expect(server.sentUnder('DELETE', '/rules/tmp-').map((request) => request.path)).toEqual([]);
+  await fireEvent.press(edit());
+  expect(currentSheet()).toBeNull();
+  expect(trash().props.accessibilityState?.disabled).toBe(true);
+  expect(edit().props.accessibilityState?.disabled).toBe(true);
+
+  create.release();
+  await settleQueries();
+  await flush();
+  const serverId = screen.getByTestId(/^delete-rule-rule-/).props.testID.replace('delete-rule-', '');
+  await deleteRule(serverId);
+  expect(screen.queryByText('SPOTIFY')).toBeNull();
+});
+
+// [A2] ABU-48: a rule minted by filing a charge ("every Coles charge") is locked the same way.
+it('a rule minted by filing a charge is locked until its create lands (ABU-48)', async () => {
+  server.seed('/rules', [NETFLIX]);
+  await renderWithApp(<Rules />);
+  await flush();
+  seedTransactionsCache(queryClient, [colesTxn({ transaction_id: 't1' })]);
+  const create = server.hold('/rules');
+  await refreshInAct(() => { appContext().setSheet({ mode: 'confirm', txId: 't1', categoryId: 'subs' }); });
+  await refreshInAct(() => { void appContext().applyCategory('all'); });
+
+  // The minted row is whichever rule row isn't NETFLIX's, whatever its temp id looks like.
+  const minted = (action: 'edit' | 'delete') =>
+    screen.getAllByTestId(new RegExp(`^${action}-rule-`)).find((button) => button.props.testID !== `${action}-rule-e1`)!;
+  expect(minted('delete').props.accessibilityState?.disabled).toBe(true);
+  expect(minted('edit').props.accessibilityState?.disabled).toBe(true);
+  await fireEvent.press(minted('delete'));
+  expect(shownToasts()).not.toContain('Rule deleted');
+
+  create.release();
+  await settleQueries();
+  await flush();
+  expect(minted('delete').props.testID).toMatch(/^delete-rule-rule-/);
+  expect(minted('delete').props.accessibilityState?.disabled).toBe(false);
 });
 
 it('tapping a rule body opens the edit sheet with its id', async () => {

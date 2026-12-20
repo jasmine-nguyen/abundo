@@ -21,6 +21,9 @@ export interface Budget {
 // surfaced from BankSync renders truthfully. `isNew` flags the "NEW" badge and
 // is client-only (server rules load as isNew:false).
 export interface Rule { id: string; pattern: string; categoryId: string; isNew: boolean; field?: string; operator?: string; budgetExcluded?: boolean; conditions?: RuleCondition[] | null; logic?: RuleLogic | null; }
+// A rule still being created shows under a temp id until the server's id is swapped in (ABU-48).
+export const PENDING_RULE_ID_PREFIX = 'tmp-';
+export const isSavingRule = (rule: Pick<Rule, 'id'>) => rule.id.startsWith(PENDING_RULE_ID_PREFIX);
 // WHIT-563: the multi-condition payload a rule writer sends when the builder produced more than a
 // plain "description contains" rule. Absent on the classic single-condition path (which stays a
 // flat value write, preserving the WHIT-538 preview flow and pattern-based conflict detection).
