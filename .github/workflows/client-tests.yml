@@ -60,13 +60,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# One job runs `npm run coverage:local` (the same script developers run): logic with
-# coverage, then the screen shards one after another, then merge + floor. It stays
-# sharded because one unsharded coverage run of the screen project risks OOM/hang (WHIT-243).
 permissions:
   contents: read
 
 jobs:
+  # One job runs `npm run coverage:local` (the same script developers run): logic with
+  # coverage, then the screen shards one after another, then merge + floor. It stays
+  # sharded because one unsharded coverage run of the screen project risks OOM/hang (WHIT-243).
   tests:
     name: tests
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft

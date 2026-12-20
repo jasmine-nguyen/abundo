@@ -55,6 +55,7 @@ function runScript({ failRun = '', noCoverage = '' } = {}) {
   });
   const calls = fs.existsSync(callLog) ? fs.readFileSync(callLog, 'utf8').trim().split('\n') : [];
   const summaryText = fs.existsSync(summary) ? fs.readFileSync(summary, 'utf8') : '';
+  fs.rmSync(tmp, { recursive: true, force: true });
   return { status: result.status, calls, summaryText, output: result.stdout + result.stderr };
 }
 
