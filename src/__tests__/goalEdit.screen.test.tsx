@@ -333,6 +333,10 @@ describe('validation blocks the save (inline field errors, no toast, no writer c
       await type('e.g. Emergency fund', 'Cash'); await tap('goal-source-manual'); await type('e.g. 10000', '5000'); await setTargetDate();
     }, 'Enter a starting balance.'],
     ['non-numeric baseline', async () => { await fillValidSyncedGrow('Base'); await type('e.g. 500', 'abc'); }, 'Enter a valid starting amount.'],
+    // [A3] a synced goal with no account picked
+    ['synced with no account picked', async () => {
+      await type('e.g. Emergency fund', 'X'); await tap('goal-source-synced'); await type('e.g. 10000', '5000'); await setTargetDate();
+    }, 'Pick an account to track.'],
   ])('validation blocks the save: %s', async (_case, fill, message) => {
     await renderForm();
     await fill();
@@ -349,6 +353,29 @@ describe('validation blocks the save (inline field errors, no toast, no writer c
     expect(screen.getByText('Pick a target date.')).toBeTruthy();
     expect(mockShowToast).not.toHaveBeenCalled();
     expect(mockSaveGoal).not.toHaveBeenCalled();
+  });
+
+  // [A1] [A2] no errors before the first Save; after it they follow the edits, and fixing them all saves.
+  it('errors appear only after Save, clear as each field is fixed, and the fixed form saves', async () => {
+    await renderForm();
+    await type('e.g. Emergency fund', ' ');
+    expect(screen.queryByText('Give your goal a name.')).toBeNull();
+    expect(screen.queryByText('Pick a target date.')).toBeNull();
+
+    await press('goal-save');
+    expect(screen.getByText('Give your goal a name.')).toBeTruthy();
+
+    await type('e.g. Emergency fund', 'Holiday');
+    expect(screen.queryByText('Give your goal a name.')).toBeNull();
+    expect(screen.getByText('Pick a target date.')).toBeTruthy();
+
+    await type('e.g. 2500', '800');
+    await type('e.g. 10000', '5000');
+    await setTargetDate();
+    expect(screen.queryByText('Pick a target date.')).toBeNull();
+    await press('goal-save');
+    expect(mockSaveGoal).toHaveBeenCalledTimes(1);
+    expect(mockSaveGoal.mock.calls[0][1]).toMatchObject({ name: 'Holiday', target_amount: 5000, manual_balance: 800 });
   });
 });
 

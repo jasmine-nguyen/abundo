@@ -14,6 +14,7 @@ import { GOAL_TODAY, GOAL_START } from './support/goalPace';
 import { routerSpies, setParams, resetRouter } from './support/routerMock';
 import type { GoalRecord } from '../api';
 import { expectScrollEdge, hostsOfType } from './support/layout';
+import { pullAndSettle } from './support/pull';
 
 jest.mock('../motion/ScrollChromeHeader', () => require('./support/scrollChromeHeaderMock').scrollChromeHeaderMockModule());
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
@@ -111,6 +112,17 @@ describe('goal page milestones', () => {
     await fireEvent.press(screen.getByTestId('goal-balance-buf'));
     expect(mockOpenGoalBalance).toHaveBeenCalledWith('buf');
   });
+});
+
+// [A4] ABU-141: pulling down on the goal page reloads it from the server.
+it('pulling down on the goal page shows the latest goal from the server', async () => {
+  setParams({ id: 'ef 1' });
+  await renderWithQueries(<GoalDetail />);
+  expect(screen.getByText('$5,000 of $10,000')).toBeTruthy();
+
+  seedHubWith(server, { goals: [GOAL], balances: { 'up-spending': 7500 } });
+  await pullAndSettle();
+  expect(await screen.findByText('$7,500 of $10,000')).toBeTruthy();
 });
 
 // ABU-99: content scrolling under the title gets a clean edge.
