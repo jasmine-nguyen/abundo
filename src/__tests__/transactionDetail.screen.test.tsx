@@ -457,4 +457,14 @@ describe('Next uncategorised', () => {
     expect(screen.getByText('Cafes & Coffee')).toBeTruthy();
     expect(screen.queryByTestId('next-uncategorised')).toBeNull();
   });
+
+  // [A10] the same filed charge when the categories' first load FAILS and a later refetch fills them.
+  it('never shows on a charge that was filed all along, even if the categories first fail to load', async () => {
+    setParams({ id: 't4' });
+    server.once('GET', '/categories', { status: 500 });
+    await render(<WithQueries><TransactionDetail /></WithQueries>);
+    await refreshInAct(() => queryClient.refetchQueries({ queryKey: ['categories'] }));
+    expect(screen.getByText('Cafes & Coffee')).toBeTruthy();
+    expect(screen.queryByTestId('next-uncategorised')).toBeNull();
+  });
 });
