@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, FONT, tint } from '../../src/theme';
 import { Icon } from '../../src/icons';
 import { BUCKETS } from '../../src/context';
-import { useBudgetsScreenData } from '../../src/queries';
+import { useBudgetsQuery, useBudgetsScreenData, useIsAuthed } from '../../src/queries';
 import { Header } from '../../src/components/Header';
 import { DetailStates } from '../../src/components/DetailStates';
 import { SectionLabel } from '../../src/components/ui';
@@ -18,6 +18,8 @@ export default function BudgetPick() {
   const pagePadding = usePageSidePadding();
   // WHIT-203: budgets + the pickable category list come from the cached query layer.
   const { budgets, categories, category, isLoading, isError, refetch } = useBudgetsScreenData();
+  // Budgets must have loaded at least once, else every category would look unbudgeted.
+  const budgetsLoaded = useBudgetsQuery(useIsAuthed()).data !== undefined;
   const budgeted = budgets.map((b) => b.id);
   // Income categories are pickable too: their budget is an earn-target / floor
   // (over-is-good, WHIT-69), not a spend ceiling. Savings is NOT budgetable here:
@@ -37,7 +39,7 @@ export default function BudgetPick() {
         {/* Cache-first: a failed background refresh keeps the cached list showing. A first load
             still pending (e.g. budgets) holds the spinner, so already-budgeted rows never flash. */}
         <DetailStates
-          isLoading={isLoading} isError={isError} hasCache={categories.length > 0 && !isLoading} idPrefix="budget-pick"
+          isLoading={isLoading} isError={isError} hasCache={categories.length > 0 && budgetsLoaded && !isLoading} idPrefix="budget-pick"
           errorText="Couldn't load your categories." retryLabel="Retry loading categories" onRetry={refetch}
         >
             {budgets.length === 0 ? (

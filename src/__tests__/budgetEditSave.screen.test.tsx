@@ -299,6 +299,15 @@ describe('BudgetPick — load states and names (ABU-143)', () => {
     expect(screen.queryByTestId('budget-pick-error')).toBeNull();
   });
 
+  it('[A10] (P0) when the budgets never loaded, an already-budgeted category is not offered as unbudgeted', async () => {
+    seedServer([SPEND], { coffee: { target: 100, posted: 0, pending: 0 } });
+    server.fail('/budgets', 500);
+    await renderWithQueries(<BudgetPick />);
+
+    expect(screen.queryByText('Cafes & Coffee')).toBeNull();
+    expect(screen.getByTestId('budget-pick-retry')).toBeTruthy();
+  });
+
   it('[A3] (P1) a sub-category is named under its parent, even when the parent already has a budget', async () => {
     seedServer([SPEND, LATTE], { coffee: { target: 50, posted: 0, pending: 0 } });
     await renderWithQueries(<BudgetPick />);
