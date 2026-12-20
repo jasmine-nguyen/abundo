@@ -964,7 +964,8 @@ export function useRecentTransactionsScreenData(): RecentTransactionsScreenData 
 }
 
 export type AccountTransactionsScreenData = Omit<RecentTransactionsScreenData, 'isFetching' | 'refetchStale'>
-  & Pick<TransactionsScreenData, 'hasMore' | 'loadMore' | 'isLoadingMore'>;
+  & Pick<TransactionsScreenData, 'hasMore' | 'loadMore' | 'isLoadingMore'>
+  & { balancesLoaded: boolean };
 
 /** The account page (ABU-67): this account's own paged history (newest page first, Load More for
  *  older), the category lookup and the live balances. A pull snaps back to the newest page. */
@@ -973,6 +974,9 @@ export function useAccountTransactionsScreenData(accountId: string): AccountTran
   const feedQuery = useAccountFeedQuery(accountId, authed);
   const { categoriesQuery, category } = useCategoryLookup(authed);
   const balances = useBalancesMap(authed);
+  // ABU-140: "account not found" needs a settled balances read — a balance-only account (the
+  // home loan) is unknown until then.
+  const balancesLoaded = useAccountBalancesQuery(authed).isSuccess;
   const queryClient = useQueryClient();
 
   const transactions = useMemo(
@@ -991,7 +995,7 @@ export function useAccountTransactionsScreenData(accountId: string): AccountTran
     ]);
   }, [queryClient, accountId, feedQuery, categoriesQuery]);
 
-  return { transactions, category, balances, isLoading, isError, refetch, ...paging };
+  return { transactions, category, balances, balancesLoaded, isLoading, isError, refetch, ...paging };
 }
 
 /** The transaction detail screen: the category lookup plus the feed/taxonomy load status for its

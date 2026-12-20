@@ -36,7 +36,7 @@ export function AccountDetailView({ id, onClose }: { id: string; onClose?: () =>
   const pagePadding = usePageSidePadding();
   const paddingBottom = useDetailBottomPadding(embedded);
   const router = useRouter();
-  const { transactions, category, balances, isLoading, isError, refetch, hasMore, loadMore, isLoadingMore } = useAccountTransactionsScreenData(id);
+  const { transactions, category, balances, balancesLoaded, isLoading, isError, refetch, hasMore, loadMore, isLoadingMore } = useAccountTransactionsScreenData(id);
   const { showToast } = useAppContext();
   const refreshLiveBalances = useRefreshLiveBalances();
   // ABU-66: the same pull as Accounts — re-read the list and fetch live balances.
@@ -71,8 +71,9 @@ export function AccountDetailView({ id, onClose }: { id: string; onClose?: () =>
       retryLabel="Retry loading this account"
       onRetry={refetch}
     >
-      {/* ABU-140: the account is known but its balance isn't in yet — keep the card, no figure. */}
-      {detail && !bal && (
+      {/* ABU-140: the balance isn't in yet — keep the card, no figure. Without transactions the
+          account may still turn out to be balance-only (the home loan), so it isn't "not found" yet. */}
+      {!bal && (detail || !balancesLoaded) && (
         <View testID="account-balance-pending" style={styles.balCard}>
           <Text style={styles.balLabel} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Current balance</Text>
           <Text style={styles.balPending} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Balance updating…</Text>
@@ -110,7 +111,7 @@ export function AccountDetailView({ id, onClose }: { id: string; onClose?: () =>
       )}
       {/* WHIT-643: a saved balance but no transactions at all — a quiet account. */}
       {!detail && bal && <Text style={styles.quiet} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>No transactions yet</Text>}
-      {!detail && !bal && (
+      {!detail && !bal && balancesLoaded && (
         // No transaction or balance carries this id (unknown/stale account) — settled, not loading.
         <>
           <EmptyState title="Account not found" sub="It may have been unlinked." />
