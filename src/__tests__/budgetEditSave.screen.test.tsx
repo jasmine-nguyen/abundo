@@ -70,6 +70,29 @@ it('pressing Add budget saves the amount once and navigates to the budgets tab',
   await waitFor(() => expect(routerSpies.replace).toHaveBeenCalledWith('/(tabs)/budgets'));
 });
 
+// ABU-143: saving a target opened from the budget detail page goes back to that page; opened from
+// anywhere else (the picker), it lands on the Budgets tab as before.
+it.each([
+  ['detail', true],
+  ['pick', false],
+])('saving when opened from=%s returns to the detail page: %s', async (from, backToDetail) => {
+  setParams({ categoryId: 'coffee', from });
+  seedServer([SPEND], { coffee: { target: 100, posted: 0, pending: 0 } });
+  await renderWithQueries(<BudgetEdit />);
+
+  await fireEvent.changeText(screen.getByPlaceholderText('0'), '250');
+  await startTaps(screen.getByText('Update budget'));
+
+  expect(mockSaveBudget).toHaveBeenCalledWith('coffee', 250, false);
+  if (backToDetail) {
+    await waitFor(() => expect(routerSpies.back).toHaveBeenCalledTimes(1));
+    expect(routerSpies.replace).not.toHaveBeenCalled();
+    return;
+  }
+  await waitFor(() => expect(routerSpies.replace).toHaveBeenCalledWith('/(tabs)/budgets'));
+  expect(routerSpies.back).not.toHaveBeenCalled();
+});
+
 // WHIT-249: an UNEXPECTED saveBudget throw used to leave the Add budget button stuck disabled
 // (the caller's setSubmitting(false) sits on the false-return branch, which a throw skips). The
 // handler now resets `submitting` in a catch (and re-throws so the guard logs). Fail-on-revert:

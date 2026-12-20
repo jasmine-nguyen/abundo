@@ -37,7 +37,7 @@ describe('budgetViews — positive carryover (sinking fund)', () => {
     const row = budgetViews(state(b)).rows[0];
     expect(row.over).toBe(false);
     expect(row.remainAmount).toBe('$50');       // 300 - 250
-    expect(budgetDetailFor(b, undefined, sink()).statusLabel).toBe('Over plan — ease up');  // pace stays on the base target
+    expect(budgetDetailFor(b, undefined, sink()).statusLabel).toBe('Spending faster than planned');  // pace stays on the base target
   });
 });
 
@@ -75,7 +75,7 @@ describe('budgetDetail — carryover', () => {
     expect(d.ofBudget).toBe('of\u00a0$300');                 // available
     // Not over budget (250 < 300), but far past this cycle's base pace (target = 100 × 0.5 = 50):
     // amber "over plan", matching the list's behind-pace flag for the same drawn-down sinking fund.
-    expect(d.statusLabel).toBe('Over plan — ease up');
+    expect(d.statusLabel).toBe('Spending faster than planned');
     expect(d.carryoverLine).toBe('Includes $200 past leftovers');
   });
 

@@ -2849,6 +2849,7 @@ export function budgetDetail(s: BudgetDetailInput, categoryId: string) {
       spentBig: fmtExact(actual), ofBudget: 'of ' + fmt(b.budget),
       statusLabel: met ? 'Target reached — nice' : 'On track — keep earning',
       statusColor: met ? C.good : C.textInfo,
+      leftLabel: met ? `${fmtExact(actual - b.budget)} above target` : `${fmtExact(toGo)} to go`,
       postedPct, pendingPct, showTarget: true,
       postedColor: BAR_FILL, pendingTint: tint(BAR_FILL, 0.45),
       dailyLabel: met ? 'Target reached' : `${fmt(perDay)}/day to target`,
@@ -2860,7 +2861,7 @@ export function budgetDetail(s: BudgetDetailInput, categoryId: string) {
   const spent = actual;
   const over = spent > available;
   // Pace rides the base per-cycle target (not the rollover buffer), matching budgetViews'
-  // list label — so the same budget reads "over plan" on both screens. The muted caution only
+  // list label — so the same budget reads "spending faster than planned" on both screens. The muted caution only
   // shows when the shared paceWarning rule fires (WHIT-732).
   const target = paceTarget(b, s);
   const behindPace = paceWarning({ spent, target, available, over, oneCharge: paidInOneGo(s.transactions) }, s);
@@ -2870,13 +2871,14 @@ export function budgetDetail(s: BudgetDetailInput, categoryId: string) {
   let statusLabel = 'On track for payday';
   let statusColor: string = C.good;
   if (over) { statusLabel = 'Over budget — ease up'; statusColor = C.bad; }
-  else if (behindPace) { statusLabel = 'Over plan — ease up'; statusColor = C.textInfo; }
+  else if (behindPace) { statusLabel = 'Spending faster than planned'; statusColor = C.textInfo; }
   return {
     ...common,
     targetPct: pacePct(target, den),
     spentBig: fmtExact(spent), ofBudget: 'of ' + fmtSignedExact(available),
     statusLabel,
     statusColor,
+    leftLabel: over ? `${fmtExact(spent - available)} over` : `${fmtExact(remain)} left`,
     postedPct, pendingPct, showTarget: !over && remain > 0.005,
     postedColor: over ? C.bad : BAR_FILL, pendingTint: tint(over ? C.bad : BAR_FILL, 0.45),
     dailyLabel: over ? 'Daily limit: $0' : `Daily limit: ${fmt(daily)}`,

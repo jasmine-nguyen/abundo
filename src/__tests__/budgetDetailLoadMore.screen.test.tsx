@@ -92,10 +92,10 @@ it('tapping a row arrow opens that transaction (where it can be refiled)', async
   expect(routerSpies.push).toHaveBeenCalledWith('/transaction/t1');
 });
 
-// WHIT-72: with a VALID budget present, a pay-cycle error blanks the screen rather than showing
+// WHIT-72: with a VALID budget present, a pay-cycle error shows the error state rather than
 // a detail for the wrong cycle.
-describe('budgetDetailPayCycleError — blank-on-payCycleError branch (WHIT-72)', () => {
-  it('payCycleError=true → the screen blanks (Header only), no detail card and no Edit (never a wrong-cycle detail)', async () => {
+describe('budgetDetailPayCycleError — payCycleError branch (WHIT-72)', () => {
+  it('payCycleError=true → no detail card and no Edit (never a wrong-cycle detail)', async () => {
     seedDetail({ budget: { target: 100, posted: 40, pending: 10 }, transactions: [], daysLeft: 12 });
     server.fail('/paycycle', 500);
     await renderWithQueries(<BudgetDetail />);

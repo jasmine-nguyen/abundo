@@ -624,7 +624,7 @@ export interface BudgetDetailScreenData {
   isLoading: boolean;
   isError: boolean;
   payCycleError: boolean; // WHIT-72: first-load pay-cycle failure → the pace/projection can't be trusted
-  refetch: () => void;
+  refetch: () => Promise<unknown>; // force a refresh (the inline Retry button, and the pull)
   refetchStale: () => void;
 }
 export function useBudgetDetailScreenData(categoryId: string): BudgetDetailScreenData {
