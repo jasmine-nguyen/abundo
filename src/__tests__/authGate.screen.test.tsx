@@ -274,7 +274,7 @@ describe('WHIT-161 auth gate — biometric lock', () => {
 
   it('reveals the app after a successful Unlock', async () => {
     await renderGate();
-    await fireEvent.press(screen.getByText('Unlock'));
+    await fireEvent.press(screen.getByText('Unlock with Face ID'));
     expect(mockUnlock).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('child')).toBeTruthy();
   });
@@ -282,16 +282,16 @@ describe('WHIT-161 auth gate — biometric lock', () => {
   it('keeps the lock screen (with a working retry) when Unlock is cancelled', async () => {
     mockUnlock.mockImplementation(async () => false); // cancelled — status stays 'locked'
     await renderGate();
-    await fireEvent.press(screen.getByText('Unlock'));
+    await fireEvent.press(screen.getByText('Unlock with Face ID'));
     expect(mockUnlock).toHaveBeenCalled();
     expect(screen.getByText('Abundo is locked')).toBeTruthy();
     // Still locked → app stays mounted under the cover, hidden from screen readers (WHIT-266).
     expect(screen.getByTestId('child', { includeHiddenElements: true })).toBeTruthy();
   });
 
-  it('Sign in again signs out (→ anon, gate redirects to login)', async () => {
+  it('Sign out and use password signs out (→ anon, gate redirects to login)', async () => {
     await renderGate();
-    await fireEvent.press(screen.getByText('Sign in again'));
+    await fireEvent.press(screen.getByText('Sign out and use password'));
     expect(mockSignOut).toHaveBeenCalledTimes(1);
   });
 
