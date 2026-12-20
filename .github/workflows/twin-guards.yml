@@ -17,8 +17,11 @@ name: Twin-file drift guards
 # Caveat (same as the other two workflows): if branch protection marks this a REQUIRED
 # check, a path-skipped run reads "pending" and can block a PR that touches none of the
 # paths below — keep the paths and the job name (`crosslang`) stable if so.
+#
+# Draft PRs skip this job; marking the PR ready (`ready_for_review`) runs it.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "src/**"        # client source (tests/shared/_chart_ramp.py:_CLIENT_DIRS)
       - "app/**"        # client source — the ramp file has moved dirs before (WHIT-408)
@@ -34,6 +37,7 @@ permissions:
 jobs:
   crosslang:
     name: crosslang
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -3,21 +3,26 @@ name: Python tests
 # Trigger economy (keeps Actions minutes down):
 #   - push only on `main` → feature branches are covered by their PR, so a branch
 #     push no longer runs CI a SECOND time alongside the pull_request event.
-#   - pull_request with `paths` → this server suite runs only when server files
-#     change; a client-only PR skips it entirely (the Client workflow still runs).
-#   - push to main with `paths-ignore` → a push touching ONLY agent tooling (.claude/**,
-#     build_graph.py) or Markdown skips the suite; GitHub skips only when EVERY changed
-#     file matches, so any code change still runs it (WHIT-634).
+#   - pull_request and push to main share ONE `paths` list → this server suite runs only
+#     when server files change; a client-only or docs PR or merge skips it entirely (the
+#     Client workflow still runs). Pinned equal by test_main_push_trigger.py.
+#   - draft PRs skip the job; marking the PR ready (`ready_for_review`) runs it.
 # Caveat: if branch protection ever marks this a REQUIRED check, a path-skipped run
 # leaves the PR's check "pending" and can block merge — revisit paths if that's turned on.
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - ".claude/**"
-      - "build_graph.py"
-      - "**/*.md"
+    # Same list as pull_request below (pinned by test_main_push_trigger.py).
+    paths:
+      - "shared/**"
+      - "lambda*/**"
+      - "scripts/**/*.py"
+      - "tests/**"
+      - "pytest.ini"
+      - "**/requirements*.txt"
+      - ".github/workflows/python-tests.yml"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "shared/**"
       - "lambda*/**"
@@ -41,6 +46,7 @@ permissions:
 
 jobs:
   pytest:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

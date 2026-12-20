@@ -1,4 +1,4 @@
-"""Readers for a workflow's `on.pull_request.paths` and `on.push.paths-ignore` lists
+"""Readers for a workflow's `on.pull_request.paths` and `on.push.paths` lists
 (WHIT-435 / WHIT-436 / WHIT-634).
 
 Two guard files hand-rolled this parse and DIVERGED: one broke the list on any
@@ -30,9 +30,9 @@ def pull_request_paths(text: str) -> list:
     return _block_list(text, "pull_request", "paths")
 
 
-def push_paths_ignore(text: str) -> list:
-    """The live `on.push.paths-ignore` entries declared in a workflow's YAML `text`."""
-    return _block_list(text, "push", "paths-ignore")
+def push_paths(text: str) -> list:
+    """The live `on.push.paths` entries declared in a workflow's YAML `text`."""
+    return _block_list(text, "push", "paths")
 
 
 def _block_list(text: str, block: str, key: str) -> list:
