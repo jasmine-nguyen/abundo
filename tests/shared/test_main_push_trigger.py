@@ -53,19 +53,24 @@ def test_main_push_runs_on_the_same_paths_as_pull_requests(workflow):
     )
 
 
-def test_a_workflow_only_change_runs_the_workflow_guards():
-    # The pytest suite guards every workflow file (this file, test_ci_security_guards.py's
-    # read-only token, test_twin_guards_job.py), so python-tests.yml must fire when any one
-    # changes; otherwise a PR or merge that breaks a guarded workflow lands green.
+def test_a_change_to_a_pytest_guarded_file_runs_the_server_suite():
+    # pytest guards files outside the server dirs: every workflow (this file,
+    # test_ci_security_guards.py's read-only token, test_twin_guards_job.py), terraform/
+    # (tests/shared/_terraform.py) and the build script (test_lambda_api_build_staging.py).
+    # python-tests.yml must fire when any one changes; otherwise a PR or merge that breaks
+    # a guarded file lands green.
     text = (_WORKFLOWS / "python-tests.yml").read_text()
     pull_request_paths = _workflow_paths.pull_request_paths(text)
-    unguarded = [
-        workflow.name for workflow in sorted(_WORKFLOWS.glob("*.yml"))
-        if not any(
-            fnmatch.fnmatchcase(f".github/workflows/{workflow.name}", pattern) for pattern in pull_request_paths
-        )
+    guarded = [f".github/workflows/{workflow.name}" for workflow in sorted(_WORKFLOWS.glob("*.yml"))]
+    guarded += [
+        path.relative_to(_REPO_ROOT).as_posix() for path in sorted((_REPO_ROOT / "terraform").glob("*.tf"))
     ]
-    assert not unguarded, f"python-tests.yml does not run when these workflows change: {unguarded}"
+    guarded.append("scripts/build_terraform_artifacts.sh")
+    unguarded = [
+        path for path in guarded
+        if not any(fnmatch.fnmatchcase(path, pattern) for pattern in pull_request_paths)
+    ]
+    assert not unguarded, f"python-tests.yml does not run when these files change: {unguarded}"
 
 
 # workflow -> (jobs that must skip drafts, jobs that must NOT carry the draft condition).

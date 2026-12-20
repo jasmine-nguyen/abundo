@@ -4,7 +4,7 @@ name: Python tests
 #   - push only on `main` → feature branches are covered by their PR, so a branch
 #     push no longer runs CI a SECOND time alongside the pull_request event.
 #   - pull_request and push to main share ONE `paths` list → this server suite runs only
-#     when server, terraform or workflow files change (its guards read all three); a
+#     when server, terraform, workflow or build-script files change (its guards read them); a
 #     client-only or docs PR or merge skips it entirely (the
 #     Client workflow still runs). Pinned equal by test_main_push_trigger.py.
 #   - draft PRs skip the job; marking the PR ready (`ready_for_review`) runs it.
@@ -18,6 +18,7 @@ on:
       - "shared/**"
       - "lambda*/**"
       - "scripts/**/*.py"
+      - "scripts/build_terraform_artifacts.sh"
       - "tests/**"
       - "pytest.ini"
       - "**/requirements*.txt"
@@ -29,6 +30,8 @@ on:
       - "shared/**"
       - "lambda*/**"
       - "scripts/**/*.py"
+      # tests/lambda_api/test_lambda_api_build_staging.py runs this build script.
+      - "scripts/build_terraform_artifacts.sh"
       - "tests/**"
       # No client-file (src/) entry here: the cross-language twin guards that read a
       # client file now run on any src/ change via twin-guards.yml (the `crosslang`
