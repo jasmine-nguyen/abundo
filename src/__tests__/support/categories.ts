@@ -35,3 +35,9 @@ export const DINING = Object.freeze({ id: 'dining', name: 'Dining', bucket: 'Lif
 export const LATTE: Category = Object.freeze({ ...COFFEE, id: 'latte', name: 'Lattes', parent: 'coffee' });
 
 export const MORTGAGE_RECORD = Object.freeze({ id: 'mortgage', name: 'Mortgage', bucket: 'Living', icon: 'home' } as const);
+
+// A parity fixture's taxonomy as the `category(id)` lookup the app's rules take.
+export const categoryLookup = (categories: { id: string; name: string }[]) => {
+  const byId = new Map(categories.map((category) => [category.id, category as unknown as Category]));
+  return (id: string | null) => (id == null ? undefined : byId.get(id));
+};

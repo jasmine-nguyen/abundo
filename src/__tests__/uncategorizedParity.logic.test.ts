@@ -6,14 +6,14 @@
 // tsc JSON-path check across the src/ boundary.
 import { describe, it, expect } from '@jest/globals';
 import { isUncategorized } from '../context';
-import type { Category, Transaction } from '../types';
+import type { Transaction } from '../types';
+import { categoryLookup } from './support/categories';
 
 const fixture = require('../../tests/fixtures/uncategorized_parity.json') as {
   categories: { id: string; name: string }[];
   cases: { name: string; transaction: Partial<Transaction>; uncategorized: boolean }[];
 };
-const byId = new Map(fixture.categories.map((category) => [category.id, category as unknown as Category]));
-const category = (id: string | null) => (id == null ? undefined : byId.get(id));
+const category = categoryLookup(fixture.categories);
 
 describe('isUncategorized — parity with the server rule (ABU-59)', () => {
   it.each(fixture.cases.map((testCase) => [testCase.name, testCase] as const))('%s', (_name, testCase) => {

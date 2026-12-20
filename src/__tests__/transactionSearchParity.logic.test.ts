@@ -5,15 +5,15 @@
 // check across the src/ boundary, mirroring budgetSubtreeParity.logic.test.ts.
 import { describe, it, expect } from '@jest/globals';
 import { transactionMatchesSearch, SEARCH_QUERY_MAX_LEN } from '../context';
-import type { Category, Transaction } from '../types';
+import type { Transaction } from '../types';
+import { categoryLookup } from './support/categories';
 
 const fixture = require('../../tests/fixtures/transaction_search_parity.json') as {
   queryMaxLength: number;
   categories: { id: string; name: string }[];
   cases: { name: string; txn: Partial<Transaction>; query: string; match: boolean }[];
 };
-const byId = new Map(fixture.categories.map((category) => [category.id, category as unknown as Category]));
-const category = (id: string | null) => (id == null ? undefined : byId.get(id));
+const category = categoryLookup(fixture.categories);
 
 describe('transactionMatchesSearch — parity with the server search (WHIT-576)', () => {
   it.each(fixture.cases.map((testCase) => [testCase.name, testCase] as const))('%s', (_name, testCase) => {
