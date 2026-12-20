@@ -54,11 +54,11 @@ export function cycleIndex(payCycle: PayCycle, dayMs: number): number {
 function currentCycleAnchor(
   payCycle: PayCycle,
   today?: Date,
-): { pay: number; todayMs: number; startMs: number; nextMs: number } {
+): { pay: number; todayMs: number; k: number; startMs: number; nextMs: number } {
   const pay = isoToUtcDayMs(payCycle.last_pay_date);
   const todayMs = dateToUtcDayMs(today ?? new Date());
   const k = Math.max(0, cycleIndex(payCycle, todayMs));
-  return { pay, todayMs, startMs: paydayAtMs(payCycle, k), nextMs: paydayAtMs(payCycle, k + 1) };
+  return { pay, todayMs, k, startMs: paydayAtMs(payCycle, k), nextMs: paydayAtMs(payCycle, k + 1) };
 }
 
 // The persisted pay cycle -> the live "days until the next payday" + this cycle's real length (a
@@ -105,9 +105,9 @@ export function cycleClockView(
 
 // The dates of the pay cycle `offset` cycles from the current one (0 = this cycle, -1 = the last),
 // inclusive ISO "YYYY-MM-DD" ends: its payday through the day before the next one (ABU-139's date
-// filter). Before the first payday, the current cycle is the first one.
+// filter). The current cycle comes from the shared currentCycleAnchor.
 export function cycleRange(payCycle: PayCycle, offset: number, today?: Date): { from: string; to: string } {
-  const k = Math.max(0, cycleIndex(payCycle, dateToUtcDayMs(today ?? new Date()))) + offset;
+  const k = currentCycleAnchor(payCycle, today).k + offset;
   return { from: utcDayMsToISO(paydayAtMs(payCycle, k)), to: utcDayMsToISO(paydayAtMs(payCycle, k + 1) - MS_PER_DAY) };
 }
 

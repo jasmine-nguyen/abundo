@@ -357,7 +357,7 @@ export default function Transactions() {
           maxLength={SEARCH_QUERY_MAX_LEN}
         />
 
-        <TransactionFilterChips filters={filters} onChange={setFilters} accounts={accountSummaries({ transactions })} />
+        <TransactionFilterChips filters={filters} onChange={setFilters} accounts={accountSummaries({ transactions }, filters.account ? [filters.account] : [])} />
 
         {showMatchSummary && (
           <Text testID="transactions-search-summary" style={[styles.searchStatusText, styles.searchSummary]}>{matchSummary}</Text>

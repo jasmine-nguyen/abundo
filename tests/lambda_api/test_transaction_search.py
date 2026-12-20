@@ -216,12 +216,30 @@ def test_filters_by_account_and_date_over_all_history(handler, params, expected)
     assert body["matchCount"] == len(expected)
 
 
+def test_timestamped_rows_on_the_from_and_to_days_are_inside_the_range(handler):
+    # [A7] The read is floored at `from` and `to` applies after it: a time-stamped row on either
+    # end day still counts, and the uncategorized tab narrows alongside the filters.
+    _, repo, _ = real_repos({SPENDING: [
+        _row(SPENDING, "2026-06-30T23:59:00+10:00", "before", description="COLES", amount=-1),
+        _row(SPENDING, "2026-07-01T00:05:00+10:00", "first-day", description="COLES", amount=-1),
+        _row(SPENDING, "2026-07-31T23:59:00+10:00", "last-day", description="COLES", amount=-1),
+        _row(SPENDING, "2026-07-15", "filed", description="COLES", amount=-1, category="groceries"),
+        _row(SPENDING, "2026-08-01T00:01:00+10:00", "after", description="COLES", amount=-1),
+    ]})
+
+    body = _body(_search(handler, repo, {
+        "tab": "uncategorized", "account": SPENDING, "from": "2026-07-01", "to": "2026-07-31"}))
+
+    assert [txn["transaction_id"] for txn in body["transactions"]] == ["last-day", "first-day"]
+
+
 @pytest.mark.parametrize("params", [
     {"q": "coles", "from": "2026-13-01"},
+    {"q": "coles", "from": "20260701"},
     {"q": "coles", "to": "not-a-date"},
     {"q": "coles", "from": "2026-07-31", "to": "2026-07-01"},
     {"q": "coles", "account": "no-such-account"},
-], ids=["bad from", "bad to", "from after to", "unknown account"])
+], ids=["bad from", "compact from", "bad to", "from after to", "unknown account"])
 def test_bad_filter_is_a_400_without_scanning(handler, params):
     table, repo, _ = real_repos({})
     assert _search(handler, repo, params)["statusCode"] == 400
