@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, type ScrollViewInstance, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as Crypto from 'expo-crypto';
@@ -11,14 +11,15 @@ import { Header } from '../../src/components/Header';
 import { useScrollEdge } from '../../src/hooks/useScrollEdge';
 import { usePageSidePadding } from '../../src/hooks/useHeaderSidePadding';
 import { NativeDateField } from '../../src/components/NativeDateField';
-import { MoneyField } from '../../src/components/MoneyField';
+import { MoneyField, FieldError } from '../../src/components/MoneyField';
 import { DeleteLink } from '../../src/components/ui';
 import { useInFlightGuard } from '../../src/hooks/useInFlightGuard';
 import { useDiscardChangesGuard, sameFormValues } from '../../src/hooks/useDiscardChangesGuard';
 import { confirmDelete } from '../../src/confirmDelete';
 import { toISODate } from '../../src/dateutil';
 import { parseAmount, parseShorthandAmount, numText } from '../../src/numutil';
-import { sortCheckpointsForDirection, checkpointsError, checkpointOutOfBoundsRows, CHECKPOINT_MAX_COUNT } from '../../src/checkpoints';
+import { sortCheckpointsForDirection, checkpointOutOfBoundsRows, CHECKPOINT_MAX_COUNT } from '../../src/checkpoints';
+import { goalFormErrors, GOAL_FIELDS, type GoalField } from '../../src/goalFormErrors';
 import type { Direction } from '../../src/checkpoints';
 import type { GoalWriteBody, GoalCheckpoint, GoalCheckpointInput, GoalRecord } from '../../src/api';
 type Source = 'synced' | 'manual';
@@ -60,7 +61,7 @@ export default function GoalEdit() {
   const [name, setName] = useState(seed.name);
   const [icon, setIcon] = useState(seed.icon);
   const [direction, setDirection] = useState<Direction>(seed.direction);
-  const [source, setSource] = useState<Source | null>(seed.source);
+  const [source, setSource] = useState<Source>(seed.source);
   const [accountId, setAccountId] = useState<string | null>(seed.accountId);
   const [manualBalance, setManualBalance] = useState(seed.manualBalance);
   const [manualAsOf, setManualAsOf] = useState(seed.manualAsOf);
@@ -72,6 +73,13 @@ export default function GoalEdit() {
   // keys on it), minted for a new row and carried for a saved one.
   const [cpRows, setCpRows] = useState<CpRow[]>(seed.cpRows);
   const [saving, setSaving] = useState(false);
+  // Field errors show once Save has been tried, then follow the user's edits live.
+  const [attempted, setAttempted] = useState(false);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const fieldY = useRef<Partial<Record<GoalField, number>>>({});
+  const at = (field: GoalField) => ({
+    onLayout: (e: LayoutChangeEvent) => { fieldY.current[field] = e.nativeEvent.layout.y; },
+  });
 
   // The useState seeds run once, but on the query layer `existing` may resolve a beat AFTER
   // mount (cold cache / deep-link). Re-seed ONCE when it first arrives so an edit never shows —
@@ -145,43 +153,29 @@ export default function GoalEdit() {
   const checkpointOutOfBounds = checkpointOutOfBoundsRows(checkpointInputs, direction, checkpointTarget);
   const targetReadyForCheckpoints = direction === 'grow' ? checkpointTarget > 0 : checkpointTarget >= 0;
 
+  const errors = goalFormErrors({
+    name, direction, source, accountId, manualBalance, manualAsOf, targetAmount, targetDate, baseline,
+    checkpoints: checkpointInputs, savedTargetDate: existing?.target_date, savedAsOf: existing?.manual_as_of, todayISO,
+  });
+  const shown = attempted ? errors : {};
+
   // One in-flight latch shared by Save AND Delete: a same-frame Delete-then-Save (or vice
   // versa) on the same goal fires only the first, so the two writers can't race each other.
   const runAction = useInFlightGuard();
   const onSave = () => runAction(async () => {
     if (editingUnloaded || saving) return;
 
-    if (name.trim() === '') return s.showToast('Give your goal a name.');
-    if (source == null) return s.showToast("Choose where this goal's balance comes from.");
-
-    const amount = parseAmount(targetAmount);
-    if (direction === 'grow' && !(amount > 0)) return s.showToast('Enter a target amount above $0.');
-    if (direction === 'paydown' && !(amount >= 0)) return s.showToast('Enter a target amount.');
-
-    if (targetDate == null) return s.showToast('Pick a target date.');
-    // Defence-in-depth for the picker's minimumDate: if a platform lets a past date through, still
-    // reject it at save. Scoped to a CHANGED date so an already-saved past date on an overdue goal
-    // (still editable) doesn't block a rename/amount edit (WHIT-257).
-    if (targetDate !== existing?.target_date && !(targetDate > todayISO)) {
-      return s.showToast('Pick a target date in the future.');
+    // A bad Save shows every problem inline (no toast) and scrolls to the first one.
+    setAttempted(true);
+    const firstError = GOAL_FIELDS.find((field) => errors[field]);
+    if (firstError) {
+      scrollRef.current?.scrollTo({ y: fieldY.current[firstError] ?? 0, animated: true });
+      return;
     }
 
-    // Baseline (optional): the starting point the progress bar measures from. For a grow goal
-    // it must sit BELOW the target; for a pay-down goal it's the starting balance owed, ABOVE
-    // the target. Off the wrong side leaves a permanently 0% bar (context.tsx:1084/1087).
-    let baselineValue: number | null = null;
-    if (baseline.trim() !== '') {
-      baselineValue = parseAmount(baseline);
-      if (!(baselineValue >= 0)) return s.showToast('Enter a valid starting amount.');
-      if (direction === 'grow' && !(baselineValue < amount)) return s.showToast('The starting amount should be below your target.');
-      if (direction === 'paydown' && !(baselineValue > amount)) return s.showToast('The starting amount should be above your target.');
-    }
-
-    // Checkpoints (WHIT-477): block a bad ladder with a friendly message before any 400, then
-    // send it sorted into the goal's direction. Deleting every rung of a saved ladder sends [] to
-    // clear it; a goal that never had one still sends nothing (the server keeps an omitted ladder).
-    const checkpointError = checkpointsError(checkpointInputs, direction, amount);
-    if (checkpointError) return s.showToast(checkpointError);
+    // Checkpoints (WHIT-477) are sent sorted into the goal's direction. Deleting every rung of a
+    // saved ladder sends [] to clear it; a goal that never had one sends nothing (the server keeps
+    // an omitted ladder).
     let checkpoints: GoalCheckpointInput[] | undefined;
     if (checkpointInputs.length > 0) {
       checkpoints = sortCheckpointsForDirection(checkpointInputs, direction);
@@ -190,23 +184,11 @@ export default function GoalEdit() {
     }
 
     const common = {
-      name: name.trim(), icon, direction, target_amount: amount, target_date: targetDate,
-      baseline: baselineValue, checkpoints,
+      name: name.trim(), icon, direction, target_amount: parseAmount(targetAmount), target_date: targetDate!,
+      baseline: baseline.trim() === '' ? null : parseAmount(baseline), checkpoints,
     };
-
-    let body: GoalWriteBody;
-    if (source === 'synced') {
-      if (accountId == null) return s.showToast('Pick an account to track.');
-      body = { ...common, account_id: accountId };
-    } else {
-      const startBalance = parseAmount(manualBalance);
-      if (!(startBalance >= 0)) return s.showToast('Enter a starting balance.');
-      // Mirror the target guard: only a freshly-changed as-of is bounded to today-or-earlier.
-      if (manualAsOf !== existing?.manual_as_of && !(manualAsOf <= todayISO)) {
-        return s.showToast("The as-of date can't be in the future.");
-      }
-      body = { ...common, manual_balance: startBalance, manual_as_of: manualAsOf };
-    }
+    let body: GoalWriteBody = { ...common, manual_balance: parseAmount(manualBalance), manual_as_of: manualAsOf };
+    if (source === 'synced') body = { ...common, account_id: accountId! };
 
     setSaving(true);
     try {
@@ -250,6 +232,7 @@ export default function GoalEdit() {
     <View style={{ flex: 1 }}>
       <Header title={editing ? 'Edit goal' : 'Add a goal'} divider={edge.scrolled} />
       <ScrollView
+        ref={scrollRef}
         {...edge.scrollProps}
         contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 40 }}
         showsVerticalScrollIndicator={false}
@@ -258,14 +241,17 @@ export default function GoalEdit() {
         // the keyboard height so they scroll into reach (iOS), and let a tap on them land.
         automaticallyAdjustKeyboardInsets
       >
-        <Text style={styles.label}>NAME</Text>
-        <TextInput
-          style={styles.input}
-          value={name}
-          onChangeText={setName}
-          placeholder="e.g. Emergency fund"
-          placeholderTextColor={C.placeholder}
-        />
+        <View {...at('name')}>
+          <Text style={styles.label}>NAME</Text>
+          <TextInput
+            style={[styles.input, shown.name && styles.inputError]}
+            value={name}
+            onChangeText={setName}
+            placeholder="e.g. Emergency fund"
+            placeholderTextColor={C.placeholder}
+          />
+          <FieldError message={shown.name} />
+        </View>
 
         <Text style={styles.label}>ICON</Text>
         <View style={styles.iconGrid}>
@@ -297,49 +283,66 @@ export default function GoalEdit() {
         </View>
 
         {source === 'synced' && (
-          accountOptions.length === 0 ? (
-            <Text style={styles.hint}>No synced accounts yet — link one, or track this goal manually.</Text>
-          ) : (
-            <View style={styles.accountList}>
-              {accountOptions.map((account) => {
-                const selected = accountId === account.id;
-                return (
-                  <Pressable
-                    key={account.id}
-                    testID={`goal-account-${account.id}`}
-                    onPress={() => setAccountId(account.id)}
-                    style={[styles.accountRow, { borderColor: selected ? C.accent : C.hairline, backgroundColor: selected ? tint(C.accentAlt, 0.1) : C.card }]}
-                  >
-                    <Text style={[styles.accountName, { color: selected ? C.textBright : C.textMid }]} numberOfLines={1}>
-                      {selected ? '✓ ' : ''}{account.name}
-                    </Text>
-                    {account.amount != null && <Text style={styles.accountBalance}>{fmt(account.amount)}</Text>}
-                  </Pressable>
-                );
-              })}
-            </View>
-          )
+          <View {...at('account')}>
+            {accountOptions.length === 0 ? (
+              <Text style={styles.hint}>No synced accounts yet — link one, or track this goal manually.</Text>
+            ) : (
+              <View style={styles.accountList}>
+                {accountOptions.map((account) => {
+                  const selected = accountId === account.id;
+                  return (
+                    <Pressable
+                      key={account.id}
+                      testID={`goal-account-${account.id}`}
+                      onPress={() => setAccountId(account.id)}
+                      style={[styles.accountRow, { borderColor: selected ? C.accent : C.hairline, backgroundColor: selected ? tint(C.accentAlt, 0.1) : C.card }]}
+                    >
+                      <Text style={[styles.accountName, { color: selected ? C.textBright : C.textMid }]} numberOfLines={1}>
+                        {selected ? '✓ ' : ''}{account.name}
+                      </Text>
+                      {account.amount != null && <Text style={styles.accountBalance}>{fmt(account.amount)}</Text>}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+            <FieldError message={shown.account} />
+          </View>
         )}
 
         {source === 'manual' && (
           <>
-            <MoneyField label="STARTING BALANCE" labelStyle={styles.label} prefix="$" placeholder="e.g. 2500" value={manualBalance} onChangeText={setManualBalance} />
-            <Text style={styles.label}>AS OF</Text>
-            <NativeDateField value={manualAsOf} onChange={(iso) => setManualAsOf(iso ?? todayISO)} maximumDate={today} />
+            <View {...at('manualBalance')}>
+              <MoneyField label="STARTING BALANCE" labelStyle={styles.label} prefix="$" placeholder="e.g. 2500" value={manualBalance} onChangeText={setManualBalance} error={shown.manualBalance} />
+            </View>
+            <View {...at('manualAsOf')}>
+              <Text style={styles.label}>AS OF</Text>
+              <NativeDateField value={manualAsOf} onChange={(iso) => setManualAsOf(iso ?? todayISO)} maximumDate={today} />
+              <FieldError message={shown.manualAsOf} />
+            </View>
           </>
         )}
 
-        <MoneyField
-          label="TARGET AMOUNT"
-          labelStyle={styles.label}
-          prefix="$"
-          placeholder={grow ? 'e.g. 10000' : 'e.g. 0'}
-          value={targetAmount}
-          onChangeText={setTargetAmount}
-          hint={grow ? 'What you want to save up to.' : 'What you want the balance to fall to — $0 clears it.'}
-        />
+        <View {...at('targetAmount')}>
+          <MoneyField
+            label="TARGET AMOUNT"
+            labelStyle={styles.label}
+            prefix="$"
+            placeholder={grow ? 'e.g. 10000' : 'e.g. 0'}
+            value={targetAmount}
+            onChangeText={setTargetAmount}
+            hint={grow ? 'What you want to save up to.' : 'What you want the balance to fall to — $0 clears it.'}
+            error={shown.targetAmount}
+          />
+        </View>
 
-        <Text style={styles.label}>CHECKPOINTS (OPTIONAL)</Text>
+        <View {...at('targetDate')}>
+          <Text style={styles.label}>TARGET DATE</Text>
+          <NativeDateField value={targetDate} onChange={setTargetDate} minimumDate={tomorrowOf(today)} placeholder="Pick a date" />
+          <FieldError message={shown.targetDate} />
+        </View>
+
+        <Text {...at('checkpoints')} style={styles.label}>CHECKPOINTS (OPTIONAL)</Text>
         {targetReadyForCheckpoints ? (
           <>
             {cpRows.map((row, index) => {
@@ -396,21 +399,22 @@ export default function GoalEdit() {
         ) : (
           <Text style={styles.hint}>Set a target amount first to add checkpoints.</Text>
         )}
+        <FieldError message={shown.checkpoints} />
 
-        <Text style={styles.label}>TARGET DATE</Text>
-        <NativeDateField value={targetDate} onChange={setTargetDate} minimumDate={tomorrowOf(today)} placeholder="Pick a date" />
-
-        <MoneyField
-          label={grow ? 'COUNT FROM (OPTIONAL)' : 'STARTING AMOUNT OWED (OPTIONAL)'}
-          labelStyle={styles.label}
-          prefix="$"
-          placeholder="e.g. 500"
-          value={baseline}
-          onChangeText={setBaseline}
-          hint={grow
-            ? 'Money already in the account that isn’t for this goal — progress counts from here.'
-            : 'What you owe today.'}
-        />
+        <View {...at('baseline')}>
+          <MoneyField
+            label={grow ? 'COUNT FROM (OPTIONAL)' : 'STARTING AMOUNT OWED (OPTIONAL)'}
+            labelStyle={styles.label}
+            prefix="$"
+            placeholder="e.g. 500"
+            value={baseline}
+            onChangeText={setBaseline}
+            hint={grow
+              ? 'Money already in the account that isn’t for this goal — progress counts from here.'
+              : 'What you owe today.'}
+            error={shown.baseline}
+          />
+        </View>
 
         <Pressable testID="goal-save" onPress={onSave} disabled={saving || editingUnloaded} style={[styles.save, (saving || editingUnloaded) && { opacity: 0.6 }]}>
           <Text style={styles.saveText}>{saving ? 'Saving…' : 'Save goal'}</Text>
@@ -440,10 +444,9 @@ function goalSeedValues(goal: GoalRecord | undefined, todayISO: string) {
 }
 
 // The balance source a saved goal uses: a synced account (account_id present) or a manual
-// snapshot. null when creating (no goal yet) — the form forces a choice.
-function sourceOf(goal: { account_id?: string | null } | undefined): Source | null {
-  if (!goal) return null;
-  return goal.account_id ? 'synced' : 'manual';
+// snapshot. A new goal starts on manual.
+function sourceOf(goal: { account_id?: string | null } | undefined): Source {
+  return goal?.account_id ? 'synced' : 'manual';
 }
 
 function tomorrowOf(today: Date): Date {
@@ -467,6 +470,7 @@ function Segment({ label, selected, onPress, testID }: { label: string; selected
 const styles = StyleSheet.create({
   label: { fontFamily: FONT.body, fontSize: 12, fontWeight: '700', color: C.textMid, letterSpacing: 0.3, marginTop: 18, marginBottom: 8, marginHorizontal: 2 },
   input: { fontFamily: FONT.body, fontSize: 16, color: C.text, backgroundColor: C.card, borderWidth: 1, borderColor: C.hairline, borderRadius: 14, paddingHorizontal: 14, height: 50 },
+  inputError: { borderColor: C.bad },
   rowInput: { flex: 1, fontFamily: FONT.body, fontSize: 16, color: C.text, height: '100%', textAlignVertical: 'center' },
   affix: { fontFamily: FONT.body, fontSize: 16, fontWeight: '600', color: C.textDim },
   hint: { fontFamily: FONT.body, fontSize: 11.5, color: C.textFaint, marginTop: 5 },

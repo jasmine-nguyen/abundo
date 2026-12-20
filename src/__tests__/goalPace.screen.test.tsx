@@ -50,9 +50,9 @@ describe('goal card pace pill + dollars (WHIT-748)', () => {
   it('a user sees how each goal is pacing, in calm colours, with dollars next to the %', async () => {
     await renderWithQueries(<Goals />);
 
-    expect(within(screen.getByTestId('goal-pace-ahead')).getByText('Ahead by $2,000')).toBeTruthy();
-    expect(within(screen.getByTestId('goal-pace-onpace')).getByText('On pace')).toBeTruthy();
-    expect(within(screen.getByTestId('goal-pace-debt')).getByText('A little behind')).toBeTruthy();
+    expect(screen.getByTestId('goal-pace-ahead')).toHaveTextContent('Ahead by $2,000');
+    expect(screen.getByTestId('goal-pace-onpace')).toHaveTextContent('On pace');
+    expect(screen.getByTestId('goal-pace-debt')).toHaveTextContent('A little behind');
     expect(screen.queryByTestId('goal-pace-plain')).toBeNull();
 
     expect(screen.getByTestId('goal-amount-plain')).toHaveTextContent('$4,000 of $10,000');
