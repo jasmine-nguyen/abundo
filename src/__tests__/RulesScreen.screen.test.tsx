@@ -10,7 +10,7 @@ import type { RuleRecord } from '../api';
 import { installFakeServer } from './support/fakeServer';
 import { COFFEE_RECORD, SUBSCRIPTIONS } from './support/categories';
 import { useTestQueryClient, refreshInAct, settle as settleQueries } from './support/renderWithQueries';
-import { renderWithApp, shownToasts, currentSheet, resetAppProbe } from './support/renderWithApp';
+import { renderWithApp, shownToasts, currentSheet, resetAppProbe, endUndoWindow } from './support/renderWithApp';
 import { resetAuth } from './support/authMock';
 import { queryClient } from '../queryClient';
 import { rulesKey } from '../queryKeys';
@@ -52,9 +52,8 @@ async function search(text: string) {
 // The query library hands its screen updates over on a timer, which the fake clock holds back:
 // run it once the first load has landed. The fake server replies with promises, which fake timers never hold back.
 const flush = () => act(async () => { jest.runOnlyPendingTimers(); });
-// ABU-142: the trash button hides the rule at once and offers Undo for 5 seconds; the DELETE is
-// only sent once that window ends.
-const endUndoWindow = () => act(() => { jest.advanceTimersByTime(5000); });
+// ABU-142: the trash button hides the rule at once and offers Undo; the DELETE is only sent once
+// that window ends (endUndoWindow).
 // Tap a rule's trash button, let the Undo window run out, then let the real DELETE and its
 // follow-up reads land.
 async function deleteRule(id: string) {

@@ -21,7 +21,7 @@ const SEARCH_DEBOUNCE_MS = 250;
 
 // ABU-112: `onClose` given = shown in the wide-screen pane beside Settings — no back arrow.
 export function RulesView({ onClose }: { onClose?: () => void }) {
-  const s = useAppContext(); // setSheet + deleteRule (writers)
+  const s = useAppContext(); // setSheet + deleteRuleWithUndo (writers)
   const insets = useSafeAreaInsets();
   const edge = useScrollEdge();
   const pagePadding = usePageSidePadding();

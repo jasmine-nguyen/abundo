@@ -8,7 +8,7 @@ import { screen, fireEvent, waitFor, act } from '@testing-library/react-native';
 import { installFakeServer } from './support/fakeServer';
 import { SUBSCRIPTIONS } from './support/categories';
 import { useTestQueryClient, refreshInAct } from './support/renderWithQueries';
-import { renderWithApp, shownToasts, resetAppProbe } from './support/renderWithApp';
+import { renderWithApp, shownToasts, resetAppProbe, endUndoWindow } from './support/renderWithApp';
 import { resetAuth, setAuthStatus } from './support/authMock';
 import { setParams, resetRouter, routerSpies } from './support/routerMock';
 import { queryClient } from '../queryClient';
@@ -64,7 +64,6 @@ describe('Rules delete through the real deleteRule', () => {
     server.seed('/categories', [SUBSCRIPTIONS]);
   });
   afterEach(() => { jest.useRealTimers(); });
-  const endUndoWindow = () => act(() => { jest.advanceTimersByTime(5000); });
 
   // [A2] a failed delete of a MIDDLE rule puts it back in its old place, not at the end.
   it('[A2] a failed delete puts the rule back in its original position', async () => {

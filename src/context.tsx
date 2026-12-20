@@ -647,7 +647,7 @@ const Ctx = createContext<AppContext | null>(null);
 const PAY_CYCLE_SAVE_FAILED = 'Could not save pay cycle. Please try again.';
 const TOAST_MS = 3400;
 // ABU-142: how long a toast with a button (Undo) stays, and how long an undoable delete waits.
-const TOAST_ACTION_MS = 5000;
+export const TOAST_ACTION_MS = 5000;
 
 export type ToastAction = { label: string; onPress: () => void };
 
