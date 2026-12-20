@@ -57,7 +57,7 @@ export default function BudgetEdit() {
         <Header title="Set budget" divider={edge.scrolled} />
         <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 30 }} showsVerticalScrollIndicator={false}>
           {categoryRow}
-          <Text style={styles.savingsNote}>Savings categories can't be budgeted — they track a goal, not a pay-cycle spend limit.</Text>
+          <Text style={styles.savingsNote}>Savings categories track goals, not budgets.</Text>
         </ScrollView>
       </View>
     );

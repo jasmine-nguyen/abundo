@@ -60,8 +60,8 @@ describe('earnedVsSpent (pure)', () => {
 // overspend line is capitalised without "a little".
 describe('earnedVsSpent message names the selected cycle', () => {
   it.each([
-    [3000, 1000, 0, 'Nice, you earned more than you spent this cycle. 🎉'],
-    [3000, 1000, 1, 'Nice, you earned more than you spent last cycle. 🎉'],
+    [3000, 1000, 0, '🎉'],
+    [3000, 1000, 1, '🎉'],
     [1000, 1500, 0, "Oops, over this cycle. You've got the next one to balance it out. 💪"],
     [1000, 1500, 1, "Oops, over last cycle. You've got the next one to balance it out. 💪"],
     [1200, 1200, 0, 'You broke even this cycle.'],

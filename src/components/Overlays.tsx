@@ -701,7 +701,7 @@ function AddRuleSheet() {
         <Text style={[styles.cycleText, { color: budgetExcluded ? C.accentSofter : C.textMid }]}>Keep out of budget</Text>
         {budgetExcluded && <Glyph name="check" size={18} color={C.accent} />}
       </Pressable>
-      <Text style={styles.cycleSectionHint}>Charges this rule files won’t count toward your budget — for reimbursed spend or transfers.</Text>
+      <Text style={styles.cycleSectionHint}>Not counted in budgets. For transfers or reimbursements.</Text>
       {conflict ? conflictBlock() : (
         <Pressable
           onPress={submit}
@@ -750,7 +750,7 @@ function PayCycleSheet() {
       </View>
 
       <Text style={styles.cycleSectionLabel}>Last payday</Text>
-      <Text style={styles.cycleSectionHint}>The budget window resets on this date — set it to your (or your partner's) actual last pay, including any public-holiday shift.</Text>
+      <Text style={styles.cycleSectionHint}>Your last payday. Budgets reset from here.</Text>
       <View style={{ marginTop: 10 }}>
         <NativeDateField value={payCycle.last_pay_date} onChange={(iso) => { if (iso) s.setPayday(iso); }} maximumDate={today} alwaysShowPillIOS />
       </View>
@@ -885,6 +885,7 @@ function GoalBalanceSheet() {
 // session-epoch bail every other awaited call gets, and keeps the `../context` mock seam the
 // screen tests use.
 const SWEEP: FilingTarget = { kind: 'sweep' };
+const PARTLY_FILED = 'Some charges were filed. Open this again to finish.';
 
 type ApplyRulesPhase = 'loading' | 'preview' | 'applying' | 'done' | 'stuck' | 'previewFailed' | 'writeFailed';
 
@@ -990,7 +991,7 @@ function ApplyRulesSheet() {
     return (
       <SheetMessage
         title="Couldn't finish"
-        body="Some charges may already have been filed. Your unfiled list and count have been refreshed — open this again to see what's left."
+        body={PARTLY_FILED}
       >
         <SheetButton testID="apply-rules-cancel" label="Close" onPress={close} />
       </SheetMessage>
@@ -1006,7 +1007,7 @@ function ApplyRulesSheet() {
     return (
       <SheetMessage
         title="You don't have any rules yet"
-        body={'Rules come from filing a charge and choosing "All from this merchant". Make one, then come back and it can sweep the rest of your history.'}
+        body={'File a charge and pick "All from this merchant" to make a rule.'}
       >
         <SheetButton testID="apply-rules-cancel" label="Close" onPress={close} />
       </SheetMessage>
@@ -1139,9 +1140,9 @@ function ApplyRulesJobView({ job, stalled, onRetry, onClose }: { job: ApplyRules
         testID={stalled ? 'apply-rules-job-stalled' : 'apply-rules-job-running'}
         title={stalled ? 'This is taking longer than expected' : 'Filing your charges…'}
         body={stalled
-          ? 'Still working — a big history can take a while. You can keep waiting, or try again.'
+          ? 'Still working…'
           : job.matched > 0
-            ? `Filed ${job.filed} of ${job.matched} ${chargeNoun(job.matched)}. You can leave — this keeps going in the background.`
+            ? `Filed ${job.filed} of ${job.matched}. Keeps going in the background.`
             : 'Starting… you can leave this running in the background.'}
       >
         {pct !== null && (
@@ -1184,7 +1185,7 @@ function ApplyRulesJobView({ job, stalled, onRetry, onClose }: { job: ApplyRules
           {job.error === 'expired'
             ? 'This run timed out before it finished. '
             : 'Something interrupted the run. '}
-          Some charges may already have been filed, and your lists have been refreshed — try again to file the rest.
+          {PARTLY_FILED}
         </>
       }
     >
@@ -1233,7 +1234,7 @@ function FileByShopListSheet() {
       <SheetMessage
         title="Every shop is filed"
         body={oneOffCount > 0
-          ? `Nice work. The last ${oneOffCount} unfiled ${chargeNoun(oneOffCount)} are one-offs — select them on the list to file them together.`
+          ? `${oneOffCount} ${oneOffCount === 1 ? 'one-off' : 'one-offs'} left. Select ${oneOffCount === 1 ? 'it' : 'them'} to file ${oneOffCount === 1 ? 'it' : 'them together'}.`
           : 'Nice work — nothing left to file by shop.'}
       >
         {oneOffCount > 0 && (
@@ -1470,7 +1471,7 @@ function FileByShopConfirmSheet() {
           return (
             <SheetMessage
               title="You already have a rule for this"
-              body={`You already have a rule filing ${shopName} somewhere else — edit it in Rules to change where these go. Nothing has been changed.`}
+              body={`A rule already files ${shopName}. Edit it in Rules to change it.`}
             >
               <SheetButton testID="file-by-shop-confirm-close" label="Back to shops" onPress={backToShops} />
             </SheetMessage>
@@ -1488,7 +1489,7 @@ function FileByShopConfirmSheet() {
           return (
             <SheetMessage
               title="Couldn't finish"
-              body="Some charges may already have been filed. Your unfiled list has been refreshed — open this again to see what's left."
+              body={PARTLY_FILED}
             >
               <SheetButton testID="file-by-shop-confirm-close" label="Back to shops" onPress={backToShops} />
             </SheetMessage>
@@ -1628,7 +1629,7 @@ function AddRuleConfirmSheet() {
           return (
             <SheetMessage
               title="You already have a rule for this"
-              body={`A rule already files “${pattern}” somewhere else — edit it in Rules to change where these go. Nothing has been changed.`}
+              body={`A rule already files “${pattern}”. Edit it in Rules to change it.`}
             >
               <SheetButton primary testID="add-rule-confirm-close" label="Done" onPress={() => setSheet(null)} />
             </SheetMessage>
@@ -1646,7 +1647,7 @@ function AddRuleConfirmSheet() {
           return (
             <SheetMessage
               title="Couldn't finish"
-              body="Some charges may already have been filed. Your lists have been refreshed — open Rules to see whether the rule was added."
+              body={PARTLY_FILED}
             >
               <SheetButton primary testID="add-rule-confirm-close" label="Done" onPress={() => setSheet(null)} />
             </SheetMessage>
@@ -1661,7 +1662,7 @@ function AddRuleConfirmSheet() {
             <SheetMessage
               chip={chosen}
               title="No past charges match"
-              body={`“${pattern}” doesn't match any of your unfiled charges. The rule will still file matching future charges as ${chosen.name}.`}
+              body={`No matches yet. Future charges will file as ${chosen.name}.`}
             >
               <SheetButton primary testID="add-rule-confirm-rule-only" label="Add rule" onPress={onRuleOnly} />
               <SheetButton testID="add-rule-confirm-back" label="Back" onPress={goBack} />

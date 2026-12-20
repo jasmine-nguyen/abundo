@@ -139,7 +139,7 @@ function LoanForm({ facts: f, lastRepayment, scrollProps, onClose }: {
       automaticallyAdjustKeyboardInsets
     >
       <Text style={styles.intro}>
-        Add your loan facts so Abundo can show real progress and equity. We only ask for what the bank feed can't tell us.
+        A few details your bank feed doesn't share.
       </Text>
 
       <MoneyField label="Original loan amount" hint="What you first borrowed" placeholder="e.g. 500000" prefix="$" value={original} onChangeText={setOriginal} {...loanLook} />
@@ -166,10 +166,10 @@ function LoanForm({ facts: f, lastRepayment, scrollProps, onClose }: {
           clearable
           alwaysShowPillIOS
         />
-        <Text style={styles.hint}>Optional — how we work out the repayment needed if the loan won't clear at your current rate.</Text>
+        <Text style={styles.hint}>Optional.</Text>
       </View>
 
-      <MoneyField label="Deposit needed for your next place" hint="Optional — sets the target the equity card tracks toward." placeholder="e.g. 100000" prefix="$" value={depositTarget} onChangeText={setDepositTarget} {...loanLook} />
+      <MoneyField label="Deposit needed for your next place" hint="Optional." placeholder="e.g. 100000" prefix="$" value={depositTarget} onChangeText={setDepositTarget} {...loanLook} />
 
       <Pressable onPress={() => runSave(onSave)}disabled={saving} style={[styles.save, saving && { opacity: 0.6 }]}>
         <Text style={styles.saveText}>{saving ? 'Saving…' : 'Save loan details'}</Text>

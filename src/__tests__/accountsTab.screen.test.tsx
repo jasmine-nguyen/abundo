@@ -152,7 +152,7 @@ it('shows a card for a balance-only account (no loaded transactions) with its li
   expect(styleOf(screen.getByText('$500,000.00')).color).toBe(C.textBright);
   expect(screen.getByText('owed')).toBeTruthy();
   // ABU-64: with no payoff plan set up, the loan card points inside instead of "No recent transactions".
-  expect(screen.getByText('Home loan · payoff inside')).toBeTruthy();
+  expect(screen.getByText('Home loan')).toBeTruthy();
   await fireEvent.press(screen.getByText('Up Homeloan'));
   expect(routerSpies.push).toHaveBeenCalledWith('/account/up-homeloan');
 });
@@ -195,7 +195,7 @@ it('a failed home-loan read keeps the loan card with its fallback subtitle', asy
   await renderWithQueries(<Accounts />);
   await waitFor(() => expect(server.sentUnder('GET', '/homeloan').length).toBeGreaterThan(0));
   await settle();
-  expect(screen.getByText('Home loan · payoff inside')).toBeTruthy();
+  expect(screen.getByText('Home loan')).toBeTruthy();
   expect(screen.getByText('ANZ')).toBeTruthy();
 });
 
@@ -268,7 +268,7 @@ it('shows the four accounts in a fixed order, icon and colour, with owed balance
     expect(screen.getByText('$4,549 available')).toBeTruthy();
     expect(screen.getByText('$5,770 available')).toBeTruthy();
     expect(screen.getByText('Last spend today')).toBeTruthy();
-    expect(screen.getByText('Home loan · payoff inside')).toBeTruthy();
+    expect(screen.getByText('Home loan')).toBeTruthy();
 
     // A busier day for the home loan (now the most rows) changes neither the order nor the colours.
     seedFeedPage(server, FEED, [...feed, ...[2, 3, 4].map((n) => row({ transaction_id: `h${n}`, account_id: 'up-homeloan', account_name: 'Up Homeloan' }))]);

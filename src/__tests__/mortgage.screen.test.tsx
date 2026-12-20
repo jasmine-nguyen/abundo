@@ -55,7 +55,7 @@ it('the no-plan invite taps straight into the editor (not the read-only detail)'
 });
 
 // Shared by the WHIT-372 owing-state describes folded below (byte-identical const in both siblings).
-const OWING_BODY = "You're at the start — your payoff progress will show here as you pay it down.";
+const OWING_BODY = 'Progress shows as you pay it down.';
 
 // ===== WHIT-233 (folded from mortgageHero.screen.test.tsx) =====
 // The mortgage screen's PRIMARY hero: the facts-ready "PAID DOWN SO FAR" state (real payoff progress).
@@ -129,7 +129,7 @@ describe('mortgage hero — WHIT-372 "balance owing" states (nothing genuinely p
   it('[E5] balance at the original shows the "balance owing" state, no payoff block', async () => {
     seedGoal(server, { homeLoan: { balance: 500000, asOf: '2026-07-04T00:00:00Z' } });
     await renderWithQueries(<Mortgage />);
-    expect(screen.getByText('YOUR HOME LOAN · BALANCE OWING')).toBeTruthy();
+    expect(screen.getByText('HOME LOAN OWING')).toBeTruthy();
     expect(screen.getByText(OWING_BODY)).toBeTruthy();
     expect(screen.getByText('$500,000')).toBeTruthy();               // the real balance, big
     expect(screen.queryByText('0% gone')).toBeNull();

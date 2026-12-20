@@ -42,7 +42,7 @@ describe('WHIT-706 Budgets top card', () => {
     server.seed('/budgets', {});
     await renderBudgets();
     expect(await screen.findByText('Add a spending budget')).toBeTruthy();
-    expect(screen.getByText("No spending budgets yet. Set one and this shows what's left to spend.")).toBeTruthy();
+    expect(screen.getByText('No budgets yet.')).toBeTruthy();
     expect(screen.getByText('days left')).toBeTruthy();
     expect(screen.queryByText('Budget remaining')).toBeNull();
     expect(screen.queryByText('Left to spend')).toBeNull();
@@ -126,7 +126,7 @@ it('[A25] the row press opens the detail', async () => {
 describe('WHIT-714 top card totals', () => {
   // WHIT-714 — the Budgets top card must tell the truth when there are no spending budgets
   // (income-only, Savings-only) and while budgets are still loading.
-  const NO_SPENDING = /^No spending budgets yet/;
+  const NO_SPENDING = /^No budgets yet/;
 
   beforeEach(() => {
     seedBudgets(server, { categories: [COFFEE, SALARY, SAVINGS], payCycle: { ...BUDGET_PAY_CYCLE, days_left: 4 } });

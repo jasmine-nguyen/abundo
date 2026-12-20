@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { useRouter, useFocusEffect, useIsFocused } from 'expo-router';
 import { C, FONT, fmt, fmtShort, tint, PRESSED } from '../../src/theme';
@@ -17,6 +17,7 @@ import { GoalProgress, GoalHead, GoalBalanceRow } from '../../src/components/Goa
 import { EmptyState } from '../../src/components/EmptyState';
 import { TwoPane } from '../../src/components/TwoPane';
 import { useOpenDetail } from '../../src/hooks/useOpenDetail';
+import { useWideLayout } from '../../src/hooks/useWideLayout';
 import { GoalDetailView } from '../../src/screens/GoalDetailView';
 import { MortgageView } from '../../src/screens/MortgageView';
 
@@ -113,6 +114,13 @@ export default function Goals() {
   const pane = useOpenDetail(goalPaneHref);
   const paneId = pane.selected;
   const mortgageSelected = paneId === MORTGAGE_PANE;
+  // Wide screen: show the first goal beside the list rather than an empty "Select a goal" pane.
+  const wide = useWideLayout();
+  const firstGoalId = goalViews[0]?.goal.id;
+  const openPane = pane.open;
+  useEffect(() => {
+    if (wide && paneId === undefined && firstGoalId) openPane(firstGoalId);
+  }, [wide, paneId, firstGoalId, openPane]);
 
   let detail = null;
   if (mortgageSelected) detail = <MortgageView embedded />;
@@ -174,7 +182,7 @@ export default function Goals() {
                     minus the set-up body + button. The taller tile spreads the gradient (no band). */}
                 <View style={styles.mortgageBlob} />
                 <View style={styles.mortgageEyebrowRow}>
-                  <Text style={styles.mortgageEyebrow}>{noHomeLoan ? 'YOUR HOME LOAN' : 'YOUR HOME LOAN · BALANCE OWING'}</Text>
+                  <Text style={styles.mortgageEyebrow}>{noHomeLoan ? 'YOUR HOME LOAN' : 'HOME LOAN OWING'}</Text>
                   <Glyph name="chevron" size={16} color={C.heroInkSoft} />
                 </View>
                 {noHomeLoan ? (
@@ -198,7 +206,7 @@ export default function Goals() {
             // goals, the header "+" is the one add button.
             <>
               <Text testID="goals-empty-hint" style={styles.emptyHint}>
-                Your home loan is your first goal. Add a savings target or another debt to pay down, and we'll show how far you've come and how much to set aside each payday.
+                Add a savings target or another debt to track.
               </Text>
               <Pressable testID="add-goal-cta" onPress={() => router.push('/goal/edit')} style={styles.addGoal}>
                 <Glyph name="plus" size={18} color={C.accentSoft} />

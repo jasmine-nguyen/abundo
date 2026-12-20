@@ -53,7 +53,7 @@ export function earnedVsSpent(earned: number, spent: number, cycle = 0): {
     tone = 'bad';
   } else {
     amountLabel = `+${fmt(rounded)} surplus`;
-    message = `Nice, you earned more than you spent ${period}. 🎉`;
+    message = '🎉';
     tone = 'good';
   }
 
@@ -91,7 +91,8 @@ export function EarnedVsSpent({ earned, spent, cycle, testID }: {
   if (earnedAmount <= 0 && spentAmount <= 0) return null;
 
   const { earnedShare, spentShare, amountLabel, message, tone, overspent } =earnedVsSpent(earnedAmount, spentAmount, cycle);
-  const label = `Earned ${fmt(earnedAmount)}, spent ${fmt(spentAmount)}. ${amountLabel} — ${message}`;
+  const sep = tone === 'good' ? ' ' : ' — '; // surplus reads "+$X surplus 🎉", no sentence
+  const label = `Earned ${fmt(earnedAmount)}, spent ${fmt(spentAmount)}. ${amountLabel}${sep}${message}`;
   return (
     <View style={styles.card} testID={testID} accessibilityLabel={label}>
       <Bar label="Earned" amount={earnedAmount} share={earnedShare} color={C.good} testID="earned-bar" />
@@ -99,7 +100,7 @@ export function EarnedVsSpent({ earned, spent, cycle, testID }: {
       <View style={styles.summary}>
         <Text style={styles.summaryLine} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>
           <Text testID="earned-vs-spent-amount" style={[styles.summaryAmount, { color: TONE_COLOR[tone] }]}>{amountLabel}</Text>
-          <Text testID="earned-vs-spent-message" style={styles.summaryMessage}>{` — ${message}`}</Text>
+          <Text testID="earned-vs-spent-message" style={styles.summaryMessage}>{`${sep}${message}`}</Text>
         </Text>
       </View>
     </View>

@@ -20,7 +20,7 @@ it.each([
   ['everyday, spent earlier', summary('2026-10-13'), bal({}), null, 'Last spend Tue 13 Oct'],
   ['everyday, nothing spent in the loaded rows', summary(null), bal({}), null, 'No recent spending'],
   ['home loan with a payoff line', summary('2026-10-16'), bal({ amount: -250000, available_balance: 0, account_type: 'mortgage' }), 'Next milestone: $50,000 to go', 'Next milestone: $50,000 to go'],
-  ['home loan without a payoff plan', summary(null), bal({ amount: -250000, available_balance: 0, account_type: 'mortgage' }), null, 'Home loan · payoff inside'],
+  ['home loan without a payoff plan', summary(null), bal({ amount: -250000, available_balance: 0, account_type: 'mortgage' }), null, 'Home loan'],
 ])('accountSubtitle: %s', (_name, s, b, loanLine, expected) => {
   pinToday(new Date(2026, 9, 16, 12, 0, 0));
   expect(accountSubtitle({ summary: s, bal: b, loanLine })).toBe(expected);

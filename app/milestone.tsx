@@ -130,7 +130,7 @@ export default function Milestone() {
           <View style={cardStyle}>
             <Text style={styles.cardTitle}>Your payoff milestones</Text>
             <Text style={styles.emptyBody}>
-              You haven't set any milestones yet. Add your own balance targets to track your progress to a paid-off home.
+              No milestones yet. Add a balance target.
             </Text>
             <Pressable
               testID="milestone-add-plan"
@@ -153,7 +153,7 @@ export default function Milestone() {
                 <Text style={styles.equityBig}>{v.usableEquityLabel}</Text>
                 <Text style={styles.equityHint}>at {fmt(v.propertyValue!)} value · {Math.round((loanFacts.lvr ?? 0) * 100)}% LVR</Text>
               </View>
-              <EquityBody>Usable equity = your LVR × your home's value, minus what you still owe. Kill more principal, unlock more deposit. 📈</EquityBody>
+              <EquityBody>Pay down more to unlock more. 📈</EquityBody>
             </>
           ) : (
             loanFactsLoaded && <EquitySetupTeaser />

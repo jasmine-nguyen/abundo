@@ -396,7 +396,7 @@ export default function GoalEdit() {
           onChangeText={setBaseline}
           hint={grow
             ? 'Money already in the account that isn’t for this goal — progress counts from here.'
-            : 'What you owe today — the progress bar measures down from this.'}
+            : 'What you owe today.'}
         />
 
         <Pressable testID="goal-save" onPress={onSave} disabled={saving || editingUnloaded} style={[styles.save, (saving || editingUnloaded) && { opacity: 0.6 }]}>

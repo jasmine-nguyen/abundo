@@ -80,7 +80,7 @@ function ConsentStep() {
     <View testID="chat-consent" style={styles.consent}>
       <Text style={styles.consentTitle}>Let Abundo's assistant read your transactions?</Text>
       <Text style={styles.consentBody}>
-        To answer questions, your transactions, categories and budgets are sent to our AI provider. Account and card numbers are never shared.
+        We send your transactions, categories and budgets to our AI provider. Never account or card numbers.
       </Text>
       <Pressable testID="chat-consent-continue" onPress={acceptConsent} accessibilityRole="button" style={styles.primaryBtn}>
         <Text style={styles.primaryBtnText}>Continue</Text>
@@ -97,7 +97,7 @@ function EmptyState() {
   return (
     <View style={styles.empty}>
       <Text style={styles.emptyTitle}>What do you want to know about your spending?</Text>
-      <Text style={styles.emptySub}>Ask about your transactions, budgets and categories, across your last 12 pay cycles.</Text>
+      <Text style={styles.emptySub}>Covers your last 12 pay cycles.</Text>
       <View style={styles.prompts}>
         {SUGGESTED_PROMPTS.map((prompt, index) => (
           <Pressable

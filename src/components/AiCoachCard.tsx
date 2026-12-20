@@ -47,19 +47,9 @@ export function AiCoachCard({ style }: { style?: StyleProp<ViewStyle> }) {
 
   // The home-loan goal signal (WHIT-134) — non-null only when there's an honest payoff
   // projection to send. Computed from live state and passed INTO generate at tap
-  // time (never stale). Also drives the privacy note: we only claim loan figures are sent
-  // when a goal is actually attached.
+  // time (never stale).
   const goal = aiGoalSignal({ loanFacts, homeLoan });
-  const noteSends = goal
-    ? 'category spend totals and home-loan figures (balance, rate, repayments)'
-    : 'category spend totals';
-  // Forward-looking in BOTH states (what the next generate/re-analyse sends), keyed to the
-  // CURRENT loan readiness. Deliberately not past-tense: the shown insight may have been
-  // generated before loan facts were saved, so a "figures were sent" claim could be false —
-  // "re-analysing sends…" is always true.
-  const noteText = hasAi
-    ? `Re-analysing sends your ${noteSends} to Anthropic. Suggestions, not financial advice.`
-    : `Sends your ${noteSends} to Anthropic to generate advice. Suggestions, not financial advice.`;
+  const noteText = 'Uses AI (Anthropic). Not financial advice.';
 
   return (
     <View style={[styles.aiCard, style]}>
@@ -100,7 +90,7 @@ export function AiCoachCard({ style }: { style?: StyleProp<ViewStyle> }) {
       ))}
 
       {!hasAi && !isLoading && !isError && (
-        <Text style={styles.aiIdle} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Get a few AI suggestions on where to cut back this cycle.</Text>
+        <Text style={styles.aiIdle} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Where to cut back this cycle.</Text>
       )}
       {!hasAi && isError && (
         <Text style={styles.aiError} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Couldn’t generate insights. Please try again.</Text>
@@ -120,9 +110,7 @@ export function AiCoachCard({ style }: { style?: StyleProp<ViewStyle> }) {
         </Pressable>
       )}
 
-      {/* Full disclosure before the first send (conscious choice); a compact reminder once
-          populated. Anthropic is named in both, and the loan figures are named only when a
-          goal is actually attached (WHIT-134). */}
+      {/* Short AI + not-advice disclosure, shown in every state. */}
       <Text style={styles.aiNote} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{noteText}</Text>
 
       {/* Card 609: carry on from this analysis in the Ask Abundo chat, keyboard up. An empty thread

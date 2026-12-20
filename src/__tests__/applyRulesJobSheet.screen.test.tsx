@@ -71,7 +71,7 @@ it('promotes the background sweep to primary over the per-run cap', async () => 
 it('shows a progress bar keyed on the job matched, and leaves it running on cancel', async () => {
   await mountWith(applyRulesJob({ status: 'running', matched: 900, filed: 450 }));
 
-  expect(screen.getByText(/Filed 450 of 900 charges/)).toBeTruthy();
+  expect(screen.getByText(/Filed 450 of 900\./)).toBeTruthy();
 
   await fireEvent.press(screen.getByTestId('apply-rules-cancel'));
   expect(fns.setSheet).toHaveBeenCalledWith(null); // the job keeps running server-side
@@ -145,7 +145,7 @@ describe('inline variants', () => {
     await mountFileByShop(applyRulesJob({ status: 'running', matched: 900, filed: 450 }));
 
     expect(screen.getByTestId('apply-rules-job-running')).toBeTruthy();
-    expect(screen.getByText(/Filed 450 of 900 charges/)).toBeTruthy();
+    expect(screen.getByText(/Filed 450 of 900\./)).toBeTruthy();
     expect(screen.queryByTestId('file-by-shop-confirm-apply-all')).toBeNull(); // the preview is gone
   });
 
