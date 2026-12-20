@@ -140,6 +140,24 @@ it('a new loan starts at 80% lent and a blank extra repayment saves as none', as
   expect(saveLoanFacts).toHaveBeenCalledWith(expect.objectContaining({ lvr: 0.8, extra: 0 }));
 });
 
+// [A3] (P0) Each bad field is named in the toast, and nothing is sent.
+it.each<[LoanFormValues, string]>([
+  [{ orig: '' }, 'Enter your original loan amount.'],
+  [{ lvr: '' }, 'Max the bank will lend should be between 1 and 100%.'],
+  [{ lvr: '150' }, 'Max the bank will lend should be between 1 and 100%.'],
+  [{ rate: '0' }, 'Interest rate should be between 0 and 100%.'],
+  [{ rate: '101' }, 'Interest rate should be between 0 and 100%.'],
+  [{ base: '' }, 'Enter your scheduled repayment.'],
+  [{ extra: '1.2.3' }, 'Enter a valid extra repayment, or leave it blank.'],
+])('a save with %j names the bad field', async (over, message) => {
+  const { saveLoanFacts, showToast } = mountSpies();
+  await renderLoaded(<Loan />);
+  await fill(over);
+  await startTaps(screen.getByText('Save loan details'));
+  expect(showToast).toHaveBeenCalledWith(message);
+  expect(saveLoanFacts).not.toHaveBeenCalled();
+});
+
 // ===== WHIT-378 (folded from loanDepositTargetGaps.screen.test.tsx) =====
 // GAP coverage for the deposit-target guard + clear. Same harness (identical context /
 // expo-router mocks and fake server, same state / fillValid), so these run at module scope. Adds the paths
