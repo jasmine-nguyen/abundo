@@ -79,6 +79,9 @@ jest.mock('expo-sharing', () => ({
   isAvailableAsync: jest.fn(async () => true),
 }));
 
+// expo-network (ABU-34): the connection watcher is native. Tests drive it with support/appForeground.
+jest.mock('expo-network', () => require('./src/__tests__/support/expoNetworkMock').expoNetworkMockModule());
+
 // Auth native modules (WHIT-160) have no JS-only impl; stub them so any screen that
 // transitively imports src/auth (via app/index or the auth gate) renders headlessly.
 // Tests that exercise the auth flow itself mock these per-case with real behaviour.

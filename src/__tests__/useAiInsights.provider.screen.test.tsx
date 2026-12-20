@@ -4,6 +4,7 @@
 import React from 'react';
 import { it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import { render, renderHook, act, waitFor } from '@testing-library/react-native';
+import { onlineManager } from '@tanstack/react-query';
 import * as api from '../api';
 import { useAiInsights } from '../hooks/useAiInsights';
 
@@ -177,6 +178,25 @@ it('a refresh landing after a generate does not overwrite the generated summary'
   await act(async () => { answerRefresh(insights('saved')); });
   await settle();
   expect(result.current.insights?.summary).toBe('generated');
+});
+
+// [A3] ABU-34: with no signal, "Analyse my spending" still runs and fails into the retry state,
+// instead of waiting silently with the spinner up.
+it('a generate with no signal fails into the retry state instead of waiting for the connection', async () => {
+  server.seed('/insights/ai', insights('saved summary'));
+  const { result } = await renderHook(() => useAiInsights(), { wrapper });
+  await waitFor(() => expect(result.current.insights?.summary).toBe('saved summary'));
+
+  onlineManager.setOnline(false);
+  try {
+    server.once('POST', '/insights/ai', 'dropped');
+    await act(() => { void result.current.generate(null); });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.isLoading).toBe(false);
+    expect(server.sent('POST', '/insights/ai')).toHaveLength(1);
+  } finally {
+    onlineManager.setOnline(true);
+  }
 });
 
 it('reads nothing while signed out, then reads the summary once signed in', async () => {

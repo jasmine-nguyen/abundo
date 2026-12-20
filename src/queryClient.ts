@@ -25,7 +25,12 @@ export function makeQueryClient(): QueryClient {
       queries: {
         retry: (failureCount, error) => !isAuthError(error) && failureCount < RETRY_LIMIT,
         staleTime: 45_000, // data stays "fresh" for 45s before a background revalidate
+        // ABU-34: offline reads still fail and show "You look offline" instead of pausing, then
+        // reload when the connection returns ('always' turns reconnect refetches off by default).
+        networkMode: 'always',
+        refetchOnReconnect: true,
       },
+      mutations: { networkMode: 'always' },
     },
   });
 }
