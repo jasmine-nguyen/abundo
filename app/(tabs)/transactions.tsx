@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { C, FONT, tint, PRESSED, fmtExact, fmtSignedExact } from '../../src/theme';
@@ -397,8 +397,11 @@ export default function Transactions() {
           error={error}
         />
     </ScrollChromeHeader>
-    {/* WHIT-291: the selection action bar floats above the tab bar while selecting. */}
+    {/* WHIT-291: the selection action bar floats above the tab bar while selecting. ABU-139: the
+        KeyboardAvoidingView lifts it above the keyboard so the bulk Tag field and its Add button
+        stay visible (the same pattern as the Overlays sheets). */}
     {selectionMode && (
+      <KeyboardAvoidingView style={styles.actionBarLift} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={[styles.actionBar, pagePadding, { paddingBottom: insets.bottom + 12 }]}>
         <Text style={styles.actionCount}>{selectedIds.length} selected</Text>
         <ActionButton
@@ -436,6 +439,7 @@ export default function Transactions() {
           </View>
         )}
       </View>
+      </KeyboardAvoidingView>
     )}
     </View>
   );
@@ -471,7 +475,8 @@ const styles = StyleSheet.create({
   // Ask pill (card 609).
   contentWithBar: { paddingBottom: 108 + ASK_BUTTON_BOTTOM_CLEARANCE },
   // Wraps to a second row on a narrow screen (ABU-139: the count plus four actions).
-  actionBar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingTop: 12, backgroundColor: C.sheet, borderTopWidth: 1, borderTopColor: C.hairline },
+  actionBarLift: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  actionBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingTop: 12, backgroundColor: C.sheet, borderTopWidth: 1, borderTopColor: C.hairline },
   actionCount: { fontFamily: FONT.body, fontSize: 14.5, fontWeight: '600', color: C.textMid },
   actionBtn: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 13, backgroundColor: C.accent },
   actionBtnDisabled: { backgroundColor: tint(C.accentAlt, 0.22) },
