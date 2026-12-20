@@ -62,6 +62,7 @@ export function ChatSheet() {
               onPress={chat.closeChat}
               accessibilityRole="button"
               accessibilityLabel="Close"
+              hitSlop={6}
               style={styles.close}
             >
               <Glyph name="close" size={15} color={C.textMid} />

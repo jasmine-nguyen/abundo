@@ -1,4 +1,4 @@
-import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, FONT, tint } from '../../src/theme';
@@ -9,6 +9,7 @@ import { Header } from '../../src/components/Header';
 import { DetailStates } from '../../src/components/DetailStates';
 import { SectionLabel } from '../../src/components/ui';
 import { useScrollEdge } from '../../src/hooks/useScrollEdge';
+import { usePullToRefresh } from '../../src/hooks/usePullToRefresh';
 import { usePageSidePadding } from '../../src/hooks/useHeaderSidePadding';
 
 export default function BudgetPick() {
@@ -18,6 +19,7 @@ export default function BudgetPick() {
   const pagePadding = usePageSidePadding();
   // WHIT-203: budgets + the pickable category list come from the cached query layer.
   const { budgets, budgetsLoaded, categories, category, isLoading, isError, refetch } = useBudgetsScreenData();
+  const { pulling, onRefresh } = usePullToRefresh(refetch);
   const budgeted = new Set(budgets.map((b) => b.id));
   // Income categories are pickable too: their budget is an earn-target / floor
   // (over-is-good, WHIT-69), not a spend ceiling. Savings is NOT budgetable here:
@@ -34,7 +36,8 @@ export default function BudgetPick() {
   return (
     <View style={{ flex: 1 }}>
       <Header title="Add a budget" divider={edge.scrolled} />
-      <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 30 }} showsVerticalScrollIndicator={false}>
+      <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 30 }} showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.accent} />}>
         {/* Cache-first: a failed background refresh keeps the cached list showing. A first load
             still pending (e.g. budgets) holds the spinner, so already-budgeted rows never flash. */}
         <DetailStates
@@ -58,7 +61,7 @@ export default function BudgetPick() {
             <View key={section.key}>
               <SectionLabel style={styles.bucket}>{section.heading}</SectionLabel>
               {section.rows.map((c) => (
-                <Pressable key={c.id} onPress={() => router.push(`/budget/edit?categoryId=${c.id}&from=pick`)} style={styles.row}>
+                <Pressable key={c.id} accessibilityRole="button" onPress={() => router.push(`/budget/edit?categoryId=${c.id}&from=pick`)} style={styles.row}>
                   <View style={[styles.chip, { backgroundColor: tint(c.color, 0.15) }]}><Icon name={c.icon} size={22} color={c.color} /></View>
                   <Text style={styles.name}>{displayName(c)}</Text>
                   {/* Income's budget is an earn-target (a floor), not a spend ceiling (WHIT-69). */}

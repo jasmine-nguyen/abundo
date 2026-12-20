@@ -42,6 +42,11 @@ export const ICON: Record<string, string> = {
 // Every pickable icon; `q` is only the unknown-icon fallback.
 export const ICON_KEYS = Object.keys(ICON).filter((key) => key !== 'q');
 
+// Screen reader props for a tappable icon in an icon picker grid.
+export function iconChoiceA11y(key: string, selected: boolean) {
+  return { accessibilityRole: 'button' as const, accessibilityLabel: `${key} icon`, accessibilityState: { selected } };
+}
+
 // UI chrome glyphs (chevrons, plus, search, etc.) used outside the category set.
 export const GLYPH: Record<string, string> = {
   back: '<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>',

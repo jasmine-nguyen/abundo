@@ -229,6 +229,7 @@ export default function MilestoneEdit() {
 
         <Pressable
           testID="milestone-save"
+          accessibilityRole="button"
           onPress={onSave}
           disabled={saving || unloaded}
           style={[styles.save, (saving || unloaded) && { opacity: 0.6 }]}

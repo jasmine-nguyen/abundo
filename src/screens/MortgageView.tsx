@@ -202,7 +202,7 @@ export function MortgageView({ embedded = false }: { embedded?: boolean }) {
         {milestonesError || !milestonesLoaded ? (
           <MilestonesCardStatus error={milestonesError} onRetry={refetchMilestones} testIDPrefix="milestones" />
         ) : (
-        <Pressable testID="milestone-link" onPress={() => router.push(m.hasPlan ? '/milestone' : '/milestone/edit')} style={cardStyle}>
+        <Pressable testID="milestone-link" accessibilityRole="button" onPress={() => router.push(m.hasPlan ? '/milestone' : '/milestone/edit')} style={cardStyle}>
           {!m.hasPlan ? (
             <>
               <View style={styles.cardHead}>

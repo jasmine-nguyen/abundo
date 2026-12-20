@@ -235,13 +235,13 @@ export default function Login() {
   );
 
   const submitButton = (onPress: () => void, canPress: boolean, label: string, testID: string) => (
-    <Pressable onPress={onPress} disabled={disabled || !canPress} style={[styles.primaryBtn, { opacity: disabled || !canPress ? 0.6 : 1 }]} testID={testID}>
+    <Pressable onPress={onPress} disabled={disabled || !canPress} accessibilityRole="button" style={[styles.primaryBtn, { opacity: disabled || !canPress ? 0.6 : 1 }]} testID={testID}>
       {busy === 'password' ? <ActivityIndicator color={C.accentInk} /> : <Text style={styles.primaryText}>{label}</Text>}
     </Pressable>
   );
 
   const backLink = (testID: string) => (
-    <Pressable onPress={backToSignin} disabled={disabled} style={styles.forgotBtn} testID={testID}>
+    <Pressable onPress={backToSignin} disabled={disabled} accessibilityRole="button" style={styles.forgotBtn} testID={testID}>
       <Text style={styles.forgotText}>← Back to sign in</Text>
     </Pressable>
   );
@@ -302,7 +302,7 @@ export default function Login() {
 
         {submitButton(logIn, canSubmit, 'Log in', 'login-submit')}
 
-        <Pressable onPress={startForgot} disabled={disabled} style={styles.forgotBtn} testID="login-forgot">
+        <Pressable onPress={startForgot} disabled={disabled} accessibilityRole="button" style={styles.forgotBtn} testID="login-forgot">
           <Text style={styles.forgotText}>Forgot password?</Text>
         </Pressable>
 
@@ -312,7 +312,7 @@ export default function Login() {
           <View style={styles.divider} />
         </View>
 
-        <Pressable onPress={withGoogle} disabled={disabled} style={[styles.altBtn, { opacity: disabled ? 0.6 : 1 }]} testID="login-google">
+        <Pressable onPress={withGoogle} disabled={disabled} accessibilityRole="button" style={[styles.altBtn, { opacity: disabled ? 0.6 : 1 }]} testID="login-google">
           <Text style={styles.altText}>{busy === 'google' ? 'Connecting…' : 'Continue with Google'}</Text>
         </Pressable>
       </View>

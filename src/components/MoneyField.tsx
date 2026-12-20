@@ -21,6 +21,8 @@ export function MoneyField({
         {prefix ? <Text style={styles.affix}>{prefix}</Text> : null}
         <TextInput
           testID={testID}
+          accessibilityLabel={label || placeholder}
+          accessibilityHint={hint}
           style={styles.input}
           value={value}
           onChangeText={onChangeText}

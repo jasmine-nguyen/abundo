@@ -114,7 +114,7 @@ export function GoalProgress({ goal, view, onPastDue, hideMilestoneCount = false
           <Text testID={`goal-reached-${goal.id}`} style={styles.reached}>Goal reached</Text>
         </View>
       ) : nudge ? (
-        <Pressable testID={`goal-pastdue-${goal.id}`} onPress={onPastDue} hitSlop={8} style={[styles.foot, styles.footTap]}>
+        <Pressable testID={`goal-pastdue-${goal.id}`} onPress={onPastDue} hitSlop={8} accessibilityRole="button" style={[styles.foot, styles.footTap]}>
           <Text style={[styles.footText, styles.footLink]}>Past your date — pick a new one?</Text>
         </Pressable>
       ) : (
@@ -148,7 +148,7 @@ export function GoalBalanceRow({ goal, onUpdate }: { goal: GoalRecord; onUpdate:
         </Text>
         {stale && <Text style={styles.staleTag}>Haven’t updated in a while</Text>}
       </View>
-      <Pressable testID={`goal-balance-${goal.id}`} onPress={onUpdate} hitSlop={8} style={styles.updateBtn}>
+      <Pressable testID={`goal-balance-${goal.id}`} onPress={onUpdate} hitSlop={8} accessibilityRole="button" style={styles.updateBtn}>
         <Text style={styles.updateText}>Update balance</Text>
       </Pressable>
     </View>

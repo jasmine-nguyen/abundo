@@ -101,11 +101,11 @@ export function QuickCreateCategory({
 
       <View style={styles.actions}>
         {onCancel && (
-          <Pressable onPress={onCancel} style={[styles.btn, styles.btnGhost]}>
+          <Pressable onPress={onCancel} accessibilityRole="button" style={[styles.btn, styles.btnGhost]}>
             <Text style={styles.btnGhostText}>Cancel</Text>
           </Pressable>
         )}
-        <Pressable onPress={submit} style={[styles.btn, { flex: 1, backgroundColor: canSave ? C.accent : tint(C.accentAlt, 0.25) }]}>
+        <Pressable onPress={submit} accessibilityRole="button" style={[styles.btn, { flex: 1, backgroundColor: canSave ? C.accent : tint(C.accentAlt, 0.25) }]}>
           <Text style={[styles.btnText, { color: canSave ? C.accentInk : '#6a6a90' }]}>{submitLabel}</Text>
         </Pressable>
       </View>

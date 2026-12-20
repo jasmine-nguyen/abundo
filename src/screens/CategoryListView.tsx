@@ -1,4 +1,4 @@
-import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, FONT, tint } from '../theme';
@@ -10,6 +10,7 @@ import { Header } from '../components/Header';
 import { CategoryTree } from '../components/CategoryTree';
 import { ListStates } from '../components/ListStates';
 import { useScrollEdge } from '../hooks/useScrollEdge';
+import { usePullToRefresh } from '../hooks/usePullToRefresh';
 import { usePageSidePadding } from '../hooks/useHeaderSidePadding';
 
 // ABU-112: `onClose` given = shown in the wide-screen pane beside Settings — no back arrow.
@@ -19,8 +20,9 @@ export function CategoryListView({ onClose }: { onClose?: () => void }) {
   const edge = useScrollEdge();
   const pagePadding = usePageSidePadding();
   // WHIT-203: the category list + which are budgeted come from the cached query layer.
-  const { budgets } = useBudgetsScreenData();
+  const { budgets, refetch: refetchAll } = useBudgetsScreenData();
   const { categories, isLoading, isError, refetch } = useCategories();
+  const { pulling, onRefresh } = usePullToRefresh(refetchAll);
   const budgeted = budgets.map((b) => b.id);
   // Every bucket that has categories, INCLUDING Income (WHIT-158) — income
   // categories are creatable + assignable, so they must be visible + manageable here.
@@ -32,7 +34,8 @@ export function CategoryListView({ onClose }: { onClose?: () => void }) {
   return (
     <View style={{ flex: 1 }}>
       <Header title="Categories" divider={edge.scrolled} back={!onClose} />
-      <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 30 }} showsVerticalScrollIndicator={false}>
+      <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 30 }} showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.accent} />}>
         <ListStates
           showSpinner={isLoading && empty}
           showError={isError && empty}
@@ -59,7 +62,7 @@ export function CategoryListView({ onClose }: { onClose?: () => void }) {
           </View>
         ))}
 
-        <Pressable onPress={() => router.push('/category/edit')} style={styles.newBtn}>
+        <Pressable onPress={() => router.push('/category/edit')} accessibilityRole="button" style={styles.newBtn}>
           <Glyph name="plus" size={18} color={C.accentSoft} />
           <Text style={styles.newText}>New category</Text>
         </Pressable>

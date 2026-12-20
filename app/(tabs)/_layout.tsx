@@ -70,6 +70,9 @@ export function TabBar({ state, emitter, navigateToTab }: Pick<BottomTabBarProps
               // Press feedback (WHIT-184 taste): instant dim + slight shrink on tap so a
               // tab doesn't feel dead. Pure visual — no animation lib, no data path.
               style={({ pressed }) => [styles.item, pressed && PRESSED]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: focused }}
+              accessibilityLabel={meta.name === 'transactions' && hasUncategorized ? `${meta.label}, has uncategorized transactions` : meta.label}
               onPress={() => {
                 const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
                 if (!focused && !event.defaultPrevented) navigateToTab(route.key);

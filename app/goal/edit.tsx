@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 import { C, FONT, fmt, tint } from '../../src/theme';
-import { Icon, ICON_KEYS } from '../../src/icons';
+import { Icon, ICON_KEYS, iconChoiceA11y } from '../../src/icons';
 import { useAppContext, accountSummaries, accountNameFromId } from '../../src/context';
 import { useGoalsQuery, useRecentTransactionsScreenData, useIsAuthed } from '../../src/queries';
 import { Header } from '../../src/components/Header';
@@ -262,6 +262,7 @@ export default function GoalEdit() {
               <Pressable
                 key={key}
                 testID={`goal-icon-${key}`}
+                {...iconChoiceA11y(key, selected)}
                 onPress={() => setIcon(key)}
                 style={[styles.iconBtn, { borderColor: selected ? C.accent : 'rgba(255,255,255,.07)', backgroundColor: selected ? tint(C.accentAlt, 0.14) : C.card }]}
               >
@@ -295,6 +296,8 @@ export default function GoalEdit() {
                     <Pressable
                       key={account.id}
                       testID={`goal-account-${account.id}`}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
                       onPress={() => setAccountId(account.id)}
                       style={[styles.accountRow, { borderColor: selected ? C.accent : C.hairline, backgroundColor: selected ? tint(C.accentAlt, 0.1) : C.card }]}
                     >
@@ -417,7 +420,7 @@ export default function GoalEdit() {
           />
         </View>
 
-        <Pressable testID="goal-save" onPress={onSave} disabled={saving || editingUnloaded} style={[styles.save, (saving || editingUnloaded) && { opacity: 0.6 }]}>
+        <Pressable testID="goal-save" accessibilityRole="button" onPress={onSave} disabled={saving || editingUnloaded} style={[styles.save, (saving || editingUnloaded) && { opacity: 0.6 }]}>
           <Text style={styles.saveText}>{saving ? 'Saving…' : 'Save goal'}</Text>
         </Pressable>
         {editing && <DeleteLink testID="goal-delete" label="Delete goal" onPress={onDelete} />}
@@ -460,6 +463,8 @@ function Segment({ label, selected, onPress, testID }: { label: string; selected
   return (
     <Pressable
       testID={testID}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
       onPress={onPress}
       style={[styles.segment, { borderColor: selected ? C.accent : 'rgba(255,255,255,.07)', backgroundColor: selected ? tint(C.accentAlt, 0.14) : C.card }]}
     >
