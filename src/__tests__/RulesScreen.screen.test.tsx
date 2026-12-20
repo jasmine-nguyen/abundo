@@ -18,6 +18,8 @@ import { fireFocus } from './support/routerMock';
 import { spyOnAlert, pressAlertButton, expectConfirmDeletePopUp } from './support/alertSpy';
 import { withInsets, DUO_SIDEWAYS_INSETS } from './support/safeAreaMock';
 import { styleOf } from './support/layout';
+import { seedTransactionsCache } from './support/transactionsCache';
+import { colesTxn } from './factory';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
 
@@ -149,6 +151,31 @@ it('a rule that is still saving cannot be deleted or edited until it lands (ABU-
   const serverId = screen.getByTestId(/^delete-rule-rule-/).props.testID.replace('delete-rule-', '');
   await deleteRule(serverId);
   expect(screen.queryByText('SPOTIFY')).toBeNull();
+});
+
+// [A2] ABU-48: a rule minted by filing a charge ("every Coles charge") is locked the same way.
+it('a rule minted by filing a charge is locked until its create lands (ABU-48)', async () => {
+  server.seed('/rules', [NETFLIX]);
+  await renderWithApp(<Rules />);
+  await flush();
+  seedTransactionsCache(queryClient, [colesTxn({ transaction_id: 't1' })]);
+  const create = server.hold('/rules');
+  await refreshInAct(() => { appContext().setSheet({ mode: 'confirm', txId: 't1', categoryId: 'subs' }); });
+  await refreshInAct(() => { void appContext().applyCategory('all'); });
+
+  // The minted row is whichever rule row isn't NETFLIX's, whatever its temp id looks like.
+  const minted = (action: 'edit' | 'delete') =>
+    screen.getAllByTestId(new RegExp(`^${action}-rule-`)).find((button) => button.props.testID !== `${action}-rule-e1`)!;
+  expect(minted('delete').props.accessibilityState?.disabled).toBe(true);
+  expect(minted('edit').props.accessibilityState?.disabled).toBe(true);
+  await fireEvent.press(minted('delete'));
+  expect(alerts.spy).not.toHaveBeenCalled();
+
+  create.release();
+  await settleQueries();
+  await flush();
+  expect(minted('delete').props.testID).toMatch(/^delete-rule-rule-/);
+  expect(minted('delete').props.accessibilityState?.disabled).toBe(false);
 });
 
 it('tapping a rule body opens the edit sheet with its id', async () => {
