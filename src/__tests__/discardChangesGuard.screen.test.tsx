@@ -192,3 +192,36 @@ it('an untouched loan form leaves without asking after the last repayment arrive
   expect(alerts.spy).not.toHaveBeenCalled();
   expect(getPathname()).toBe('/');
 });
+
+// [A6] The goal and milestone forms fill once; a refetch that changes the saved data while the
+// untouched form is open must not make it look edited.
+describe.each([
+  {
+    form: 'goal edit', route: 'goal/edit', Screen: GoalEdit, href: '/goal/edit?id=g1', key: ['goals'],
+    seed: (name: string) => {
+      server.seed('/goals', [{
+        id: 'g1', name, icon: 'star', direction: 'grow', target_amount: 10000, target_date: '2027-12-31',
+        baseline: null, account_id: null, manual_balance: 800, manual_as_of: '2026-01-15',
+      }]);
+      server.seed('/transactions', []);
+      server.seed('/accounts/balances', []);
+    },
+  },
+  {
+    form: 'milestone plan', route: 'milestone/edit', Screen: MilestoneEdit, href: '/milestone/edit', key: ['milestones'],
+    seed: (label: string) => server.seed('/milestones', [{ id: 'm1', label, targetBalance: 500000, targetDate: '2028-06-30' }]),
+  },
+])('the untouched $form form', ({ route, Screen, href, key, seed }) => {
+  it('leaves without asking after a refetch changes the saved data', async () => {
+    seed('Before');
+    const { getPathname } = await openFormRoute(route, Screen, href);
+    expect(screen.getByDisplayValue('Before')).toBeTruthy();
+
+    seed('After');
+    await refreshInAct(() => queryClient.refetchQueries({ queryKey: key }));
+    await fireEvent.press(screen.getByLabelText('Back'));
+
+    expect(alerts.spy).not.toHaveBeenCalled();
+    expect(getPathname()).toBe('/');
+  });
+});
