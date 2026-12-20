@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Modal, ScrollView, TextInput, Animated, GestureResponderEvent, KeyboardAvoidingView, Platform, ActivityIndicator, StyleProp, ViewStyle } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Modal, ScrollView, TextInput, Animated, GestureResponderEvent, KeyboardAvoidingView, Platform, AccessibilityInfo, ActivityIndicator, StyleProp, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, FONT, tint, fmt2 } from '../theme';
 import { Icon, Glyph } from '../icons';
@@ -47,6 +47,8 @@ export function Overlays() {
 function Toast() {
   const { toast, toastAction } = useAppContext();
   const insets = useSafeAreaInsets();
+  // iOS VoiceOver ignores the live region below, so read each new toast out loud there.
+  useEffect(() => { if (toast && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(toast); }, [toast]);
   if (!toast) return null;
   return (
     <View pointerEvents={toastAction ? 'box-none' : 'none'} style={[styles.toastWrap, { bottom: insets.bottom + 96 }]}>

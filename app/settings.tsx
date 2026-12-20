@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Image, ScrollView, Alert, RefreshControl } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Image, ScrollView, RefreshControl } from 'react-native';
 import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -14,6 +14,7 @@ import { useScrollEdge } from '../src/hooks/useScrollEdge';
 import { usePageSidePadding } from '../src/hooks/useHeaderSidePadding';
 import { useOpenDetail } from '../src/hooks/useOpenDetail';
 import { usePullToRefresh } from '../src/hooks/usePullToRefresh';
+import { confirmDelete } from '../src/confirmDelete';
 import { TwoPane } from '../src/components/TwoPane';
 import { EmptyState } from '../src/components/EmptyState';
 import { CategoryListView } from '../src/screens/CategoryListView';
@@ -95,12 +96,10 @@ export default function Settings() {
   // bare router.replace('/') left the session intact and the auth gate bounced the
   // still-authed user straight back into the tabs — i.e. no working log out.
   // ABU-142: ask first, so a stray tap can't sign the user out.
-  const logOut = () => {
-    Alert.alert('Log out?', 'You’ll need to sign in again.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Log out', style: 'destructive', onPress: () => { void signOut(); router.replace('/'); } },
-    ]);
-  };
+  const logOut = () => confirmDelete('Log out?', 'You’ll need to sign in again.', () => {
+    void signOut();
+    router.replace('/');
+  }, 'Log out');
 
   const pane = useOpenDetail(settingsHref);
   const paneId = pane.selected;
@@ -110,7 +109,7 @@ export default function Settings() {
     <View style={{ flex: 1 }}>
       <Header title="Settings" divider={edge.scrolled} />
       <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: insets.bottom + 40 }} showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.accentSoft} />}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.accent} />}
       >
         {/* profile */}
         <View style={styles.profile}>

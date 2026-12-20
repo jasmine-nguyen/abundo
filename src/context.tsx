@@ -707,6 +707,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // ABU-142: the waiting sends of undoable deletes.
   const undoTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
 
+  const hideToast = useCallback(() => {
+    clearTimeout(toastTimer.current);
+    setToast(null);
+    setToastAction(null);
+  }, []);
+
   // Clear the toast timer on unmount so it can't fire a setState after teardown (a leak
   // that also kept the jest worker alive between tests).
   useEffect(() => () => {
@@ -743,23 +749,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     if (getStatus() !== 'anon') return;
     sessionEpoch.current += 1;
-    clearTimeout(toastTimer.current);
     setSheet(null);
     sheetDrafts.current.clear(); // WHIT-277: wipe any half-typed draft on sign-out (WHIT-268 parity)
-    setToast(null);
-    setToastAction(null);
+    hideToast();
     setPendingUncategorizedSelect(false); // WHIT-544: don't carry a pending jump into the next session
-  }), []);
+  }), [hideToast]);
 
   const showToast = useCallback((m: string, action?: ToastAction) => {
     setToast(m);
     setToastAction(action ?? null);
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => {
-      setToast(null);
-      setToastAction(null);
-    }, action ? TOAST_ACTION_MS : TOAST_MS);
-  }, []);
+    toastTimer.current = setTimeout(hideToast, action ? TOAST_ACTION_MS : TOAST_MS);
+  }, [hideToast]);
 
   // WHIT-544: arm / disarm the one-shot Uncategorized-tab multi-select jump.
   const requestUncategorizedSelect = useCallback(() => setPendingUncategorizedSelect(true), []);
@@ -1396,7 +1397,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       apply,
       send: () => apiDeleteRule(id),
       onSaved: () => {
-        patchRules((prev) => prev.filter((r) => r.id !== id));
+        patchRules((prev) => (prev.some((r) => r.id === id) ? prev.filter((r) => r.id !== id) : prev));
         return refreshAfterApplyRules({ skipRules: true });
       },
       onFailed: () => showToast('Could not delete rule. Please try again.'),
@@ -1430,21 +1431,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         clearTimeout(timer);
         undoTimers.current.delete(timer);
         restore();
-        clearTimeout(toastTimer.current);
-        setToast(null);
-        setToastAction(null);
+        hideToast();
       },
     };
     const timer = setTimeout(() => {
       undoTimers.current.delete(timer);
       committed = true;
-      setToastAction((current) => (current === action ? null : current));
       if (epoch !== sessionEpoch.current) return;
       void sendRuleDelete(id, () => restore);
     }, TOAST_ACTION_MS);
     undoTimers.current.add(timer);
     showToast('Rule deleted', action);
-  }, [showToast, sendRuleDelete]);
+  }, [showToast, hideToast, sendRuleDelete]);
 
   // Optimistically add the rule (temp id), create it in BankSync, then swap in the
   // real id — or remove it and warn on failure. Value is sent as typed (trimmed,

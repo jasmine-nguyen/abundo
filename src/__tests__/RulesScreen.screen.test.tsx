@@ -52,10 +52,8 @@ async function search(text: string) {
 // The query library hands its screen updates over on a timer, which the fake clock holds back:
 // run it once the first load has landed. The fake server replies with promises, which fake timers never hold back.
 const flush = () => act(async () => { jest.runOnlyPendingTimers(); });
-// ABU-142: the trash button hides the rule at once and offers Undo; the DELETE is only sent once
-// that window ends (endUndoWindow).
-// Tap a rule's trash button, let the Undo window run out, then let the real DELETE and its
-// follow-up reads land.
+// ABU-142: tap a rule's trash button, let the Undo window run out, then let the real DELETE and
+// its follow-up reads land.
 async function deleteRule(id: string) {
   await fireEvent.press(screen.getByTestId(`delete-rule-${id}`));
   await endUndoWindow();
