@@ -60,13 +60,13 @@ describe('Accounts tab', () => {
   });
 
   // [A2] A balances outage alone must not blank the cards or show the list error: the card
-  // shows the "—" placeholder. Fail-on-revert: fold the balances error into isError → error state.
-  it('[A2] a failed balances read keeps the cards with the "—" placeholder, no error', async () => {
+  // shows the "Updating…" placeholder. Fail-on-revert: fold the balances error into isError → error state.
+  it('[A2] a failed balances read keeps the cards with the "Updating…" placeholder, no error', async () => {
     seedFeedPage(server, '/transactions/feed', [ROW]);
     server.fail('/accounts/balances', 500);
     await renderWithApp(<Accounts />);
     expect(screen.getByText('ANZ')).toBeTruthy();
-    expect(screen.getByText('—')).toBeTruthy();
+    expect(screen.getByText('Updating…')).toBeTruthy();
     expect(screen.queryByTestId('accounts-error')).toBeNull();
   });
 });

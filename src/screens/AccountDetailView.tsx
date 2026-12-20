@@ -71,6 +71,13 @@ export function AccountDetailView({ id, onClose }: { id: string; onClose?: () =>
       retryLabel="Retry loading this account"
       onRetry={refetch}
     >
+      {/* ABU-140: the account is known but its balance isn't in yet — keep the card, no figure. */}
+      {detail && !bal && (
+        <View testID="account-balance-pending" style={styles.balCard}>
+          <Text style={styles.balLabel} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Current balance</Text>
+          <Text style={styles.balPending} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Balance updating…</Text>
+        </View>
+      )}
       {bal && display && (
         <View testID="account-balance" style={styles.balCard}>
           <Text style={styles.balLabel} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Current balance</Text>
@@ -105,7 +112,17 @@ export function AccountDetailView({ id, onClose }: { id: string; onClose?: () =>
       {!detail && bal && <Text style={styles.quiet} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>No transactions yet</Text>}
       {!detail && !bal && (
         // No transaction or balance carries this id (unknown/stale account) — settled, not loading.
-        <EmptyState title="No transactions" sub="This account has no transactions yet." />
+        <>
+          <EmptyState title="Account not found" sub="It may have been unlinked." />
+          <Pressable
+            testID="account-not-found-back"
+            accessibilityRole="button"
+            onPress={() => (onClose ? onClose() : router.back())}
+            style={({ pressed }) => [styles.backButton, pressed && PRESSED]}
+          >
+            <Text style={styles.backText} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Back</Text>
+          </Pressable>
+        </>
       )}
     </DetailStates>
   );
@@ -144,6 +161,9 @@ const styles = StyleSheet.create({
   balCard: { backgroundColor: C.card, borderWidth: 1, borderColor: C.hairline, borderRadius: 18, padding: 18, marginTop: 6 },
   balLabel: { fontFamily: FONT.body, fontSize: 12.5, fontWeight: '600', color: C.textMid, letterSpacing: 0.2 },
   balAmount: { fontFamily: FONT.display, fontSize: 30, fontWeight: '800', letterSpacing: -0.6, marginTop: 4 },
+  balPending: { fontFamily: FONT.body, fontSize: 15, fontWeight: '600', color: C.textFaint, marginTop: 8 },
+  backButton: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 22, borderRadius: 12, borderWidth: 1, borderColor: C.hairline, backgroundColor: C.card },
+  backText: { fontFamily: FONT.body, fontSize: 15, fontWeight: '600', color: C.accent },
   balOwed: { fontFamily: FONT.body, fontSize: 13, color: C.textDim, marginTop: 2 },
   balAvailable: { fontFamily: FONT.body, fontSize: 13, color: C.textDim, marginTop: 6 },
   payoffLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: C.card, borderWidth: 1, borderColor: C.hairline, borderRadius: 16, padding: 15, paddingHorizontal: 16, marginTop: 10 },

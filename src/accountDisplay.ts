@@ -46,6 +46,19 @@ export function balanceDisplay(amount: number): { text: string; color: string; o
   return { text: fmtBalance(amount), color: C.good, owed: false };
 }
 
+const toCents = (x: number) => Math.round(x * 100) / 100;
+
+// Net worth from the loaded balances: cards and loans come in negative, so they land in owed.
+export function netWorth(balances: Iterable<AccountBalance>): { assets: number; owed: number; net: number } {
+  let assets = 0;
+  let owed = 0;
+  for (const bal of balances) {
+    if (bal.amount >= 0) assets += bal.amount;
+    else owed -= bal.amount;
+  }
+  return { assets: toCents(assets), owed: toCents(owed), net: toCents(assets - owed) };
+}
+
 export function accountSubtitle({ summary, bal, loanLine }: { summary: AccountSummary; bal?: AccountBalance; loanLine: string | null }): string {
   if (isHomeLoanAccount(bal)) return loanLine ?? 'Home loan';
   const credit = availableCredit(bal);

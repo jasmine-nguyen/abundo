@@ -199,7 +199,7 @@ it.each([
   const list = coldLoad ? server.hold(FEED) : null;
   await render(<WithQueries><AccountDetail /></WithQueries>);
   await waitFor(() => expect(server.sent('GET', FIRST_PAGE)).toHaveLength(1));
-  if (!coldLoad) await waitFor(() => expect(screen.getByText('No transactions')).toBeTruthy());
+  if (!coldLoad) await waitFor(() => expect(screen.getByText('Account not found')).toBeTruthy());
   const liveRefresh = server.hold('/accounts/balances/refresh');
   await act(() => { pullControl().props.onRefresh(); });
   await waitFor(() => expect(server.sent('POST', '/accounts/balances/refresh')).toHaveLength(1));
