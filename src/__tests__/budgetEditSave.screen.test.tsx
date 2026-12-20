@@ -30,6 +30,7 @@ import { refreshInAct, renderWithQueries, useTestQueryClient } from './support/r
 import { COFFEE, LATTE, SALARY } from './support/categories';
 import { queryClient } from '../queryClient';
 import { startTaps } from './support/tap';
+import { pullAndSettle } from './support/pull';
 
 const SPEND = COFFEE;
 
@@ -153,6 +154,18 @@ it.each([
   seedServer([SPEND, { id: 'nest_egg', name: 'Nest Egg', icon: 'piggy', color: '#8fd4c0', bucket: 'Savings' }]);
   await renderWithQueries(page());
   await expectScrollEdge(hostsOfType('RCTScrollView')[0]);
+});
+
+// [A4] (P0) ABU-144: pulling down on the category picker reloads it, so a category added elsewhere appears.
+it('pulling down on the category picker shows a category added elsewhere', async () => {
+  seedServer([SPEND]);
+  await renderWithQueries(<BudgetPick />);
+  await screen.findByText(SPEND.name);
+  expect(screen.queryByText(SALARY.name)).toBeNull();
+
+  seedServer([SPEND, SALARY]);
+  await pullAndSettle();
+  expect(await screen.findByText(SALARY.name)).toBeTruthy();
 });
 
 // ===== WHIT-169 (folded from budgetEditIncome.screen.test.tsx) =====

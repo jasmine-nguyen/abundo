@@ -17,6 +17,7 @@ import { rulesKey } from '../queryKeys';
 import { fireFocus } from './support/routerMock';
 import { withInsets, DUO_SIDEWAYS_INSETS } from './support/safeAreaMock';
 import { styleOf } from './support/layout';
+import { pullAndSettle } from './support/pull';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
 
@@ -191,6 +192,18 @@ it('[A1] a later focus re-reads the rules once they are stale', async () => {
   await settleQueries();
 
   expect(rulesReads()).toHaveLength(2);
+});
+
+// [A5] (P0) ABU-144: pulling down re-reads the rules, so one added elsewhere appears.
+it('pulling down reloads the rules, showing one added elsewhere', async () => {
+  server.seed('/rules', [NETFLIX]);
+  await renderWithApp(<Rules />);
+  expect(screen.queryByText('STARBUCKS')).toBeNull();
+
+  server.seed('/rules', TWO_RULES);
+  await pullAndSettle();
+  await flush();
+  expect(screen.getByText('STARBUCKS')).toBeTruthy();
 });
 
 // [A1] ABU-119: on the Duo held sideways, the pinned search box pads its sides by the left/right

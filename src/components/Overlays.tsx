@@ -400,6 +400,7 @@ function RulePill({ label, selected, onPress, testID }: { label: string; selecte
       testID={testID}
       accessibilityRole="button"
       accessibilityState={{ selected }}
+      hitSlop={{ top: 7, bottom: 7 }}
       onPress={onPress}
       style={[ruleBuilderStyles.pill, { backgroundColor: selected ? tint(C.accentAlt, 0.14) : C.card, borderColor: selected ? C.accent : C.hairline }]}
     >
@@ -654,7 +655,7 @@ function AddRuleSheet() {
         )}
         {renderValueControl(condition, index)}
         {conditions.length > 1 && (
-          <Pressable testID={`rule-remove-${index}`} onPress={() => removeCondition(index)} hitSlop={12} accessibilityRole="button" accessibilityLabel={`Remove condition ${index + 1}`} style={ruleBuilderStyles.removeRow}>
+          <Pressable testID={`rule-remove-${index}`} onPress={() => removeCondition(index)} hitSlop={{ top: 4, bottom: 25, left: 12, right: 12 }}accessibilityRole="button" accessibilityLabel={`Remove condition ${index + 1}`} style={ruleBuilderStyles.removeRow}>
             <Text style={ruleBuilderStyles.removeText}>Remove</Text>
           </Pressable>
         )}
@@ -694,6 +695,7 @@ function AddRuleSheet() {
                 key={c.id}
                 accessibilityRole="button"
                 accessibilityState={{ selected: sel }}
+                hitSlop={{ top: 6, bottom: 6 }}
                 onPress={() => setCategoryId(c.id)}
                 style={[styles.ruleCatPill, { backgroundColor: sel ? tint(c.color, 0.14) : C.cardAlt, borderColor: sel ? c.color : 'rgba(255,255,255,.06)' }]}
               >

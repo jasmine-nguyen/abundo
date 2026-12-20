@@ -64,6 +64,9 @@ export function TabBar({ state, emitter, navigateToTab }: Pick<BottomTabBarProps
           if (!meta) return null;
           const focused = state.index === idx;
           const color = focused ? C.accent : C.textFaint;
+          const showUncatDot = meta.name === 'transactions' && hasUncategorized;
+          let a11yLabel: string = meta.label;
+          if (showUncatDot) a11yLabel = `${meta.label}, has uncategorised transactions`;
           return (
             <Pressable
               key={route.key}
@@ -72,7 +75,7 @@ export function TabBar({ state, emitter, navigateToTab }: Pick<BottomTabBarProps
               style={({ pressed }) => [styles.item, pressed && PRESSED]}
               accessibilityRole="tab"
               accessibilityState={{ selected: focused }}
-              accessibilityLabel={meta.name === 'transactions' && hasUncategorized ? `${meta.label}, has uncategorized transactions` : meta.label}
+              accessibilityLabel={a11yLabel}
               onPress={() => {
                 const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
                 if (!focused && !event.defaultPrevented) navigateToTab(route.key);
@@ -80,7 +83,7 @@ export function TabBar({ state, emitter, navigateToTab }: Pick<BottomTabBarProps
             >
               <View>
                 <Glyph name={meta.icon} size={24} color={color} />
-                {meta.name === 'transactions' && hasUncategorized && <View testID="tab-uncat-dot" style={styles.dot} />}
+                {showUncatDot && <View testID="tab-uncat-dot" style={styles.dot} />}
               </View>
               {/* Like Apple's tab bar, labels barely grow with text size; a long one shrinks instead of clipping. */}
               <Text style={[styles.label, { color }]} numberOfLines={1} maxFontSizeMultiplier={1.2} adjustsFontSizeToFit minimumFontScale={0.8}>{meta.label}</Text>

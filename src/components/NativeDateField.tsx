@@ -57,7 +57,7 @@ export function NativeDateField({
           {value ? formatDayMonthYear(value) : (placeholder ?? 'Not set')}
         </Text>
         {clearable && value ? (
-          <Pressable onPress={() => onChange(null)} accessibilityRole="button" accessibilityLabel="Clear date" hitSlop={{ top: 12, bottom: 12 }}>
+          <Pressable onPress={() => onChange(null)} accessibilityRole="button" accessibilityLabel="Clear date" hitSlop={{ top: 14, bottom: 14 }}>
             <Text style={styles.affordance}>Clear</Text>
           </Pressable>
         ) : null}
@@ -73,7 +73,7 @@ export function NativeDateField({
             onChange={commit}
           />
         ) : (
-          <Pressable testID="date-open" onPress={openPicker} accessibilityRole="button" hitSlop={{ top: 12, bottom: 12 }}>
+          <Pressable testID="date-open" onPress={openPicker} accessibilityRole="button" hitSlop={{ top: 14, bottom: 14 }}>
             <Text style={styles.affordance}>{value ? 'Change' : 'Set date'}</Text>
           </Pressable>
         )}

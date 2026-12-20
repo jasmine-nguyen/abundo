@@ -53,7 +53,7 @@ export function ChatSheet() {
           <Text style={styles.title}>Ask Abundo</Text>
           <View style={styles.headerRight}>
             {chat.messages.length > 0 && !!chat.consentedAt && (
-              <Pressable testID="chat-new" onPress={chat.newChat} accessibilityRole="button" hitSlop={8}>
+              <Pressable testID="chat-new" onPress={chat.newChat} accessibilityRole="button" hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}>
                 <Text style={styles.newChat}>New chat</Text>
               </Pressable>
             )}
