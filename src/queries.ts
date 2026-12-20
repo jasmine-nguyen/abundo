@@ -1051,7 +1051,7 @@ export interface SettingsScreenData {
   loanReadyError: boolean;
   isLoading: boolean; // first load, nothing cached → show "…" instead of a misleading "0"
   isError: boolean;
-  refetch: () => void;
+  refetch: () => Promise<unknown>;
   refetchStale: () => void;
 }
 
@@ -1084,7 +1084,7 @@ export interface RulesScreenData {
   // WHIT-198: first-load failure (nothing cached) — lets the Settings rules row show "—" rather
   // than a misleading "0", cache-first like categoriesError/loanReadyError.
   rulesError: boolean;
-  refetch: () => void; // force a refresh (the inline Retry button)
+  refetch: () => Promise<unknown>; // force a refresh (the inline Retry button)
   refetchStale: () => void; // focus refresh — only refetches when stale
 }
 
