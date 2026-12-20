@@ -20,6 +20,7 @@ on:
       - "package-lock.json"
       - "jest.config.js"
       - "jest.setup.js"
+      - "__mocks__/**"
       - "tsconfig.json"
       - ".jscpd.json"
       - "babel.config.js"
@@ -27,6 +28,7 @@ on:
       - "metro.config.js"
       - "scripts/coverage-merge-check.js"
       - "scripts/coverage-run-local.sh"
+      - "scripts/pr-tests.js"
       - ".github/workflows/client-tests.yml"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -37,6 +39,7 @@ on:
       - "package-lock.json"
       - "jest.config.js"
       - "jest.setup.js"
+      - "__mocks__/**"
       - "tsconfig.json"
       - ".jscpd.json"
       # Bundling config (WHIT-411): these decide how Metro resolves, so the bundle job has
@@ -47,6 +50,7 @@ on:
       - "metro.config.js"
       - "scripts/coverage-merge-check.js"
       - "scripts/coverage-run-local.sh"
+      - "scripts/pr-tests.js"
       # No server-file (shared/) entry here: the cross-language twin guard for the seed
       # re-space now runs on any shared/ change via twin-guards.yml (the `crosslang`
       # marker's pytest-side [B6]), replacing the hand-maintained pin (WHIT-436). The
@@ -64,7 +68,9 @@ permissions:
   contents: read
 
 jobs:
-  # One job runs `npm run coverage:local` (the same script developers run): logic with
+  # On a PR (ABU-145): every logic test, plus only the screen tests linked to the changed
+  # files (all of them when a shared test file changed), no coverage. See scripts/pr-tests.js.
+  # On main: `npm run coverage:local` (the same script developers run): logic with
   # coverage, then the screen shards one after another, then merge + floor. It stays
   # sharded because one unsharded coverage run of the screen project risks OOM/hang (WHIT-243).
   tests:
@@ -73,6 +79,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history so a PR can be compared with its base branch.
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -96,7 +105,14 @@ jobs:
       # $GITHUB_STEP_SUMMARY) and fails if fewer than 1 + SHARDS reports merge or a
       # metric is below the floor.
       - name: Run tests with sharded coverage and enforce the floor
+        if: github.event_name != 'pull_request'
         run: npm run coverage:local
+
+      - name: Run the tests linked to this PR's changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: node scripts/pr-tests.js
 
   # WHIT-411 / WHIT-414. Neither the tests nor the typecheck BUILD the app, so a break in how
   # modules resolve at bundle time — a bad babel alias, a package that only ships an ESM entry, a
