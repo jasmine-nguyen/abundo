@@ -10,7 +10,8 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { installFakeServer } from './support/fakeServer';
 import { useTestQueryClient, renderWithQueries, refreshInAct, WithQueries } from './support/renderWithQueries';
 import { resetAuth } from './support/authMock';
-import { setParams, resetRouter } from './support/routerMock';
+import { setParams, resetRouter, routerSpies } from './support/routerMock';
+import { pullAndSettle } from './support/pull';
 import { queryClient } from '../queryClient';
 import { expectScrollEdge, hostsOfType } from './support/layout';
 
@@ -275,4 +276,32 @@ it('a valid range with a leftover cycle=1 still shows the range, not last cycle'
   ]);
   expect(screen.getByText('Spent 12 Jun – 11 Sep')).toBeTruthy();
   expect(screen.queryByText('Spent last cycle')).toBeNull();
+});
+
+// ABU-140 [A3] (P0) Edit opens the form for this category; the "?" bucket has no category to edit.
+it.each([
+  ['coffee', ['/category/edit?categoryId=coffee']],
+  ['__uncategorized__', null],
+])('Edit on %s opens %j', async (id, pushed) => {
+  setParams({ id, cycle: '0' });
+  server.seed(`/categories/${id}/transactions`, [ROW]);
+  await renderWithQueries(<CategoryDetail />);
+  if (!pushed) {
+    expect(screen.queryByTestId('category-edit')).toBeNull();
+    return;
+  }
+  await fireEvent.press(screen.getByTestId('category-edit'));
+  expect(routerSpies.push.mock.calls).toEqual([pushed]);
+});
+
+// ABU-140 [A4] (P0) Pull-to-refresh re-reads the cycle on screen and shows the fresh rows.
+it('pulling on last cycle re-reads ?cycle=1 and shows the fresh total', async () => {
+  await renderWithQueries(<CategoryDetail />);
+  await fireEvent.press(screen.getByTestId('category-cycle-prev'));
+  await waitFor(() => expect(screen.getByText('Spent last cycle')).toBeTruthy());
+
+  server.once('GET', COFFEE_ROWS, { status: 200, body: [{ ...ROW, transaction_id: 't9', amount: -42 }] });
+  await pullAndSettle();
+  expect(screen.getByText('$42')).toBeTruthy();
+  expect(server.sent('GET', `${COFFEE_ROWS}?cycle=1`)).toHaveLength(2);
 });
