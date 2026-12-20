@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, FONT, tint } from '../theme';
@@ -9,7 +9,10 @@ import { useBudgetDetailScreenData } from '../queries';
 import { Header } from '../components/Header';
 import { TransactionRow } from '../components/TransactionRow';
 import { LoadMoreButton } from '../components/LoadMoreButton';
-import { BudgetBar, DeleteLink, SectionLabel } from '../components/ui';
+import { BudgetBar, DeleteLink, HeaderTextButton, SectionLabel } from '../components/ui';
+import { DetailStates } from '../components/DetailStates';
+import { EmptyState } from '../components/EmptyState';
+import { usePullToRefresh } from '../hooks/usePullToRefresh';
 import { useInFlightGuard } from '../hooks/useInFlightGuard';
 import { useScrollEdge } from '../hooks/useScrollEdge';
 import { usePageSidePadding } from '../hooks/useHeaderSidePadding';
@@ -38,6 +41,7 @@ export function BudgetDetailView({ id, onClose }: { id: string; onClose?: () => 
   // WHIT-241: same-frame double-tap guard on Delete (declared with the other hooks, above the
   // early returns below, to satisfy the rules of hooks).
   const runDelete = useInFlightGuard();
+  const { pulling, onRefresh } = usePullToRefresh(d.refetch);
 
   const onConfirmDelete = () => runDelete(async () => {
     if (deleting) return;
@@ -62,23 +66,16 @@ export function BudgetDetailView({ id, onClose }: { id: string; onClose?: () => 
   );
 
   // A pane budget that left the list (removed elsewhere) closes the pane. Not while deleting, nor
-  // before the first load lands.
-  const gone = embedded && !bd && !deleting && !d.isLoading;
+  // before the first load lands, nor after a failed load (that shows Retry).
+  const gone = embedded && !bd && !deleting && !d.isLoading && !d.isError;
   useEffect(() => {
     if (gone) onClose?.();
   }, [gone, onClose]);
   if (gone) return null;
 
   // WHIT-72: a first-load pay-cycle failure would render the detail's pace/projection
-  // against the DEFAULT cycle (wrong). This screen is reached from the Budgets tab (which
-  // now shows its error on payCycleError), so blanking here only guards a direct deep-link.
-  if (!bd || d.payCycleError) {
-    return (
-      <View style={{ flex: 1 }}>
-        <Header title="Budget" back={!embedded} />
-      </View>
-    );
-  }
+  // against the DEFAULT cycle (wrong), so it shows the error and Retry instead.
+  const ready = !!bd && !d.payCycleError;
 
   return (
     <View style={{ flex: 1 }}>
@@ -86,13 +83,23 @@ export function BudgetDetailView({ id, onClose }: { id: string; onClose?: () => 
         title="Budget"
         divider={edge.scrolled}
         back={!embedded}
-        right={
-          <Pressable onPress={() => router.push(`/budget/edit?categoryId=${id}&from=detail`)}>
-            <Text style={styles.edit}>Edit</Text>
-          </Pressable>
-        }
+        right={ready ? (
+          <HeaderTextButton label="Edit" testID="budget-detail-edit" onPress={() => router.push(`/budget/edit?categoryId=${id}&from=detail`)} />
+        ) : undefined}
       />
-      <ScrollView {...edge.scrollProps} contentContainerStyle={{ ...pagePadding, paddingBottom: embedded ? TAB_BAR_CLEARANCE : insets.bottom + 30 }} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        {...edge.scrollProps}
+        contentContainerStyle={{ ...pagePadding, paddingBottom: embedded ? TAB_BAR_CLEARANCE : insets.bottom + 30 }}
+        showsVerticalScrollIndicator={false}
+        // Never double-spin: the cold-load spinner owns an empty first load.
+        refreshControl={<RefreshControl refreshing={pulling && !(d.isLoading && !bd)} onRefresh={onRefresh} tintColor={C.accent} />}
+      >
+        <DetailStates
+          isLoading={d.isLoading} isError={d.isError || d.payCycleError} hasCache={ready} idPrefix="budget-detail"
+          errorText="Couldn't load this budget." retryLabel="Retry loading this budget" onRetry={d.refetch}
+        >
+        {bd ? (
+        <>
         <View style={styles.card}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             <View style={[styles.chip, { backgroundColor: bd.color }]}><Icon name={bd.icon} size={32} color={C.heroInk} /></View>
@@ -101,6 +108,7 @@ export function BudgetDetailView({ id, onClose }: { id: string; onClose?: () => 
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 6 }}>
                 <Text style={styles.spentBig}>{bd.spentBig}</Text>
                 <Text style={styles.ofBudget}>{bd.ofBudget}</Text>
+                <Text style={[styles.ofBudget, { color: bd.leftColor }]}>· {bd.leftLabel}</Text>
               </View>
             </View>
           </View>
@@ -156,13 +164,17 @@ export function BudgetDetailView({ id, onClose }: { id: string; onClose?: () => 
         {bd.relEmpty && !d.isLoading && <Text style={styles.empty}>No transactions in this category this cycle.</Text>}
 
         <DeleteLink testID="budget-delete" label="Delete budget" busy={deleting} busyLabel="Removing…" onPress={onDelete} />
+        </>
+        ) : (
+          <EmptyState testID="budget-detail-missing" title="Budget not found" sub="It may have been deleted." />
+        )}
+        </DetailStates>
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  edit: { fontFamily: FONT.body, fontSize: 15, fontWeight: '600', color: C.accentSoft, paddingHorizontal: 4 },
   card: { backgroundColor: C.card, borderWidth: 1, borderColor: C.hairline, borderRadius: 20, padding: 18 },
   chip: { width: 56, height: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   name: { fontFamily: FONT.display, fontSize: 20, fontWeight: '700', color: C.text, letterSpacing: -0.3 },
@@ -173,7 +185,7 @@ const styles = StyleSheet.create({
   status: { fontFamily: FONT.body, fontSize: 13.5, fontWeight: '700', flexShrink: 1 },
   daysLeft: { fontFamily: FONT.body, fontSize: 12.5, color: C.textDim },
   targetRow: { position: 'relative', height: 16, marginTop: 1 },
-  targetLabel: { position: 'absolute', top: 4, transform: [{ translateX: -32 }], fontFamily: FONT.body, fontSize: 10, color: '#73737d', fontWeight: '500' },
+  targetLabel: { position: 'absolute', top: 4, transform: [{ translateX: -38 }], fontFamily: FONT.body, fontSize: 12, color: C.textMid, fontWeight: '500' },
   dailyBox: { flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: tint(C.accentAlt, 0.1), borderRadius: 13, paddingVertical: 11, paddingHorizontal: 13, marginTop: 16 },
   dailyText: { fontFamily: FONT.body, fontSize: 13.5, fontWeight: '600', color: C.accentSofter },
   carryoverBox: { flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: tint(C.accentAlt, 0.1), borderRadius: 13, paddingVertical: 11, paddingHorizontal: 13, marginTop: 10 },

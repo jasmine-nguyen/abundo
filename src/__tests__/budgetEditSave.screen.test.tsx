@@ -26,8 +26,9 @@ import BudgetEdit from '../../app/budget/edit';
 import BudgetPick from '../../app/budget/pick';
 import { resetAuth } from './support/authMock';
 import { installFakeServer } from './support/fakeServer';
-import { renderWithQueries, useTestQueryClient } from './support/renderWithQueries';
-import { COFFEE, SALARY } from './support/categories';
+import { refreshInAct, renderWithQueries, useTestQueryClient } from './support/renderWithQueries';
+import { COFFEE, LATTE, SALARY } from './support/categories';
+import { queryClient } from '../queryClient';
 import { startTaps } from './support/tap';
 
 const SPEND = COFFEE;
@@ -68,6 +69,32 @@ it('pressing Add budget saves the amount once and navigates to the budgets tab',
   expect(mockSaveBudget).toHaveBeenCalledTimes(1);
   expect(mockSaveBudget).toHaveBeenCalledWith('coffee', 300, false);
   await waitFor(() => expect(routerSpies.replace).toHaveBeenCalledWith('/(tabs)/budgets'));
+});
+
+// ABU-143: saving a target opened from the budget detail page goes back to that page; opened from
+// anywhere else (the picker), it lands on the Budgets tab as before.
+// [A4] A deep link straight to the edit page (nothing behind it) still lands on the Budgets tab.
+it.each([
+  ['detail', true, true],
+  ['pick', true, false],
+  ['detail', false, false],
+])('saving when opened from=%s (page behind: %s) returns to the detail page: %s', async (from, canGoBack, backToDetail) => {
+  setParams({ categoryId: 'coffee', from });
+  routerSpies.canGoBack.mockReturnValue(canGoBack);
+  seedServer([SPEND], { coffee: { target: 100, posted: 0, pending: 0 } });
+  await renderWithQueries(<BudgetEdit />);
+
+  await fireEvent.changeText(screen.getByPlaceholderText('0'), '250');
+  await startTaps(screen.getByText('Update budget'));
+
+  expect(mockSaveBudget).toHaveBeenCalledWith('coffee', 250, false);
+  if (backToDetail) {
+    await waitFor(() => expect(routerSpies.back).toHaveBeenCalledTimes(1));
+    expect(routerSpies.replace).not.toHaveBeenCalled();
+    return;
+  }
+  await waitFor(() => expect(routerSpies.replace).toHaveBeenCalledWith('/(tabs)/budgets'));
+  expect(routerSpies.back).not.toHaveBeenCalled();
 });
 
 // WHIT-249: an UNEXPECTED saveBudget throw used to leave the Add budget button stuck disabled
@@ -244,4 +271,59 @@ describe('budgetPickSavings (folded)', () => {
       expect(screen.getByText('Cafes & Coffee')).toBeTruthy();  // spend still pickable
     });
   });
+});
+
+// ABU-143: Add a budget never claims "every category already has a budget" when the read failed,
+// offers Retry instead, and names a sub-category under its parent.
+describe('BudgetPick — load states and names (ABU-143)', () => {
+  it('[A1] (P0) a failed first load shows Retry, not the all-budgeted message; Retry lists the categories', async () => {
+    seedServer([SPEND]);
+    server.once('GET', '/categories', { status: 500 });
+    await renderWithQueries(<BudgetPick />);
+
+    expect(screen.queryByText(/Every category already has a budget/)).toBeNull();
+    await fireEvent.press(screen.getByTestId('budget-pick-retry'));
+
+    expect(await screen.findByText('Cafes & Coffee')).toBeTruthy();
+  });
+
+  it('[A2] (P0) a failed refresh keeps the categories already showing', async () => {
+    seedServer([SPEND]);
+    await renderWithQueries(<BudgetPick />);
+    expect(screen.getByText('Cafes & Coffee')).toBeTruthy();
+
+    server.fail('/budgets', 500);
+    await refreshInAct(() => queryClient.refetchQueries());
+
+    expect(screen.getByText('Cafes & Coffee')).toBeTruthy();
+    expect(screen.queryByTestId('budget-pick-error')).toBeNull();
+  });
+
+  it('[A10] (P0) when the budgets never loaded, an already-budgeted category is not offered as unbudgeted', async () => {
+    seedServer([SPEND], { coffee: { target: 100, posted: 0, pending: 0 } });
+    server.fail('/budgets', 500);
+    await renderWithQueries(<BudgetPick />);
+
+    expect(screen.queryByText('Cafes & Coffee')).toBeNull();
+    expect(screen.getByTestId('budget-pick-retry')).toBeTruthy();
+  });
+
+  it('[A3] (P1) a sub-category is named under its parent, even when the parent already has a budget', async () => {
+    seedServer([SPEND, LATTE], { coffee: { target: 50, posted: 0, pending: 0 } });
+    await renderWithQueries(<BudgetPick />);
+
+    expect(screen.getByText('Cafes & Coffee › Lattes')).toBeTruthy();
+  });
+});
+
+// ABU-143: on a cold cache whose read fails, the edit page offers Retry instead of a bare header.
+it('[A5] (P1) edit: a failed first load shows Retry, and Retry brings the amount field', async () => {
+  seedServer([SPEND]);
+  server.once('GET', '/categories', { status: 500 });
+  await renderWithQueries(<BudgetEdit />);
+
+  expect(screen.queryByPlaceholderText('0')).toBeNull();
+  await fireEvent.press(screen.getByTestId('budget-edit-retry'));
+
+  expect(await screen.findByPlaceholderText('0')).toBeTruthy();
 });

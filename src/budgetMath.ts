@@ -37,7 +37,7 @@ export function nothingLeft(spent: number, available: number): boolean {
   return left >= 0 && left < 0.005;
 }
 
-// Whether to say "over plan" (WHIT-732): ahead of pace AND the room left per day is under half the
+// Whether to say "spending faster than planned" (WHIT-732): ahead of pace AND the room left per day is under half the
 // daily plan. A plain "runs out before payday" projection is the same test as "ahead of pace".
 export function paceWarning(
   row: { spent: number; target: number; available: number; over: boolean; oneCharge?: boolean },
