@@ -1,26 +1,16 @@
-// Categorization selectors: isUncategorized / countUncategorized (drive the
-// "uncategorized" tab + badge) and transactionView (drives every row's label,
-// colour, pending flag, and tappability). Single sources of truth, so a
-// regression here would silently mislabel money.
+// Categorization selectors: countUncategorized (drives the "uncategorized" tab +
+// badge) and transactionView (drives every row's label, colour, pending flag, and
+// tappability). Single sources of truth, so a regression here would silently
+// mislabel money. isUncategorized's own cases live in the shared parity fixture
+// (uncategorizedParity.logic.test.ts).
 import { describe, it, expect } from '@jest/globals';
-import { isUncategorized, countUncategorized, transactionView, transactionGroups, transactionMatchesSearch } from '../context';
+import { countUncategorized, transactionView, transactionGroups, transactionMatchesSearch } from '../context';
 import { C } from '../theme';
 import type { Transaction } from '../types';
 import { makeState, cat, txn } from './factory';
 import { CARD_PAYMENT, GROCERIES, SALARY, SAVINGS } from './support/categories';
 
 const state = () => makeState({ categories: [cat()] });
-
-describe('isUncategorized', () => {
-  it.each([
-    ['null', null, true],
-    ['an id not in the taxonomy', 'raw_bank_code', true],
-    ['a known category', 'coffee', false],
-    ["'income' (categorized)", 'income', false],
-  ])('category %s → %s', (_case, category, expected) => {
-    expect(isUncategorized(state(), txn({ category }))).toBe(expected);
-  });
-});
 
 describe('countUncategorized', () => {
   it('counts every uncategorized transaction, transfers included (WHIT-330)', () => {
