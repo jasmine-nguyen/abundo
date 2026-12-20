@@ -13,6 +13,7 @@ import { NativeDateField } from '../components/NativeDateField';
 import { MoneyField } from '../components/MoneyField';
 import { parseAmount, numText } from '../numutil';
 import { useInFlightGuard } from '../hooks/useInFlightGuard';
+import { useDiscardChangesGuard, sameFormValues } from '../hooks/useDiscardChangesGuard';
 import { LOANFACTS_FIELD_MAX } from '../loanLimits';
 import type { LoanFacts, LoanFactsInput } from '../api';
 
@@ -49,6 +50,20 @@ export function LoanView({ onClose }: { onClose?: () => void }) {
   );
 }
 
+// The text each input opens with. Seeds the state and the unsaved-edits check.
+function loanSeedValues(f: LoanFacts, lastRepayment: number | null) {
+  return {
+    original: numText(f.original),
+    homeValue: numText(f.homeValue),
+    lvr: f.lvr == null ? '' : String(Math.round(f.lvr * 10000) / 100),
+    ratePct: numText(f.ratePct),
+    baseRepay: numText(f.baseRepay ?? lastRepayment),
+    extra: numText(f.extra),
+    payoffGoalDate: f.payoffGoalDate ?? null,
+    depositTarget: numText(f.depositTarget),
+  };
+}
+
 function LoanForm({ facts: f, lastRepayment, scrollProps, onClose }: {
   facts: LoanFacts;
   lastRepayment: number | null;
@@ -61,17 +76,21 @@ function LoanForm({ facts: f, lastRepayment, scrollProps, onClose }: {
   const router = useRouter();
 
   // Seed each input from the saved facts (empty when unset).
-  const [original, setOriginal] = useState(numText(f.original));
-  const [homeValue, setHomeValue] = useState(numText(f.homeValue));
-  const [lvr, setLvr] = useState(f.lvr == null ? '' : String(Math.round(f.lvr * 10000) / 100));
-  const [ratePct, setRatePct] = useState(numText(f.ratePct));
-  const [baseRepay, setBaseRepay] = useState(numText(f.baseRepay ?? lastRepayment));
+  const seed = loanSeedValues(f, lastRepayment);
+  const [original, setOriginal] = useState(seed.original);
+  const [homeValue, setHomeValue] = useState(seed.homeValue);
+  const [lvr, setLvr] = useState(seed.lvr);
+  const [ratePct, setRatePct] = useState(seed.ratePct);
+  const [baseRepay, setBaseRepay] = useState(seed.baseRepay);
   const prefilledRepay = f.baseRepay == null && lastRepayment != null;
-  const [extra, setExtra] = useState(numText(f.extra));
-  const [payoffGoalDate, setPayoffGoalDate] = useState<string | null>(f.payoffGoalDate ?? null);
-  const [depositTarget, setDepositTarget] = useState(numText(f.depositTarget));
+  const [extra, setExtra] = useState(seed.extra);
+  const [payoffGoalDate, setPayoffGoalDate] = useState<string | null>(seed.payoffGoalDate);
+  const [depositTarget, setDepositTarget] = useState(seed.depositTarget);
   const [saving, setSaving] = useState(false);
   const runSave = useInFlightGuard();
+  // In the Settings pane there's no Back to guard: leaving it is picking another row.
+  const current = { original, homeValue, lvr, ratePct, baseRepay, extra, payoffGoalDate, depositTarget };
+  const allowLeave = useDiscardChangesGuard(!onClose && !sameFormValues(current, seed));
 
   // The payoff date can't be in the past; midnight so the seed has no time-of-day.
   const payoffMinDate = new Date();
@@ -124,7 +143,9 @@ function LoanForm({ facts: f, lastRepayment, scrollProps, onClose }: {
     const saved = await s.saveLoanFacts(next);
     setSaving(false);
     if (!saved) return;
+    s.showToast('Loan details saved.');
     if (onClose) return onClose();
+    allowLeave();
     router.back();
   };
 

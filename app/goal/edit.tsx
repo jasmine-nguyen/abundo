@@ -14,12 +14,13 @@ import { NativeDateField } from '../../src/components/NativeDateField';
 import { MoneyField } from '../../src/components/MoneyField';
 import { DeleteLink } from '../../src/components/ui';
 import { useInFlightGuard } from '../../src/hooks/useInFlightGuard';
+import { useDiscardChangesGuard, sameFormValues } from '../../src/hooks/useDiscardChangesGuard';
 import { confirmDelete } from '../../src/confirmDelete';
 import { toISODate } from '../../src/dateutil';
 import { parseAmount, parseShorthandAmount, numText } from '../../src/numutil';
 import { sortCheckpointsForDirection, checkpointsError, checkpointOutOfBoundsRows, CHECKPOINT_MAX_COUNT } from '../../src/checkpoints';
 import type { Direction } from '../../src/checkpoints';
-import type { GoalWriteBody, GoalCheckpoint, GoalCheckpointInput } from '../../src/api';
+import type { GoalWriteBody, GoalCheckpoint, GoalCheckpointInput, GoalRecord } from '../../src/api';
 type Source = 'synced' | 'manual';
 
 // A checkpoint row while editing: the amount is raw input text (parsed on save), like the goal's
@@ -53,20 +54,21 @@ export default function GoalEdit() {
   today.setHours(0, 0, 0, 0);
   const todayISO = toISODate(today);
 
-  const [name, setName] = useState(existing?.name ?? '');
-  const [icon, setIcon] = useState(existing?.icon ?? 'star');
-  const [direction, setDirection] = useState<Direction>(existing?.direction ?? 'grow');
-  const [source, setSource] = useState<Source | null>(sourceOf(existing));
-  const [accountId, setAccountId] = useState<string | null>(existing?.account_id ?? null);
-  const [manualBalance, setManualBalance] = useState(numText(existing?.manual_balance));
-  const [manualAsOf, setManualAsOf] = useState(existing?.manual_as_of ?? todayISO);
-  const [targetAmount, setTargetAmount] = useState(numText(existing?.target_amount));
-  const [targetDate, setTargetDate] = useState<string | null>(existing?.target_date ?? null);
-  const [baseline, setBaseline] = useState(numText(existing?.baseline));
+  const seed = goalSeedValues(existing, todayISO);
+  const [name, setName] = useState(seed.name);
+  const [icon, setIcon] = useState(seed.icon);
+  const [direction, setDirection] = useState<Direction>(seed.direction);
+  const [source, setSource] = useState<Source | null>(seed.source);
+  const [accountId, setAccountId] = useState<string | null>(seed.accountId);
+  const [manualBalance, setManualBalance] = useState(seed.manualBalance);
+  const [manualAsOf, setManualAsOf] = useState(seed.manualAsOf);
+  const [targetAmount, setTargetAmount] = useState(seed.targetAmount);
+  const [targetDate, setTargetDate] = useState<string | null>(seed.targetDate);
+  const [baseline, setBaseline] = useState(seed.baseline);
   // Checkpoint rows kept as raw text (parsed on save), like the milestone editor — a mid-edit
   // blank/partial amount can't corrupt a number. Each row's id is permanent (the celebration
   // keys on it), minted for a new row and carried for a saved one.
-  const [cpRows, setCpRows] = useState<CpRow[]>(() => seedCpRows(existing?.checkpoints));
+  const [cpRows, setCpRows] = useState<CpRow[]>(seed.cpRows);
   const [saving, setSaving] = useState(false);
 
   // The useState seeds run once, but on the query layer `existing` may resolve a beat AFTER
@@ -77,17 +79,18 @@ export default function GoalEdit() {
   useEffect(() => {
     if (!existing || seeded.current) return;
     seeded.current = true;
-    setName(existing.name);
-    setIcon(existing.icon);
-    setDirection(existing.direction);
-    setSource(sourceOf(existing));
-    setAccountId(existing.account_id ?? null);
-    setManualBalance(numText(existing.manual_balance));
-    setManualAsOf(existing.manual_as_of ?? todayISO);
-    setTargetAmount(numText(existing.target_amount));
-    setTargetDate(existing.target_date);
-    setBaseline(numText(existing.baseline));
-    setCpRows(seedCpRows(existing.checkpoints));
+    const values = goalSeedValues(existing, todayISO);
+    setName(values.name);
+    setIcon(values.icon);
+    setDirection(values.direction);
+    setSource(values.source);
+    setAccountId(values.accountId);
+    setManualBalance(values.manualBalance);
+    setManualAsOf(values.manualAsOf);
+    setTargetAmount(values.targetAmount);
+    setTargetDate(values.targetDate);
+    setBaseline(values.baseline);
+    setCpRows(values.cpRows);
   }, [existing, todayISO]);
 
   // The synced-account options: the linked accounts we actually hold a live balance for (the
@@ -121,6 +124,8 @@ export default function GoalEdit() {
   // Block save while editing a goal whose cache hasn't loaded yet — otherwise a save would
   // write the default fields back over the real ones (mirrors category/edit.tsx:77).
   const editingUnloaded = editing && !existing;
+  const current = { name, icon, direction, source, accountId, manualBalance, manualAsOf, targetAmount, targetDate, baseline, cpRows };
+  const allowLeave = useDiscardChangesGuard(!editingUnloaded && !sameFormValues(current, seed));
 
   const addCpRow = () => setCpRows((prev) => [...prev, { id: Crypto.randomUUID(), amountText: '' }]);
   const updateCpRow = (rowId: string, patch: Partial<CpRow>) =>
@@ -204,7 +209,10 @@ export default function GoalEdit() {
     try {
       const ok = await s.saveGoal(editing ? id! : null, body);
       setSaving(false);
-      if (ok) router.back();
+      if (!ok) return;
+      s.showToast(editing ? 'Goal saved.' : 'Goal added.');
+      allowLeave();
+      router.back();
     } catch (error) {
       setSaving(false); // WHIT-249: re-enable on an unexpected throw; re-throw so the guard logs it
       throw error;
@@ -217,6 +225,8 @@ export default function GoalEdit() {
     try {
       const ok = await s.deleteGoal(id!);
       if (!ok) return setSaving(false);
+      s.showToast('Goal deleted.');
+      allowLeave();
       // The goal's page (if we came from it) is gone too, so return straight to the Goals tab.
       router.dismissAll?.();
       router.replace('/(tabs)/goals');
@@ -406,6 +416,24 @@ export default function GoalEdit() {
       </ScrollView>
     </View>
   );
+}
+
+// The values the form opens with for a goal (a blank create form when undefined). Seeds the
+// state, the cold-cache re-seed and the unsaved-edits check, so all three agree.
+function goalSeedValues(goal: GoalRecord | undefined, todayISO: string) {
+  return {
+    name: goal?.name ?? '',
+    icon: goal?.icon ?? 'star',
+    direction: goal?.direction ?? ('grow' as Direction),
+    source: sourceOf(goal),
+    accountId: goal?.account_id ?? null,
+    manualBalance: numText(goal?.manual_balance),
+    manualAsOf: goal?.manual_as_of ?? todayISO,
+    targetAmount: numText(goal?.target_amount),
+    targetDate: goal?.target_date ?? null,
+    baseline: numText(goal?.baseline),
+    cpRows: seedCpRows(goal?.checkpoints),
+  };
 }
 
 // The balance source a saved goal uses: a synced account (account_id present) or a manual

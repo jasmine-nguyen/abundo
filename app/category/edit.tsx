@@ -16,6 +16,7 @@ import { CategoryFields } from '../../src/components/CategoryFields';
 import { QuickCreateCategory } from '../../src/components/QuickCreateCategory';
 import { useInFlightGuard } from '../../src/hooks/useInFlightGuard';
 import { confirmDelete } from '../../src/confirmDelete';
+import { useDiscardChangesGuard, sameFormValues } from '../../src/hooks/useDiscardChangesGuard';
 
 export default function CategoryEdit() {
   const s = useAppContext(); // saveCategory / deleteCategory writers stay on the store
@@ -28,29 +29,42 @@ export default function CategoryEdit() {
   const { categories, category } = useCategories();
   const existing = categoryId ? category(categoryId) : undefined;
 
-  const [name, setName] = useState(existing?.name ?? '');
-  const [bucket, setBucket] = useState<Bucket>(existing?.bucket ?? 'Lifestyle');
-  const [icon, setIcon] = useState(existing?.icon ?? 'coffee');
-  // WHIT-221: the category this one rolls up into (null = top-level).
-  const [parent, setParent] = useState<string | null>(existing?.parent ?? null);
-  // ABU-83: "Transfer, not spending" — nothing filed here counts toward budgets or Insights.
-  const [transfer, setTransfer] = useState(existing?.transfer ?? false);
-  // WHIT-203: the useState seeds run once, but on the query layer `existing` may resolve a
-  // beat AFTER mount (cold cache / deep-link). Re-seed when it arrives so an edit never
-  // shows — or SAVES — a blank "create" form over a real category.
   // A sub must share its parent's bucket (server rule), never be its own ancestor, and never
   // nest under itself — the shared helper enforces all three. The picker itself lives in
   // CategoryFields, which recomputes the same eligible set from the in-form bucket (WHIT-239).
   const eligibleParent = (id: string | null, inBucket: Bucket) =>
     id !== null && eligibleParents(categories, categoryId ?? null, inBucket).some((c) => c.id === id) ? id : null;
+  // The values the form opens with. Seeds the state, the re-seed and the unsaved-edits check.
+  const seedValues = (category: Category | undefined) => ({
+    name: category?.name ?? '',
+    bucket: category?.bucket ?? ('Lifestyle' as Bucket),
+    icon: category?.icon ?? 'coffee',
+    parent: category ? eligibleParent(category.parent ?? null, category.bucket) : null,
+    transfer: category?.transfer ?? false,
+    attachIds: [] as string[],
+    newChildren: [] as { name: string; icon: string }[],
+  });
+  const seed = seedValues(existing);
+
+  const [name, setName] = useState(seed.name);
+  const [bucket, setBucket] = useState<Bucket>(seed.bucket);
+  const [icon, setIcon] = useState(seed.icon);
+  // WHIT-221: the category this one rolls up into (null = top-level).
+  const [parent, setParent] = useState<string | null>(seed.parent);
+  // ABU-83: "Transfer, not spending" — nothing filed here counts toward budgets or Insights.
+  const [transfer, setTransfer] = useState(seed.transfer);
+  // WHIT-203: the useState seeds run once, but on the query layer `existing` may resolve a
+  // beat AFTER mount (cold cache / deep-link). Re-seed when it arrives so an edit never
+  // shows — or SAVES — a blank "create" form over a real category.
   // The re-seed checks the parent against the category's own bucket; the validity effect below
   // would see the form's OLD bucket in this same pass (and wrongly drop a non-Lifestyle parent),
   // so it skips once and re-checks when the seeded bucket lands.
   const justSeeded = useRef(false);
   useEffect(() => {
     if (!existing) return;
-    setName(existing.name); setBucket(existing.bucket); setIcon(existing.icon); setTransfer(existing.transfer ?? false);
-    setParent(eligibleParent(existing.parent ?? null, existing.bucket));
+    const values = seedValues(existing);
+    setName(values.name); setBucket(values.bucket); setIcon(values.icon); setTransfer(values.transfer);
+    setParent(values.parent);
     justSeeded.current = true;
   }, [existing]);
 
@@ -96,6 +110,8 @@ export default function CategoryEdit() {
   // would write the default bucket/icon back over the real ones.
   const editingUnloaded = !!categoryId && !existing;
   const canSave = name.trim().length > 0 && !submitting && !editingUnloaded;
+  const current = { name, bucket, icon, parent, transfer, attachIds, newChildren };
+  const allowLeave = useDiscardChangesGuard(!editingUnloaded && !sameFormValues(current, seed));
 
   // WHIT-241: guard the whole save against a same-frame double-tap (the visible `submitting`
   // flag only blocks from the NEXT render, so two taps in one frame would both create/save).
@@ -187,6 +203,7 @@ export default function CategoryEdit() {
       } else {
         s.showToast(`Category ${verb}.`);
       }
+      allowLeave();
       router.back();
     } catch (error) {
       setSubmitting(false);
@@ -201,8 +218,9 @@ export default function CategoryEdit() {
     setSubmitting(true);
     try {
       const ok = await s.deleteCategory(categoryId);
-      if (ok) router.back();
-      else setSubmitting(false);
+      if (!ok) return setSubmitting(false);
+      allowLeave();
+      router.back();
     } catch (error) {
       setSubmitting(false); // WHIT-249: re-enable on an unexpected throw; re-throw so the guard logs it
       throw error;

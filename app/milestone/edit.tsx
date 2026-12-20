@@ -12,6 +12,7 @@ import { usePageSidePadding } from '../../src/hooks/useHeaderSidePadding';
 import { NativeDateField } from '../../src/components/NativeDateField';
 import { MoneyField } from '../../src/components/MoneyField';
 import { useInFlightGuard } from '../../src/hooks/useInFlightGuard';
+import { useDiscardChangesGuard, sameFormValues } from '../../src/hooks/useDiscardChangesGuard';
 import { parseAmount, numText } from '../../src/numutil';
 import { MILESTONES, milestonesOrderingError, milestoneOutOfOrderRows } from '../../src/milestones';
 import type { MilestoneRecord } from '../../src/api';
@@ -62,6 +63,9 @@ export default function MilestoneEdit() {
   // Once the query resolves to [] (new user → whatever they build, or the opt-in template, is the
   // intended save) or real rows, save unlocks.
   const unloaded = saved === undefined;
+  // Ids are left out: a blank row mints a fresh one each time it's seeded.
+  const withoutIds = (draft: DraftRow[]) => draft.map(({ id: _id, ...rest }) => rest);
+  const allowLeave = useDiscardChangesGuard(!unloaded && !sameFormValues(withoutIds(rows), withoutIds(seedRows(saved))));
 
   const records = toRecords(rows);
   const outOfOrder = milestoneOutOfOrderRows(records);
@@ -100,7 +104,9 @@ export default function MilestoneEdit() {
     try {
       const ok = await s.saveMilestones(records);
       setSaving(false);
-      if (ok) router.back();
+      if (!ok) return;
+      allowLeave();
+      router.back();
     } catch (error) {
       setSaving(false); // re-enable on an unexpected throw; re-throw so the guard logs it
       throw error;

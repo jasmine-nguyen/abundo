@@ -184,7 +184,7 @@ describe('create', () => {
     await setTargetDate();
     await press('goal-save');
 
-    expect(mockShowToast).not.toHaveBeenCalled();
+    expect(mockShowToast).toHaveBeenCalledTimes(1); // only the save confirmation, no validation message
     const [, body] = mockSaveGoal.mock.calls[0] as [string | null, Record<string, unknown>];
     expect(body).toMatchObject({ direction: 'paydown', target_amount: 0, manual_balance: 1200 });
   });
@@ -371,7 +371,7 @@ describe('WHIT-257: save-time future-date guard on the target date', () => {
     await renderForm();
     await fireEvent.changeText(screen.getByDisplayValue('Rainy day'), 'Renamed');
     await press('goal-save');
-    expect(mockShowToast).not.toHaveBeenCalled();
+    expect(mockShowToast).toHaveBeenCalledTimes(1); // only the save confirmation, no validation message
     const [editId, body] = mockSaveGoal.mock.calls[0] as [string | null, Record<string, unknown>];
     expect(editId).toBe('gp');
     expect(body).toMatchObject({ name: 'Renamed', target_date: '2020-01-01' });
@@ -421,7 +421,7 @@ describe('edit a MANUAL goal', () => {
     expect(screen.getByDisplayValue('800')).toBeTruthy();
 
     await press('goal-save');
-    expect(mockShowToast).not.toHaveBeenCalled();
+    expect(mockShowToast).toHaveBeenCalledTimes(1); // only the save confirmation, no validation message
     const [editId, body] = mockSaveGoal.mock.calls[0] as [string | null, Record<string, unknown>];
     expect(editId).toBe('g2');
     expect(body).toMatchObject({ manual_balance: 800, manual_as_of: '2026-01-15', direction: 'grow' });
