@@ -8,6 +8,7 @@ import { renderRouter, fireEvent, screen, act } from 'expo-router/testing-librar
 import { installFakeServer } from './support/fakeServer';
 import { useTestQueryClient, settle, refreshInAct } from './support/renderWithQueries';
 import { COFFEE_RECORD, LATTE } from './support/categories';
+import { seedGoalsHub } from './support/goalsScreen';
 import { queryClient } from '../queryClient';
 import { WithApp } from './support/renderWithApp';
 import { resetAuth, setAuthStatus } from './support/authMock';
@@ -31,12 +32,22 @@ const alerts = spyOnAlert();
 
 beforeEach(() => resetAuth());
 
+const goalRecord = (name: string): GoalRecord => ({
+  id: 'g1', name, icon: 'star', direction: 'grow', target_amount: 10000, target_date: '2027-12-31',
+  baseline: null, account_id: null, manual_balance: 800, manual_as_of: '2026-01-15',
+});
+// The goal edit form's reads.
+function seedGoalForm(goals: GoalRecord[]) {
+  seedGoalsHub(server, { goals });
+  server.seed('/transactions', []);
+}
+
 // A minimal form: "Edit" makes it dirty, "Save" leaves the way a screen does after a good save,
 // and signing out redirects to the index the way AuthGate does.
 function Form() {
   const router = useRouter();
   const [dirty, setDirty] = useState(false);
-  const allowLeave = useDiscardChangesGuard(dirty);
+  const allowLeave = useDiscardChangesGuard(dirty, false);
   if (!useIsAuthed()) return <Redirect href="/" />;
   return (
     <>
@@ -96,14 +107,7 @@ describe('leaving a form with unsaved edits', () => {
   });
 
   it('an untouched goal edit form, opened before its goal has loaded, leaves without asking', async () => {
-    const goal: GoalRecord = {
-      id: 'g1', name: 'Rainy day', icon: 'star', direction: 'grow',
-      target_amount: 10000, target_date: '2027-12-31', baseline: null,
-      account_id: null, manual_balance: 800, manual_as_of: '2026-01-15',
-    };
-    server.seed('/goals', [goal]);
-    server.seed('/transactions', []);
-    server.seed('/accounts/balances', []);
+    seedGoalForm([goalRecord('Rainy day')]);
     const held = server.hold('/goals');
 
     const { getPathname } = await renderRouter(
@@ -155,7 +159,7 @@ describe.each([
   },
   {
     form: 'new goal', route: 'goal/edit', Screen: GoalEdit, href: '/goal/edit',
-    seed: () => { server.seed('/goals', []); server.seed('/transactions', []); server.seed('/accounts/balances', []); },
+    seed: () => seedGoalForm([]),
     edit: () => fireEvent.press(screen.getByTestId('goal-direction-paydown')),
   },
 ])('the $form form', ({ route, Screen, href, seed, edit }) => {
@@ -198,14 +202,7 @@ it('an untouched loan form leaves without asking after the last repayment arrive
 describe.each([
   {
     form: 'goal edit', route: 'goal/edit', Screen: GoalEdit, href: '/goal/edit?id=g1', key: ['goals'],
-    seed: (name: string) => {
-      server.seed('/goals', [{
-        id: 'g1', name, icon: 'star', direction: 'grow', target_amount: 10000, target_date: '2027-12-31',
-        baseline: null, account_id: null, manual_balance: 800, manual_as_of: '2026-01-15',
-      }]);
-      server.seed('/transactions', []);
-      server.seed('/accounts/balances', []);
-    },
+    seed: (name: string) => seedGoalForm([goalRecord(name)]),
   },
   {
     form: 'milestone plan', route: 'milestone/edit', Screen: MilestoneEdit, href: '/milestone/edit', key: ['milestones'],

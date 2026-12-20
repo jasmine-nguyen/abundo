@@ -14,7 +14,7 @@ import { NativeDateField } from '../../src/components/NativeDateField';
 import { MoneyField, FieldError } from '../../src/components/MoneyField';
 import { DeleteLink } from '../../src/components/ui';
 import { useInFlightGuard } from '../../src/hooks/useInFlightGuard';
-import { useDiscardChangesGuard, sameFormValues } from '../../src/hooks/useDiscardChangesGuard';
+import { useDiscardChangesGuard } from '../../src/hooks/useDiscardChangesGuard';
 import { confirmDelete } from '../../src/confirmDelete';
 import { toISODate } from '../../src/dateutil';
 import { parseAmount, parseShorthandAmount, numText } from '../../src/numutil';
@@ -136,7 +136,7 @@ export default function GoalEdit() {
   // write the default fields back over the real ones (mirrors category/edit.tsx:77).
   const editingUnloaded = editing && !existing;
   const current = { name, icon, direction, source, accountId, manualBalance, manualAsOf, targetAmount, targetDate, baseline, cpRows };
-  const allowLeave = useDiscardChangesGuard(!editingUnloaded && !sameFormValues(current, seed));
+  const allowLeave = useDiscardChangesGuard(current, seed, !editingUnloaded);
 
   const addCpRow = () => setCpRows((prev) => [...prev, { id: Crypto.randomUUID(), amountText: '' }]);
   const updateCpRow = (rowId: string, patch: Partial<CpRow>) =>
@@ -151,12 +151,12 @@ export default function GoalEdit() {
     id: row.id, amount: parseShorthandAmount(row.amountText),
   }));
   const checkpointOutOfBounds = checkpointOutOfBoundsRows(checkpointInputs, direction, checkpointTarget);
-  const targetReadyForCheckpoints = direction === 'grow' ? checkpointTarget > 0 : checkpointTarget >= 0;
 
   const errors = goalFormErrors({
     name, direction, source, accountId, manualBalance, manualAsOf, targetAmount, targetDate, baseline,
     checkpoints: checkpointInputs, savedTargetDate: existing?.target_date, savedAsOf: existing?.manual_as_of, todayISO,
   });
+  const targetReadyForCheckpoints = !errors.targetAmount;
   const shown = attempted ? errors : {};
 
   // One in-flight latch shared by Save AND Delete: a same-frame Delete-then-Save (or vice
@@ -187,8 +187,9 @@ export default function GoalEdit() {
       name: name.trim(), icon, direction, target_amount: parseAmount(targetAmount), target_date: targetDate!,
       baseline: baseline.trim() === '' ? null : parseAmount(baseline), checkpoints,
     };
-    let body: GoalWriteBody = { ...common, manual_balance: parseAmount(manualBalance), manual_as_of: manualAsOf };
-    if (source === 'synced') body = { ...common, account_id: accountId! };
+    const body: GoalWriteBody = source === 'synced'
+      ? { ...common, account_id: accountId! }
+      : { ...common, manual_balance: parseAmount(manualBalance), manual_as_of: manualAsOf };
 
     setSaving(true);
     try {

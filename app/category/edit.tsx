@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,7 +16,7 @@ import { CategoryFields } from '../../src/components/CategoryFields';
 import { QuickCreateCategory } from '../../src/components/QuickCreateCategory';
 import { useInFlightGuard } from '../../src/hooks/useInFlightGuard';
 import { confirmDelete } from '../../src/confirmDelete';
-import { useDiscardChangesGuard, sameFormValues } from '../../src/hooks/useDiscardChangesGuard';
+import { useDiscardChangesGuard } from '../../src/hooks/useDiscardChangesGuard';
 
 export default function CategoryEdit() {
   const s = useAppContext(); // saveCategory / deleteCategory writers stay on the store
@@ -44,7 +44,7 @@ export default function CategoryEdit() {
     attachIds: [] as string[],
     newChildren: [] as { name: string; icon: string }[],
   });
-  const seed = seedValues(existing);
+  const seed = useMemo(() => seedValues(existing), [existing, categories, categoryId]);
 
   const [name, setName] = useState(seed.name);
   const [bucket, setBucket] = useState<Bucket>(seed.bucket);
@@ -62,9 +62,8 @@ export default function CategoryEdit() {
   const justSeeded = useRef(false);
   useEffect(() => {
     if (!existing) return;
-    const values = seedValues(existing);
-    setName(values.name); setBucket(values.bucket); setIcon(values.icon); setTransfer(values.transfer);
-    setParent(values.parent);
+    setName(seed.name); setBucket(seed.bucket); setIcon(seed.icon); setTransfer(seed.transfer);
+    setParent(seed.parent);
     justSeeded.current = true;
   }, [existing]);
 
@@ -91,10 +90,12 @@ export default function CategoryEdit() {
   // This category's own level, so a NEW leaf sub (level self+1) can't be offered past the cap.
   // One shared helper with eligibleChildren so the depth rule can't drift (WHIT-237).
   const canAddNewChild = categoryDepth(categories, parent) < MAX_CATEGORY_DEPTH;
+  const eligibleChildIds = (underParent: string | null, inBucket: Bucket) =>
+    new Set(eligibleChildren(categories, categoryId ?? null, underParent, inBucket).map((c) => c.id));
   // Drop any attach pick that stops being eligible when the bucket/parent changes (mirrors the
   // parent picker's live re-filter). New children inherit the parent's bucket, so they stay.
   useEffect(() => {
-    const okIds = new Set(eligibleChildren(categories, categoryId ?? null, parent, bucket).map((c) => c.id));
+    const okIds = eligibleChildIds(parent, bucket);
     // Return the SAME array when nothing is dropped — `filter` always allocates a fresh array,
     // and setting a new reference here would re-render → re-run this effect → loop forever if
     // `categories` identity is unstable (WHIT-244). Only change state when picks actually go.
@@ -109,7 +110,7 @@ export default function CategoryEdit() {
   const [bucketNotice, setBucketNotice] = useState(false);
   const changeBucket = (next: Bucket) => {
     const nextParent = eligibleParent(parent, next);
-    const okIds = new Set(eligibleChildren(categories, categoryId ?? null, nextParent, next).map((c) => c.id));
+    const okIds = eligibleChildIds(nextParent, next);
     setBucketNotice(nextParent !== parent || attachIds.some((id) => !okIds.has(id)));
     setBucket(next);
   };
@@ -121,7 +122,7 @@ export default function CategoryEdit() {
   const editingUnloaded = !!categoryId && !existing;
   const canSave = name.trim().length > 0 && !submitting && !editingUnloaded;
   const current = { name, bucket, icon, parent, transfer, attachIds, newChildren };
-  const allowLeave = useDiscardChangesGuard(!editingUnloaded && !sameFormValues(current, seed));
+  const allowLeave = useDiscardChangesGuard(current, seed, !editingUnloaded);
 
   // WHIT-241: guard the whole save against a same-frame double-tap (the visible `submitting`
   // flag only blocks from the NEXT render, so two taps in one frame would both create/save).

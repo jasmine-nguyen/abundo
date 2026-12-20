@@ -98,9 +98,7 @@ export function GoalProgress({ goal, view, onPastDue, hideMilestoneCount = false
       )}
 
       {amount && (
-        <View style={styles.meta}>
-          <Text testID={`goal-amount-${goal.id}`} style={styles.amount}>{amount}</Text>
-        </View>
+        <Text testID={`goal-amount-${goal.id}`} style={styles.amount}>{amount}</Text>
       )}
 
       {/* WHIT-486: the milestone line travels with the dots — both show only when the bar has a scale to
@@ -163,8 +161,7 @@ const styles = StyleSheet.create({
   name: { fontFamily: FONT.body, fontSize: 15.5, fontWeight: '700', color: C.textBright, letterSpacing: -0.2 },
   sub: { fontFamily: FONT.body, fontSize: 12.5, color: C.textDim, marginTop: 2 },
   pct: { fontFamily: FONT.display, fontSize: 18, fontWeight: '800', color: C.text, letterSpacing: -0.5 },
-  meta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  amount: { fontFamily: FONT.display, fontSize: 13, fontWeight: '700', color: C.textMid, letterSpacing: -0.2 },
+  amount: { fontFamily: FONT.display, fontSize: 13, fontWeight: '700', color: C.textMid, letterSpacing: -0.2, marginTop: 10 },
   pace: { fontWeight: '700' },
   checkpoints: { fontFamily: FONT.body, fontSize: 11.5, fontWeight: '600', color: C.textDim, marginTop: 8 },
   foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 11 },

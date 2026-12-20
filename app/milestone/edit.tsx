@@ -12,7 +12,7 @@ import { usePageSidePadding } from '../../src/hooks/useHeaderSidePadding';
 import { NativeDateField } from '../../src/components/NativeDateField';
 import { MoneyField } from '../../src/components/MoneyField';
 import { useInFlightGuard } from '../../src/hooks/useInFlightGuard';
-import { useDiscardChangesGuard, sameFormValues } from '../../src/hooks/useDiscardChangesGuard';
+import { useDiscardChangesGuard } from '../../src/hooks/useDiscardChangesGuard';
 import { parseAmount, numText } from '../../src/numutil';
 import { MILESTONES, milestonesOrderingError, milestoneOutOfOrderRows } from '../../src/milestones';
 import type { MilestoneRecord } from '../../src/api';
@@ -68,7 +68,7 @@ export default function MilestoneEdit() {
   // Once the query resolves to [] (new user → whatever they build, or the opt-in template, is the
   // intended save) or real rows, save unlocks.
   const unloaded = saved === undefined;
-  const allowLeave = useDiscardChangesGuard(!unloaded && !sameFormValues(rows, seed));
+  const allowLeave = useDiscardChangesGuard(rows, seed, !unloaded);
 
   const records = toRecords(rows);
   const outOfOrder = milestoneOutOfOrderRows(records);

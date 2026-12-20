@@ -13,7 +13,7 @@ import { NativeDateField } from '../components/NativeDateField';
 import { MoneyField } from '../components/MoneyField';
 import { parseAmount, numText } from '../numutil';
 import { useInFlightGuard } from '../hooks/useInFlightGuard';
-import { useDiscardChangesGuard, sameFormValues } from '../hooks/useDiscardChangesGuard';
+import { useDiscardChangesGuard } from '../hooks/useDiscardChangesGuard';
 import { LOANFACTS_FIELD_MAX } from '../loanLimits';
 import type { LoanFacts, LoanFactsInput } from '../api';
 
@@ -113,7 +113,7 @@ function LoanForm({ facts: f, lastRepayment, scrollProps, onClose }: {
   const runSave = useInFlightGuard();
   // In the Settings pane there's no Back to guard: leaving it is picking another row.
   const current = { original, homeValue, lvr, ratePct, baseRepay, extra, payoffGoalDate, depositTarget };
-  const allowLeave = useDiscardChangesGuard(!onClose && !sameFormValues(current, seed));
+  const allowLeave = useDiscardChangesGuard(current, seed, !onClose);
 
   // The payoff date can't be in the past; midnight so the seed has no time-of-day.
   const payoffMinDate = new Date();
