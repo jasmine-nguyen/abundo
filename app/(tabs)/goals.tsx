@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { useRouter, useFocusEffect, useIsFocused } from 'expo-router';
 import { C, FONT, fmt, fmtShort, tint, PRESSED } from '../../src/theme';
@@ -114,17 +114,14 @@ export default function Goals() {
   const pane = useOpenDetail(goalPaneHref);
   const paneId = pane.selected;
   const mortgageSelected = paneId === MORTGAGE_PANE;
-  // Wide screen: show the first goal beside the list rather than an empty "Select a goal" pane.
+  // Wide screen with nothing picked: show the first goal rather than an empty pane. Shown, not
+  // opened, so folding the phone doesn't push its page.
   const wide = useWideLayout();
-  const firstGoalId = goalViews[0]?.goal.id;
-  const openPane = pane.open;
-  useEffect(() => {
-    if (wide && paneId === undefined && firstGoalId) openPane(firstGoalId);
-  }, [wide, paneId, firstGoalId, openPane]);
+  const shownId = paneId ?? (wide ? goalViews[0]?.goal.id : undefined);
 
   let detail = null;
   if (mortgageSelected) detail = <MortgageView embedded />;
-  else if (paneId) detail = <GoalDetailView id={paneId} onClose={pane.close} />;
+  else if (shownId) detail = <GoalDetailView id={shownId} onClose={pane.close} />;
 
   const list = (
     <ScrollChromeHeader
@@ -216,7 +213,7 @@ export default function Goals() {
           ) : (
             goalViews.map(({ goal, view: v }) => {
               const editGoal = () => router.push(`/goal/edit?id=${encodeURIComponent(goal.id)}`);
-              const selected = pane.selected === goal.id;
+              const selected = shownId === goal.id;
               return (
                 <Pressable
                   key={goal.id}

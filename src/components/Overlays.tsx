@@ -885,7 +885,7 @@ function GoalBalanceSheet() {
 // session-epoch bail every other awaited call gets, and keeps the `../context` mock seam the
 // screen tests use.
 const SWEEP: FilingTarget = { kind: 'sweep' };
-const PARTLY_FILED = 'Some charges were filed. Open this again to finish.';
+const PARTLY_FILED = 'Some charges may have been filed.';
 
 type ApplyRulesPhase = 'loading' | 'preview' | 'applying' | 'done' | 'stuck' | 'previewFailed' | 'writeFailed';
 
@@ -991,7 +991,7 @@ function ApplyRulesSheet() {
     return (
       <SheetMessage
         title="Couldn't finish"
-        body={PARTLY_FILED}
+        body={`${PARTLY_FILED} Open this again to finish.`}
       >
         <SheetButton testID="apply-rules-cancel" label="Close" onPress={close} />
       </SheetMessage>
@@ -1185,7 +1185,7 @@ function ApplyRulesJobView({ job, stalled, onRetry, onClose }: { job: ApplyRules
           {job.error === 'expired'
             ? 'This run timed out before it finished. '
             : 'Something interrupted the run. '}
-          {PARTLY_FILED}
+          {`${PARTLY_FILED} Try again to finish.`}
         </>
       }
     >
@@ -1489,7 +1489,7 @@ function FileByShopConfirmSheet() {
           return (
             <SheetMessage
               title="Couldn't finish"
-              body={PARTLY_FILED}
+              body={`${PARTLY_FILED} Open this again to finish.`}
             >
               <SheetButton testID="file-by-shop-confirm-close" label="Back to shops" onPress={backToShops} />
             </SheetMessage>
@@ -1647,7 +1647,7 @@ function AddRuleConfirmSheet() {
           return (
             <SheetMessage
               title="Couldn't finish"
-              body={PARTLY_FILED}
+              body={`${PARTLY_FILED} Check Rules to see if it was added.`}
             >
               <SheetButton primary testID="add-rule-confirm-close" label="Done" onPress={() => setSheet(null)} />
             </SheetMessage>

@@ -133,4 +133,16 @@ describe('wide screen', () => {
     expect(goalDetailShown()).toBe(false);
     expect(screen.queryByTestId('repayment-landed')).toBeNull();
   });
+
+  it('shows the first goal beside the list before any tap, and folding then opens no page', async () => {
+    const view = await renderWithApp(<Goals />);
+    await waitFor(() => expect(goalDetailShown()).toBe(true));
+    expect(goalCard().props.accessibilityState).toEqual(expect.objectContaining({ selected: true }));
+
+    mockWide = false;
+    await refreshInAct(() => view.rerender(<WithApp><Goals /></WithApp>));
+
+    expect(routerSpies.push).not.toHaveBeenCalled();
+    expect(goalDetailShown()).toBe(false);
+  });
 });

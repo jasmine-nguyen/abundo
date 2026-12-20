@@ -217,7 +217,7 @@ it('says the outcome is uncertain when the write fails', async () => {
   await startTaps(screen.getByTestId('apply-rules-apply'));
 
   expect(screen.getByText("Couldn't finish")).toBeTruthy();
-  expect(screen.getByText(/Some charges were filed/)).toBeTruthy();
+  expect(screen.getByText(/Some charges may have been filed/)).toBeTruthy();
   expect(screen.queryByText(/pull down/i)).toBeNull();
   expect(fns.setSheet).not.toHaveBeenCalledWith(null);  // she reads it before it closes
 });
