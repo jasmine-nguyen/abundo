@@ -18,7 +18,9 @@ export function GoalHead({ goal, view, chevron }: { goal: GoalRecord; view: Bala
         <Text style={styles.name} numberOfLines={1}>{goal.name}</Text>
         <Text style={styles.sub}>
           {/* WHIT-812: non-breaking spaces keep "by Jun 2029" on one line. */}
-          {goal.direction === 'grow' ? 'Saving toward' : 'Paying down'} {fmt(goal.target_amount)} · {`by ${formatMonthYear(goal.target_date).replace(' ', ' ')}`}
+          {/* With a bar, the "$X of $Y" line under it already shows the target. */}
+          {pct == null && <>{goal.direction === 'grow' ? 'Saving toward' : 'Paying down'} {fmt(goal.target_amount)} · </>}
+          {`by ${formatMonthYear(goal.target_date).replace(' ', ' ')}`}
         </Text>
       </View>
       {pct != null && <Text style={styles.pct}>{pct}%</Text>}

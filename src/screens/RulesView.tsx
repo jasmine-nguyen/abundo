@@ -134,7 +134,7 @@ export function RulesView({ onClose }: { onClose?: () => void }) {
       {item.isNew && <Text style={styles.newBadge}>NEW</Text>}
       <Pressable testID={`delete-rule-${item.id}`} onPress={() => confirmDelete(
         'Delete this rule?',
-        "Transactions it filed will lose this category: your other rules may re-file them, or they'll be Uncategorized. This can't be undone.",
+        "Its transactions may become Uncategorized. Can't be undone.",
         () => s.deleteRule(item.id),
       )} style={styles.trash}>
         <Glyph name="trash" size={18} color={C.textFaint} />

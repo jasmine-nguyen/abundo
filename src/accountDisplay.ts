@@ -47,7 +47,7 @@ export function balanceDisplay(amount: number): { text: string; color: string; o
 }
 
 export function accountSubtitle({ summary, bal, loanLine }: { summary: AccountSummary; bal?: AccountBalance; loanLine: string | null }): string {
-  if (isHomeLoanAccount(bal)) return loanLine ?? 'Home loan · payoff inside';
+  if (isHomeLoanAccount(bal)) return loanLine ?? 'Home loan';
   const credit = availableCredit(bal);
   if (credit !== null) return `${fmt(credit)} available`;
   if (!summary.lastSpendDate) return 'No recent spending';

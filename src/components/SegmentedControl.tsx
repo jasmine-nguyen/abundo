@@ -35,7 +35,7 @@ export function SegmentedControl<T extends string | number>({ options, value, on
             style={({ pressed }) => [styles.segment, active && { backgroundColor: option.activeTint }, pressed && PRESSED]}
           >
             <Text style={[styles.segmentText, active && { color: option.activeTextColor, fontWeight: '700' }]}>{option.label}</Text>
-            {option.badge !== undefined && (
+            {!!option.badge && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{option.badge}</Text>
               </View>

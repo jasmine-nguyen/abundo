@@ -39,14 +39,19 @@ describe('SegmentedControl', () => {
 // WHIT-846: the optional count bubble the Transactions tabs use.
 describe('SegmentedControl count bubble and equal widths', () => {
   // The stray `flex` is a leftover per-option width: the control must ignore it (ABU-105).
-  const BADGED = [{ ...STR_OPTIONS[0], flex: 1.45, badge: 0 }, STR_OPTIONS[1]];
+  const BADGED = [{ ...STR_OPTIONS[0], flex: 1.45, badge: 3 }, STR_OPTIONS[1]];
 
-  // [A2] a rose bubble, the same whether its segment is selected or not; a zero count still shows.
+  // [A2] a rose bubble, the same whether its segment is selected or not; a zero count hides.
   it.each(['spending', 'earning'] as const)('the bubble is rose with %s selected', async (value) => {
     await render(<SegmentedControl value={value} onChange={jest.fn()} options={BADGED} />);
-    const count = within(screen.getByTestId('seg-spending')).getByText('0');
+    const count = within(screen.getByTestId('seg-spending')).getByText('3');
     expect(styleOf(count)).toMatchObject({ color: C.badBright, fontWeight: '700' });
     expect(styleOf(count.parent!).backgroundColor).toBe(tint(C.bad, 0.2));
+  });
+
+  it('draws no bubble for a zero count', async () => {
+    await render(<SegmentedControl value="earning" onChange={jest.fn()} options={[{ ...STR_OPTIONS[0], badge: 0 }, STR_OPTIONS[1]]} />);
+    expect(within(screen.getByTestId('seg-spending')).queryAllByText(/\d/)).toHaveLength(0);
   });
 
   // [A3] no badge → no bubble.

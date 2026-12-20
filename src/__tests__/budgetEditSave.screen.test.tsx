@@ -143,7 +143,7 @@ describe('budgetEditIncome (folded)', () => {
       await renderWithQueries(<BudgetEdit />);
 
       expect(screen.getByText('Nest Egg')).toBeTruthy();                              // category header still shown
-      expect(screen.getByText(/Savings categories can't be budgeted/)).toBeTruthy();  // the note
+      expect(screen.getByText(/Savings categories track goals, not budgets/)).toBeTruthy();  // the note
       expect(screen.queryByText(/BUDGET$/)).toBeNull();                                // no amount field
     });
   });

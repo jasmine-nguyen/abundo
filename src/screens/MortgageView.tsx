@@ -103,22 +103,22 @@ export function MortgageView({ embedded = false }: { embedded?: boolean }) {
             // WHIT-819: facts still loading — a quiet placeholder, no set-up copy. WHIT-821: when
             // not set up, also wait for the balance + repayment so "no home loan" can't flash.
             <>
-              <Text style={styles.heroEyebrow}>YOUR HOME LOAN · BALANCE OWING</Text>
+              <Text style={styles.heroEyebrow}>HOME LOAN OWING</Text>
               <Text style={[styles.heroBig, { marginTop: 6 }]} testID="hero-facts-loading">{g.balanceLabel}</Text>
             </>
           ) : noHomeLoan ? (
             <>
               <Text style={styles.heroEyebrow}>YOUR HOME LOAN</Text>
               <Text style={styles.heroSetupBody} testID="hero-no-home-loan">
-                We didn't find a home loan in your linked accounts. If you add one, it'll show up here.
+                No home loan found in your accounts.
               </Text>
             </>
           ) : !g.factsReady ? (
             <>
-              <Text style={styles.heroEyebrow}>YOUR HOME LOAN · BALANCE OWING</Text>
+              <Text style={styles.heroEyebrow}>HOME LOAN OWING</Text>
               <Text style={[styles.heroBig, { marginTop: 6 }]}>{g.balanceLabel}</Text>
               <Text style={styles.heroSetupBody}>
-                Add 6 quick facts about your loan (about a minute) to see how much you've paid down and when you'll be mortgage-free.
+                Add your loan details to see your payoff date.
               </Text>
               <Pressable onPress={() => router.push('/loan')} style={styles.heroSetupBtn} accessibilityRole="button">
                 <Text style={styles.heroSetupBtnText}>Set up loan details →</Text>
@@ -130,15 +130,15 @@ export function MortgageView({ embedded = false }: { embedded?: boolean }) {
             // it). Show the real balance owing with an honest "you're at the start" line, never the
             // incoherent "$1 paid / 0% gone" payoff block the un-gated hero used to render.
             <>
-              <Text style={styles.heroEyebrow}>YOUR HOME LOAN · BALANCE OWING</Text>
+              <Text style={styles.heroEyebrow}>HOME LOAN OWING</Text>
               <Text style={[styles.heroBig, { marginTop: 6 }]}>{g.balanceLabel}</Text>
-              <Text style={styles.heroSetupBody}>You're at the start — your payoff progress will show here as you pay it down.</Text>
+              <Text style={styles.heroSetupBody}>Progress shows as you pay it down.</Text>
             </>
           ) : (
             // Facts are set, but the live balance hasn't loaded yet — don't imply
             // "set up needed"; just wait on the balance.
             <>
-              <Text style={styles.heroEyebrow}>YOUR HOME LOAN · BALANCE OWING</Text>
+              <Text style={styles.heroEyebrow}>HOME LOAN OWING</Text>
               <Text style={[styles.heroBig, { marginTop: 6 }]}>{g.balanceLabel}</Text>
               <Text style={styles.heroSetupBody}>We'll show your payoff progress once your balance loads.</Text>
             </>
@@ -190,7 +190,7 @@ export function MortgageView({ embedded = false }: { embedded?: boolean }) {
               // date is unrealistic, in place of the generic "increase your repayment" line.
               tooSoonHint
             ) : (
-              <Text style={styles.miniSub}>Your repayment only just covers the interest. Raising it, even a little, starts paying it off.</Text>
+              <Text style={styles.miniSub}>You're only covering interest. Pay a bit more to cut the balance.</Text>
             )}
           </View>
         )}
@@ -209,7 +209,7 @@ export function MortgageView({ embedded = false }: { embedded?: boolean }) {
                 <Glyph name="plus" size={16} color={C.accentSoft} />
               </View>
               <Text style={styles.cardBody}>
-                Add your own targets to track your progress to a paid-off home →
+                Add balance targets →
               </Text>
             </>
           ) : (
@@ -309,14 +309,14 @@ export function MortgageView({ embedded = false }: { embedded?: boolean }) {
                   <Text style={[styles.cardTitle, { color: C.purpleSoft, fontSize: 12.5 }]}>{fmt(g.usableEquity)} unlocked</Text>
                   <Text style={styles.cardHint}>of {fmt(g.depositTarget)} needed</Text>
                 </View>
-                <EquityBody>Keep chipping away — the more principal you clear, the more equity you can put toward your next place.</EquityBody>
+                <EquityBody>Pay down more to unlock more.</EquityBody>
               </>
             ) : (
               // Equity known, but no deposit target yet — show the real figure, never a
               // fabricated denominator; nudge the user to set their target.
               <>
                 <Text style={[styles.cardTitle, { color: C.purpleSoft, fontSize: 12.5 }]}>{fmt(g.usableEquity)} unlocked</Text>
-                <EquityBody>Set your deposit target and we'll track how close this gets you to your next place.</EquityBody>
+                <EquityBody>Set a deposit target to track it.</EquityBody>
                 <EquityCta label="Set deposit target →" />
               </>
             )
@@ -350,7 +350,7 @@ function RepaymentRow({ found = false, title, subtitle, announce = false, right 
 function HeroRetry({ text, label, testID, onRetry }: { text: string; label: string; testID: string; onRetry: () => void }) {
   return (
     <>
-      <Text style={styles.heroEyebrow}>YOUR HOME LOAN · BALANCE OWING</Text>
+      <Text style={styles.heroEyebrow}>HOME LOAN OWING</Text>
       <Text style={[styles.heroSetupBody, { marginTop: 6 }]} accessibilityLiveRegion="polite">{text}</Text>
       <RetryButton onPress={() => onRetry()} label={label} testID={testID} style={styles.heroSetupBtn} textStyle={styles.heroSetupBtnText} />
     </>
