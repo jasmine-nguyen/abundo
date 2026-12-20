@@ -6,8 +6,9 @@
 // Covers applyCategory (one + all), saveBudget, saveCategory (create + edit),
 // deleteCategory, saveLoanFacts — success and failure/rollback.
 import { it, expect, jest, beforeEach, afterEach } from '@jest/globals';
-import { renderHook, act } from '@testing-library/react-native';
+import { renderHook, act, waitFor } from '@testing-library/react-native';
 import { useAppContext } from '../context';
+import { useRulesQuery } from '../queries';
 import type { LoanFacts } from '../context';
 import type { Transaction, Category } from '../types';
 import type { Rule } from '../model';
@@ -18,7 +19,7 @@ import { GROCERIES } from './support/categories';
 import { DELETE_DINING, DELETE_GROCERIES } from './support/deleteCategorySeed';
 import { invalidatedKeys } from './support/queryClient';
 import { colesTxn } from './factory';
-import { appProviderWrapper as wrapper } from './support/renderWithApp';
+import { appProviderWrapper as wrapper, queriesAppWrapper } from './support/renderWithApp';
 
 // The writers guard the load-error banner on auth (retired), but auth still gates
 // nothing in these direct-action tests; pin 'authed' for parity with the app.
@@ -654,4 +655,30 @@ it('saveLoanFacts rolls the cache back + toasts on failure', async () => {
   // Rolled back to the pre-save (unset) cache; the user is told.
   expect(loanFacts()?.homeValue).toBeNull();
   expect(result.current.toast).toBe('Could not save loan details. Please try again.');
+});
+
+// --- ABU-35: an instant edit outlives an older refresh that lands after it ----------------------
+
+it('updateRule keeps the edited rule when an older rules refresh lands after the edit', async () => {
+  server.seed('/rules', [{ id: 'r1', value: 'OLD', category_id: 'groceries', field: 'description', operator: 'contains' }]);
+  queryClient.setQueryData(['categories'], [{ ...CAT }]);
+  const { result } = await renderHook(() => ({ app: useAppContext(), rules: useRulesQuery(true) }), { wrapper: queriesAppWrapper });
+  await waitFor(() => expect(result.current.rules.data?.[0]?.pattern).toBe('OLD'));
+
+  // A background refresh of the rules starts, and its pre-edit reply is slow.
+  const refresh = server.hold('/rules');
+  await act(() => { void queryClient.invalidateQueries({ queryKey: ['rules'] }); });
+  const save = server.hold('/rules/r1');
+  let pending!: Promise<void>;
+  await act(() => { pending = result.current.app.updateRule('r1', 'NEW', 'groceries'); });
+  expect(rules()[0].pattern).toBe('NEW');
+
+  await act(async () => { refresh.release(); });
+  await waitFor(() => expect(queryClient.isFetching({ queryKey: ['rules'] })).toBe(0));
+
+  expect(rules()[0].pattern).toBe('NEW');
+  await act(async () => {
+    save.release();
+    await pending;
+  });
 });

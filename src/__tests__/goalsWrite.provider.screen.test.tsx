@@ -6,14 +6,15 @@
 // if the hub had loaded) so the writers' `prev` is defined. expo-crypto is auto-mocked
 // (__mocks__/expo-crypto.js) so the minted id is deterministic.
 import { it, expect, jest, beforeEach, afterEach } from '@jest/globals';
-import { renderHook, act } from '@testing-library/react-native';
+import { renderHook, act, waitFor } from '@testing-library/react-native';
 import * as Crypto from 'expo-crypto';
 import { useAppContext } from '../context';
+import { useGoalsQuery } from '../queries';
 import type { GoalRecord, GoalWriteBody } from '../api';
 import { queryClient } from '../queryClient';
 import { installFakeServer } from './support/fakeServer';
 import { refreshInAct } from './support/renderWithQueries';
-import { appProviderWrapper as wrapper } from './support/renderWithApp';
+import { appProviderWrapper as wrapper, queriesAppWrapper } from './support/renderWithApp';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
 
@@ -191,6 +192,28 @@ it('saveGoal(null) into an EMPTY/undefined cache seeds a one-item list (prev ?? 
   expect(goals).toHaveLength(1);
   expect(goals[0]).toMatchObject({ ...NEW_BODY });
   expect(goals[0].id).toMatch(/^test-uuid-/);
+});
+
+// ABU-35: a create during the hub's FIRST load seeds the list, but must not stop that load.
+it('a create while the goals first load is in flight still shows the server goals once it lands', async () => {
+  server.seed('/goals', [GOAL_G1]);
+  const firstLoad = server.hold('/goals');
+  const save = server.hold('/goals/new-goal');
+  mintNextGoalId('new-goal');
+  const { result } = await renderHook(
+    () => ({ app: useAppContext(), goals: useGoalsQuery(true) }),
+    { wrapper: queriesAppWrapper },
+  );
+  let pending!: Promise<boolean>;
+  await act(() => { pending = result.current.app.saveGoal(null, NEW_BODY); });
+  expect(cacheGoals()?.map((g) => g.id)).toEqual(['new-goal']);
+
+  await act(async () => { firstLoad.release(); });
+  await waitFor(() => expect(result.current.goals.data?.map((g) => g.id)).toEqual(['g1']));
+  await act(async () => {
+    save.release();
+    await pending;
+  });
 });
 
 // [G2] on success the optimistic row is SWAPPED for the server's row (same id) — not left beside it.

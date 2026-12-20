@@ -5,8 +5,8 @@
 // request code (src/api.ts) against the fake server, so whole-batch errors, the server-minted rule
 // id and an encoded id are reachable too.
 import { it, expect, jest, beforeEach, afterEach } from '@jest/globals';
-import { renderHook, act } from '@testing-library/react-native';
-import type { InfiniteData, QueryKey } from '@tanstack/react-query';
+import { renderHook, act, waitFor } from '@testing-library/react-native';
+import { focusManager, type InfiniteData, type QueryKey } from '@tanstack/react-query';
 import { useAppContext } from '../context';
 import type { Transaction } from '../types';
 import type { TransactionFeedPage, TransactionSearchResult } from '../api';
@@ -14,9 +14,10 @@ import { queryClient } from '../queryClient';
 import { findTransaction } from '../transactionCache';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
-import { installFakeServer } from './support/fakeServer';
+import { installFakeServer, seedFeedPage } from './support/fakeServer';
 import { DELETE_DINING, DELETE_GROCERIES, tx, page } from './support/deleteCategorySeed';
-import { appProviderWrapper as wrapper } from './support/renderWithApp';
+import { appProviderWrapper as wrapper, queriesAppWrapper } from './support/renderWithApp';
+import { useBudgetTransactionsQuery, useTransactionsFeedQuery } from '../queries';
 
 const server = installFakeServer();
 
@@ -280,6 +281,71 @@ it('applyTransactionEdit on a budget-only charge: a note edit refreshes nothing;
   await act(async () => { await result.current.applyTransactionEdit('old', { notes: 'lost' }); });
   expect(byId(listRows(BUDGET_KEY)).old.notes).toBe('after');
   expect(byId(listRows(CATEGORY_KEY)).old.notes).toBe('after');
+});
+
+it('ABU-35: a note edit on a budget charge survives an older reload of that list landing after it', async () => {
+  seedServerDerived();
+  queryClient.setQueryData(['transactions'], page([]));
+  server.seed('/budgets/dining/transactions', [tx('old', { notes: 'before' })]);
+  const { result } = await renderHook(
+    () => ({ app: useAppContext(), list: useBudgetTransactionsQuery('dining', true) }),
+    { wrapper: queriesAppWrapper },
+  );
+  await waitFor(() => expect(result.current.list.data?.[0]?.notes).toBe('before'));
+
+  // The list's reload is in flight with the pre-edit reply when the user edits the note.
+  const reload = server.hold('/budgets/dining/transactions');
+  await act(() => { void queryClient.invalidateQueries({ queryKey: BUDGET_KEY }); });
+  const save = server.hold('/transactions/old');
+  let pending!: Promise<unknown>;
+  await act(() => { pending = result.current.app.applyTransactionEdit('old', { notes: 'after' }); });
+  expect(byId(listRows(BUDGET_KEY)).old.notes).toBe('after');
+
+  await act(async () => { reload.release(); });
+  await waitFor(() => expect(queryClient.isFetching({ queryKey: BUDGET_KEY })).toBe(0));
+
+  expect(byId(listRows(BUDGET_KEY)).old.notes).toBe('after');
+  await act(async () => {
+    save.release();
+    await pending;
+  });
+
+  // The stopped reload isn't lost: the next focus re-check fetches the list again.
+  server.seed('/budgets/dining/transactions', [tx('old', { notes: 'after' }), tx('new')]);
+  await act(async () => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  await waitFor(() => expect(listIds(BUDGET_KEY)).toEqual(['old', 'new']));
+});
+
+it('ABU-35: a note edit during Load More keeps the edit, and Load More still fetches the next page', async () => {
+  seedServerDerived();
+  seedFeedPage(server, '/transactions/feed', [tx('old', { notes: 'before' })], 'c1');
+  const { result } = await renderHook(
+    () => ({ app: useAppContext(), feed: useTransactionsFeedQuery(true) }),
+    { wrapper: queriesAppWrapper },
+  );
+  await waitFor(() => expect(result.current.feed.hasNextPage).toBe(true));
+
+  const nextPage = server.hold('/transactions/feed');
+  await act(() => { void result.current.feed.fetchNextPage(); });
+  const save = server.hold('/transactions/old');
+  let pending!: Promise<unknown>;
+  await act(() => { pending = result.current.app.applyTransactionEdit('old', { notes: 'after' }); });
+  await act(async () => { nextPage.release(); });
+  await waitFor(() => expect(result.current.feed.isFetchingNextPage).toBe(false));
+
+  expect(feedRows('transactions')?.map((t) => t.notes)).toEqual(['after']);
+  expect(result.current.feed.hasNextPage).toBe(true);
+  await act(async () => {
+    save.release();
+    await pending;
+  });
+
+  seedFeedPage(server, '/transactions/feed', [tx('older')]);
+  await act(() => { void result.current.feed.fetchNextPage(); });
+  await waitFor(() => expect(feedRows('transactions')?.map((t) => t.transaction_id)).toEqual(['old', 'older']));
 });
 
 it('an edit on an id with a slash is sent as one encoded path segment and lands', async () => {

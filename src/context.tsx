@@ -20,7 +20,7 @@ import { loanFactsReady, toCategory, toRule, EMPTY_LOAN_FACTS, UNCATEGORIZED_KEY
 import { paydaysPerYear, elapsedFrac, cycleIndex } from './payCycle';
 import { contributesToBudget, pacePct, paceTarget, paceWarning, paidInOneGo } from './budgetMath';
 import { breakdownKey, budgetsKey, categoriesKey, filingSuggestionsKey, goalsKey, loanFactsKey, milestonesKey, payCycleKey, rulesKey, transactionsSearchKey } from './queryKeys';
-import { queryClient } from './queryClient';
+import { queryClient, writeEdit } from './queryClient';
 import { readTransactionCopies, findTransaction, patchAllCopies, removeFromAllCopies, optimisticRefile, refreshAfter } from './transactionCache';
 import { runOptimisticSave, type SaveSteps } from './optimisticSave';
 import { useFilingRun, type FilingResult, type FilingTarget, type FilingWhen } from './filingRun';
@@ -571,7 +571,7 @@ function stripBudgetId(snapshots: [QueryKey, Record<string, BudgetRollup> | unde
   snapshots.forEach(([key, data]) => {
     if (!data || !(id in data)) return;
     const { [id]: _removed, ...rest } = data;
-    queryClient.setQueryData<Record<string, BudgetRollup>>(key, rest);
+    writeEdit<Record<string, BudgetRollup>>(key, rest);
   });
 }
 
@@ -581,8 +581,8 @@ function wholeObjectSave<T>(key: QueryKey, next: T, empty: T, send: () => Promis
   const prev = queryClient.getQueryData<T>(key) ?? empty;
   return {
     apply: () => {
-      queryClient.setQueryData(key, next);
-      return () => queryClient.setQueryData(key, prev);
+      writeEdit(key, next);
+      return () => writeEdit(key, prev);
     },
     send,
     onSaved: () => {
@@ -605,8 +605,8 @@ function listRemoval<T extends { id: string }>(key: QueryKey, id: string): NonNu
   const removed = current[index];
   const successorIds = current.slice(index + 1).map((row) => row.id);
   return () => {
-    queryClient.setQueryData<T[]>(key, (prev) => (prev ? prev.filter((row) => row.id !== id) : prev));
-    return () => queryClient.setQueryData<T[]>(key, (prev) => (prev ? reinsertBefore(prev, removed, successorIds) : prev));
+    writeEdit<T[]>(key, (prev) => (prev ? prev.filter((row) => row.id !== id) : prev));
+    return () => writeEdit<T[]>(key, (prev) => (prev ? reinsertBefore(prev, removed, successorIds) : prev));
   };
 }
 
@@ -663,7 +663,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // would reset to false. Guards an evicted/absent cache (gcTime is finite): when the
   // Rules screen was never opened there's nothing to patch, and opening it fetches fresh.
   const patchRules = useCallback((fn: (prev: Rule[]) => Rule[]) => {
-    queryClient.setQueryData<Rule[]>(rulesKey, (prev) => (prev ? fn(prev) : prev));
+    writeEdit<Rule[]>(rulesKey, (prev) => (prev ? fn(prev) : prev));
   }, []);
 
 	// WHIT-268: bumped once per sign-out (the anon subscription below). An async AI
@@ -772,8 +772,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // re-seated nor toasted into the next session.
       return runSave({
         apply: () => {
-          queryClient.setQueryData(payCycleKey, optimistic);
-          return () => queryClient.setQueryData(payCycleKey, prev);
+          writeEdit(payCycleKey, optimistic);
+          return () => writeEdit(payCycleKey, prev);
         },
         send: () => apiSetPayCycle(optimistic),
         onSaved: () => {
@@ -1215,7 +1215,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           // Snapshot every ['budgets'] entry so a failure can restore exactly what was there.
           const snapshots = queryClient.getQueriesData<Record<string, BudgetRollup>>({ queryKey: budgetsKey });
           stripBudgetId(snapshots, categoryId);
-          return () => snapshots.forEach(([key, data]) => queryClient.setQueryData(key, data));
+          return () => snapshots.forEach(([key, data]) => writeEdit(key, data));
         },
         send: () => apiDeleteBudget(categoryId),
         onSaved: () => {
@@ -1252,7 +1252,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return runSave({
         send: async () => toCategory(await createCategory(input)),
         onSaved: (created) => {
-          queryClient.setQueryData<Category[]>(categoriesKey, (prev) => (prev ? [...prev, created] : prev));
+          writeEdit<Category[]>(categoriesKey, (prev) => (prev ? [...prev, created] : prev));
           queryClient.invalidateQueries({ queryKey: categoriesKey });
           if (!opts?.silent) showToast('Category created.');
           return created;
@@ -1289,7 +1289,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const previousName = previous?.name;
           const previousTransfer = previous?.transfer === true;
           const saved = toCategory(updated);
-          queryClient.setQueryData<Category[]>(categoriesKey, (prev) => (prev ? prev.map((c) => (c.id === editId ? saved : c)) : prev));
+          writeEdit<Category[]>(categoriesKey, (prev) => (prev ? prev.map((c) => (c.id === editId ? saved : c)) : prev));
           // WHIT-203: the setQueryData shows the change instantly on the migrated screens /
           // pickers; the invalidate then reconciles with the server.
           queryClient.invalidateQueries({ queryKey: categoriesKey });
@@ -1334,14 +1334,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           .filter((t) => t.category === id)
           .map((t) => t.transaction_id),
       );
-      queryClient.setQueryData<Category[]>(categoriesKey, (prev) => prev?.filter((c) => c.id !== id));
+      writeEdit<Category[]>(categoriesKey, (prev) => prev?.filter((c) => c.id !== id));
       stripBudgetId(budgetSnapshots, id);
       patchRules((prev) => prev.filter((r) => r.categoryId !== id));
       patchAllCopies((t) => (t.category === id ? { ...t, category: null } : t));
       return () => {
-        queryClient.setQueryData(categoriesKey, categoriesBefore);
-        queryClient.setQueryData(rulesKey, rulesBefore);
-        budgetSnapshots.forEach(([key, data]) => queryClient.setQueryData(key, data));
+        writeEdit(categoriesKey, categoriesBefore);
+        writeEdit(rulesKey, rulesBefore);
+        budgetSnapshots.forEach(([key, data]) => writeEdit(key, data));
         patchAllCopies((t) => (unfiledIds.has(t.transaction_id) ? { ...t, category: id } : t));
       };
     },
@@ -1482,14 +1482,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return runSave({
       apply: () => {
         // Upsert into the cache: replace the id in place if present, else append.
-        queryClient.setQueryData<GoalRecord[]>(goalsKey, (prev) => {
+        writeEdit<GoalRecord[]>(goalsKey, (prev) => {
           const list = prev ?? [];
           const at = list.findIndex((g) => g.id === id);
           if (at >= 0) { const next = [...list]; next[at] = optimistic; return next; }
           return [...list, optimistic];
         });
         // Roll back: restore the prior record for an edit, or drop the appended one for a create.
-        return () => queryClient.setQueryData<GoalRecord[]>(goalsKey, (prev) => {
+        return () => writeEdit<GoalRecord[]>(goalsKey, (prev) => {
           const list = prev ?? [];
           return before ? list.map((g) => (g.id === id ? before : g)) : list.filter((g) => g.id !== id);
         });
@@ -1497,7 +1497,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       send: () => apiSaveGoal(id, { ...body, checkpoints }),
       onSaved: (saved) => {
         // Swap the optimistic row for the server's authoritative one (same id).
-        queryClient.setQueryData<GoalRecord[]>(goalsKey, (prev) =>
+        writeEdit<GoalRecord[]>(goalsKey, (prev) =>
           (prev ?? []).map((g) => (g.id === id ? saved : g)));
         return true;
       },
