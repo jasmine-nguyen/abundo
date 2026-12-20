@@ -6,11 +6,12 @@
 // (WHIT-309's clamp). ../context is partially mocked only for the rows' useAppContext.
 import { it, expect, jest, beforeEach } from '@jest/globals';
 import React from 'react';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react-native';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react-native';
+import { categoriesKey } from '../queryKeys';
 import { installFakeServer } from './support/fakeServer';
 import { useTestQueryClient, renderWithQueries, refreshInAct, WithQueries } from './support/renderWithQueries';
 import { resetAuth } from './support/authMock';
-import { setParams, resetRouter, routerSpies } from './support/routerMock';
+import { setParams, resetRouter, routerSpies, fireFocus } from './support/routerMock';
 import { pullAndSettle } from './support/pull';
 import { queryClient } from '../queryClient';
 import { expectScrollEdge, hostsOfType } from './support/layout';
@@ -292,6 +293,18 @@ it.each([
   }
   await fireEvent.press(screen.getByTestId('category-edit'));
   expect(routerSpies.push.mock.calls).toEqual([pushed]);
+});
+
+// Deleting the category from Edit returns past its (now gone) spending page to the list.
+it('goes back to the list when the category was deleted from Edit', async () => {
+  setParams({ id: 'coffee', cycle: '0' });
+  server.seed('/categories/coffee/transactions', [ROW]);
+  await renderWithQueries(<CategoryDetail />);
+  await fireEvent.press(screen.getByTestId('category-edit'));
+  expect(routerSpies.back).not.toHaveBeenCalled();
+  await act(async () => { queryClient.setQueryData(categoriesKey, CATEGORIES.filter((c) => c.id !== 'coffee')); });
+  await act(async () => fireFocus());
+  expect(routerSpies.back).toHaveBeenCalled();
 });
 
 // ABU-140 [A4] (P0) Pull-to-refresh re-reads the cycle on screen and shows the fresh rows.

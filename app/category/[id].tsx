@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, FONT, fmtExact } from '../../src/theme';
 import { categoryTransactions } from '../../src/context';
@@ -47,6 +47,11 @@ export default function CategoryDetail() {
   const [cycleNum, setCycleNum] = useState(() => Math.min(1, Math.max(0, Math.floor(Number(cycle) || 0))));
   const { transactions, category, categoriesReady, isLoading, isError, refetch } = useCategoryTransactionsScreenData(id, cycleNum, range);
   const { pulling, onRefresh } = usePullToRefresh(refetch);
+  // Deleting the category from Edit pops back here; a deleted category has no page, so keep going back to the list.
+  const openedEdit = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (openedEdit.current && categoriesReady && !category(id)) router.back();
+  }, [categoriesReady, category, id, router]));
   const detail = categoryTransactions({ transactions, category }, id);
   // WHIT-366: an Income-bucket category reached from the Earned drill reads "Earned", not "Spent".
   const isIncome = category(id)?.bucket === 'Income';
@@ -61,7 +66,7 @@ export default function CategoryDetail() {
         divider={edge.scrolled}
         // Only a real category can be edited, not the "?" uncategorised bucket.
         right={category(id) && (
-          <HeaderTextButton label="Edit" testID="category-edit" onPress={() => router.push(`/category/edit?categoryId=${encodeURIComponent(id)}`)} />
+          <HeaderTextButton label="Edit" testID="category-edit" onPress={() => { openedEdit.current = true; router.push(`/category/edit?categoryId=${encodeURIComponent(id)}`); }} />
         )}
       />
       <ScrollView
