@@ -2,8 +2,8 @@
 /**
  * Merge per-shard Jest coverage and enforce the client coverage floor (WHIT-243).
  *
- * CI runs the heavy `screen` project in N shards plus the fast `logic` project, each
- * emitting an istanbul-shaped `coverage-final.json` (via `--coverageReporters=json`
+ * scripts/coverage-run-local.sh (which CI's `tests` job runs) runs the heavy `screen`
+ * project in N shards plus the fast `logic` project, each emitting an istanbul-shaped `coverage-final.json` (via `--coverageReporters=json`
  * under `coverageProvider: 'v8'`). Jest's own `coverageThreshold` can only gate a
  * SINGLE run, so it can't police a sharded total — and if it were left on, every shard
  * would self-fail against its own partial slice. So the floor lives here instead: we
@@ -12,9 +12,8 @@
  * double-counting the shared denominator that `collectCoverageFrom` forces into every
  * shard), then exit non-zero if any global metric is below the floor.
  *
- * Usage: node scripts/coverage-merge-check.js <dir>
- *   <dir> is searched RECURSIVELY for coverage-final.json, so it works on both the CI
- *   layout (one downloaded-artifact subdir per shard) and a flat local dir. Writes a
+ * Usage: node scripts/coverage-merge-check.js <dir> [expectedReports]
+ *   <dir> is searched RECURSIVELY for coverage-final.json (one subdir per shard). Writes a
  *   markdown table to $GITHUB_STEP_SUMMARY when that env var is set (mirrors the Python
  *   workflow's coverage summary).
  */
@@ -53,7 +52,7 @@ function findCoverageFiles(dir) {
 /**
  * Merge every readable coverage-final.json in `files` into one global summary.
  * A crashed shard can leave a zero-byte/partial json; those are skipped (not thrown)
- * so the surviving shards still merge — with fail-fast:false a partial set is expected.
+ * so the surviving shards still merge; the expected-report count then fails the gate.
  * Returns { mergedCount, skipped: [{file, reason}], summary } where summary is the
  * istanbul global CoverageSummary (or null when nothing merged).
  */
@@ -112,9 +111,9 @@ function main() {
     console.error('usage: node scripts/coverage-merge-check.js <coverage-artifacts-dir> [expectedReports]');
     process.exit(2);
   }
-  // Optional: the number of reports the caller expects (CI passes 1 logic + N screen
-  // shards). A missing/failed shard → fewer reports → fail, so a red shard can't slip
-  // through as a partial (under-counted) number that still clears the floor. A malformed
+  // Optional: the number of reports the caller expects (coverage-run-local.sh passes
+  // 1 logic + N screen shards). A missing/failed shard → fewer reports → fail, so a red
+  // shard can't slip through as a partial (under-counted) number that still clears the floor. A malformed
   // arg must NOT silently disable the check (a NaN comparison is always false — it would
   // fail OPEN, the dangerous direction for a gate), so reject a non-integer explicitly.
   let expectedReports = null;
@@ -129,7 +128,7 @@ function main() {
   const files = findCoverageFiles(dir);
   if (files.length === 0) {
     console.error(`No coverage-final.json found under "${dir}". Every shard failed to `
-      + 'produce coverage, or the artifacts were not downloaded — failing the gate.');
+      + 'produce coverage — failing the gate.');
     process.exit(1);
   }
 
@@ -174,11 +173,11 @@ function main() {
   }
 
   // A missing shard means the merged number is under-counted — fail rather than gate on
-  // a partial set (with the workflow's `if: !cancelled()`, this job runs even when a shard
-  // failed, so this is the check that turns a lost shard into a red gate, not a silent pass).
+  // a partial set. This is the check that turns a shard with no or unreadable coverage
+  // into a red gate, not a silent pass.
   if (expectedReports !== null && mergedCount < expectedReports) {
     console.error(`\nExpected ${expectedReports} coverage report(s) but only ${mergedCount} merged`
-      + ' — a shard failed to produce or upload coverage. Failing the gate.');
+      + ' — a shard failed to produce coverage. Failing the gate.');
     process.exit(1);
   }
 

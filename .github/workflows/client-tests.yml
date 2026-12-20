@@ -3,23 +3,33 @@ name: Client tests
 # Trigger economy (keeps Actions minutes down):
 #   - push only on `main` → feature branches are covered by their PR, so a branch
 #     push no longer runs CI a SECOND time alongside the pull_request event.
-#   - pull_request with `paths` → this client suite runs only when client files
-#     change; a server-only PR skips it entirely (the Python workflow still runs).
-#   - push to main with `paths-ignore` → a push touching ONLY agent tooling (.claude/**,
-#     build_graph.py) or Markdown skips the suite; GitHub skips only when EVERY changed
-#     file matches, so any code change still runs it (WHIT-634).
-# Caveat: if branch protection ever marks this a REQUIRED check, a path-skipped run
-# leaves the PR's check "pending" and can block merge — revisit paths if that's turned on.
-# The jobs below are `logic`, `screen` (a shard matrix), `bundle` and `coverage`; if a
-# required check was ever pinned to the old single `jest` job name, update it to `coverage`.
+#   - pull_request and push to main share ONE `paths` list → this client suite runs only
+#     when client files change; a server-only or docs PR or merge skips it entirely (the
+#     Python workflow still runs). Pinned equal by test_main_push_trigger.py.
+#   - draft PRs skip every job; marking the PR ready (`ready_for_review`) runs them, so
+#     only the final state of a PR is billed.
+#   - two jobs (`tests`, `bundle`): each job's minutes round up, so fewer jobs bill less.
+# If a required check is ever added, note that a path-skipped run reads as pending.
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - ".claude/**"
-      - "build_graph.py"
-      - "**/*.md"
+    paths:
+      - "src/**"
+      - "app/**"
+      - "package.json"
+      - "package-lock.json"
+      - "jest.config.js"
+      - "jest.setup.js"
+      - "tsconfig.json"
+      - ".jscpd.json"
+      - "babel.config.js"
+      - "app.json"
+      - "metro.config.js"
+      - "scripts/coverage-merge-check.js"
+      - "scripts/coverage-run-local.sh"
+      - ".github/workflows/client-tests.yml"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "src/**"
       - "app/**"
@@ -50,19 +60,16 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Coverage is restored as a merge gate via SHARDING (WHIT-243). Measuring the 100+
-# React-Native `screen` suites under coverage in one process OOM-crashes a worker
-# (istanbul) or hangs ~9 min (v8 source remap). Instead the `screen` project is split
-# across the `screen` shard matrix and the `logic` project runs on its own — each job
-# measures coverage for its slice and uploads a `coverage-final.json` — then the
-# `coverage` job merges them and enforces the floor. Reproduce locally with
-# `npm run coverage:local`.
 permissions:
   contents: read
 
 jobs:
-  logic:
-    name: logic
+  # One job runs `npm run coverage:local` (the same script developers run): logic with
+  # coverage, then the screen shards one after another, then merge + floor. It stays
+  # sharded because one unsharded coverage run of the screen project risks OOM/hang (WHIT-243).
+  tests:
+    name: tests
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -77,7 +84,7 @@ jobs:
         run: npm ci
 
       # Type-resolved: with node_modules installed, tsc sees native module types the
-      # offline sandbox is blind to. Runs once here (not per shard). Regression gate.
+      # offline sandbox is blind to. Regression gate.
       - name: Typecheck
         run: npm run typecheck
 
@@ -85,57 +92,11 @@ jobs:
       - name: Copy-paste check
         run: npm run dupes
 
-      # The fast `logic` project (node env), whole, with coverage. Its selector/mapper
-      # coverage MUST be in the merged total or those files read 0% and drag the floor.
-      - name: Run logic tests with coverage
-        run: >-
-          TZ=Australia/Melbourne npx jest --selectProjects logic --coverage
-          --coverageReporters=json --coverageDirectory=coverage-logic
-
-      - name: Upload logic coverage
-        uses: actions/upload-artifact@v4
-        with:
-          name: cov-logic
-          path: coverage-logic/coverage-final.json
-          if-no-files-found: error
-
-  screen:
-    name: screen (shard ${{ matrix.shard }}/4)
-    runs-on: ubuntu-latest
-    strategy:
-      # Keep going if one shard fails, so the others still produce artifacts to diagnose
-      # from (and the coverage job can report on the slices that did run).
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      # One quarter of the screen suites → a quarter of the RN module graph in memory
-      # (no OOM) and a quarter of the v8 remap (no ~9-min hang). --workerIdleMemoryLimit
-      # recycles a bloated worker; --maxWorkers=2 bounds concurrency. TZ matches the
-      # scripts so date-dependent suites behave.
-      - name: Run screen shard with coverage
-        run: >-
-          TZ=Australia/Melbourne npx jest --selectProjects screen
-          --shard=${{ matrix.shard }}/4 --coverage --coverageReporters=json
-          --coverageDirectory=coverage-screen --workerIdleMemoryLimit=512MB --maxWorkers=2
-
-      - name: Upload screen shard coverage
-        uses: actions/upload-artifact@v4
-        with:
-          # Unique per shard — upload-artifact@v4 errors on a duplicate name.
-          name: cov-screen-${{ matrix.shard }}
-          path: coverage-screen/coverage-final.json
-          if-no-files-found: error
+      # The script writes the merged coverage table to the run summary (via
+      # $GITHUB_STEP_SUMMARY) and fails if fewer than 1 + SHARDS reports merge or a
+      # metric is below the floor.
+      - name: Run tests with sharded coverage and enforce the floor
+        run: npm run coverage:local
 
   # WHIT-411 / WHIT-414. Neither the tests nor the typecheck BUILD the app, so a break in how
   # modules resolve at bundle time — a bad babel alias, a package that only ships an ESM entry, a
@@ -154,6 +115,7 @@ jobs:
   # graph; add the other platform here if that ever changes.
   bundle:
     name: bundle
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -171,39 +133,3 @@ jobs:
 
       - name: Build the phone bundle
         run: npx expo export -p ios --output-dir "$RUNNER_TEMP/expo-ios-export"
-
-  coverage:
-    name: coverage
-    needs: [logic, screen]
-    # Run even if a shard failed (only skip on a cancelled workflow). With plain `needs`
-    # a failed shard would SKIP this job, and a skipped required check reads as passing in
-    # branch protection — letting a red shard bypass the gate. Running anyway + the
-    # expected-report-count check below turns a lost shard into a red gate instead.
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      # Each artifact lands in its own subdir (merge-multiple stays false), so the merge
-      # script finds one coverage-final.json per shard under coverage-artifacts/.
-      - name: Download shard coverage
-        uses: actions/download-artifact@v4
-        with:
-          pattern: cov-*
-          path: coverage-artifacts
-
-      # Merge every shard's report into one total and enforce the floor. Exits non-zero
-      # (failing this job, and the check run) if a metric is below floor, if a shard is
-      # missing, or if nothing was instrumented; writes the merged table to the run
-      # summary page either way. The `5` is the expected report count — 1 logic + 4 screen
-      # shards; keep it in sync with the screen matrix above.
-      - name: Merge coverage and enforce the floor
-        run: npm run coverage:check -- coverage-artifacts 5

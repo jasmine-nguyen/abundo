@@ -3,32 +3,43 @@ name: Python tests
 # Trigger economy (keeps Actions minutes down):
 #   - push only on `main` → feature branches are covered by their PR, so a branch
 #     push no longer runs CI a SECOND time alongside the pull_request event.
-#   - pull_request with `paths` → this server suite runs only when server files
-#     change; a client-only PR skips it entirely (the Client workflow still runs).
-#   - push to main with `paths-ignore` → a push touching ONLY agent tooling (.claude/**,
-#     build_graph.py) or Markdown skips the suite; GitHub skips only when EVERY changed
-#     file matches, so any code change still runs it (WHIT-634).
+#   - pull_request and push to main share ONE `paths` list → this server suite runs only
+#     when server, terraform, workflow or build-script files change (its guards read them);
+#     a client-only or docs PR or merge skips it. Pinned equal by test_main_push_trigger.py.
+#   - draft PRs skip the job; marking the PR ready (`ready_for_review`) runs it.
 # Caveat: if branch protection ever marks this a REQUIRED check, a path-skipped run
 # leaves the PR's check "pending" and can block merge — revisit paths if that's turned on.
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - ".claude/**"
-      - "build_graph.py"
-      - "**/*.md"
-  pull_request:
     paths:
       - "shared/**"
       - "lambda*/**"
       - "scripts/**/*.py"
+      - "scripts/build_terraform_artifacts.sh"
+      - "tests/**"
+      - "pytest.ini"
+      - "**/requirements*.txt"
+      - "terraform/**"
+      - ".github/workflows/**"
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "shared/**"
+      - "lambda*/**"
+      - "scripts/**/*.py"
+      # tests/lambda_api/test_lambda_api_build_staging.py runs this build script.
+      - "scripts/build_terraform_artifacts.sh"
       - "tests/**"
       # No client-file (src/) entry here: the cross-language twin guards that read a
       # client file now run on any src/ change via twin-guards.yml (the `crosslang`
       # marker), replacing the hand-maintained per-file pin WHIT-406 added (WHIT-436).
       - "pytest.ini"
       - "**/requirements*.txt"
-      - ".github/workflows/python-tests.yml"
+      # pytest guards read these too: terraform/ via tests/shared/_terraform.py (IAM,
+      # alarms, routes) and every workflow (read-only token, trigger and twin-guard pins).
+      - "terraform/**"
+      - ".github/workflows/**"
 
 # Cancel an in-progress run when a newer commit lands on the same branch/PR, so a
 # quick succession of pushes doesn't stack up runs (each burning minutes to finish).
@@ -41,6 +52,7 @@ permissions:
 
 jobs:
   pytest:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

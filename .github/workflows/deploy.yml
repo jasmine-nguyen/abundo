@@ -4,6 +4,7 @@ name: Deploy (Terraform)
 # workflow from the Actions tab (Run workflow) to apply. Merging to main deploys
 # nothing on its own: GitHub can't offer an environment required-reviewer gate on a
 # private repo off Enterprise, so the manual trigger is the gate (see DEPLOY.md).
+# PR previews skip drafts, and marking a PR ready runs them.
 # AWS auth is via GitHub OIDC (no stored keys) using the roles from terraform/bootstrap/.
 #
 # Both jobs rebuild the gitignored lambda/layer artifacts with the shared script
@@ -12,6 +13,7 @@ name: Deploy (Terraform)
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "terraform/**"
       - "lambda*/**"
@@ -50,7 +52,7 @@ jobs:
   # files and ships no cruft. No AWS creds/secrets, so it runs on every PR incl. forks.
   verify-build-script:
     name: Verify build script
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -59,11 +61,12 @@ jobs:
 
   plan:
     name: Terraform plan (preview)
-    # PR previews only, and skip forks: a fork PR gets no OIDC token or secrets, so
-    # the job could only fail noisily.
+    # PR previews only; skip forks and drafts. A fork PR gets no OIDC token or secrets,
+    # so the job could only fail noisily.
     if: >-
       github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
