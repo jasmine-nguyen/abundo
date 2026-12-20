@@ -3,12 +3,9 @@
 # The sharded-coverage flow (WHIT-243). CI's `tests` job runs THIS script, so running it
 # locally gives the same pass/fail as CI.
 #
-# The whole client suite can't run under coverage in one process: the 100+ `screen`
-# suites boot the entire React Native module graph, which OOM-crashes a worker under
-# istanbul and hangs ~9 min under the v8 provider's source remap. So this script SHARDS
-# the work: the fast `logic` project runs whole, the heavy `screen` project runs in N
-# shards one after another, each measuring coverage for its own slice into a separate
-# dir, and scripts/coverage-merge-check.js merges them and enforces the floor.
+# The fast `logic` project runs whole, then the heavy `screen` project runs in N shards one
+# after another (why it's sharded: jest.config.js), each measuring coverage into its own
+# dir; scripts/coverage-merge-check.js merges them and enforces the floor.
 #
 # Every shard runs even if an earlier one fails, so one run reports every failing shard
 # and still writes the coverage table. Override the shard count or output dir via

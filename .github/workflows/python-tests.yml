@@ -4,16 +4,14 @@ name: Python tests
 #   - push only on `main` → feature branches are covered by their PR, so a branch
 #     push no longer runs CI a SECOND time alongside the pull_request event.
 #   - pull_request and push to main share ONE `paths` list → this server suite runs only
-#     when server, terraform, workflow or build-script files change (its guards read them); a
-#     client-only or docs PR or merge skips it entirely (the
-#     Client workflow still runs). Pinned equal by test_main_push_trigger.py.
+#     when server, terraform, workflow or build-script files change (its guards read them);
+#     a client-only or docs PR or merge skips it. Pinned equal by test_main_push_trigger.py.
 #   - draft PRs skip the job; marking the PR ready (`ready_for_review`) runs it.
 # Caveat: if branch protection ever marks this a REQUIRED check, a path-skipped run
 # leaves the PR's check "pending" and can block merge — revisit paths if that's turned on.
 on:
   push:
     branches: [main]
-    # Same list as pull_request below (pinned by test_main_push_trigger.py).
     paths:
       - "shared/**"
       - "lambda*/**"

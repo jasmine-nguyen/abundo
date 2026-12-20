@@ -15,9 +15,8 @@ branches/PRs so each one stays independently reviewable.
 
 Open every PR as a draft (`-F draft=true` on the REST create call, or
 `gh pr create --draft`): draft PRs run no CI. Once the checks in this file pass
-and the simplify pass is done, mark it ready with
-`gh api -X POST repos/{owner}/{repo}/pulls/{n}/ccr/ready_for_review` (or
-`gh pr ready` locally), so only the final state runs the full CI.
+and the simplify pass is done, mark it ready (`gh pr ready` locally; in a cloud session, whose proxy serves only
+`gh api`, `gh api -X POST repos/{owner}/{repo}/pulls/{n}/ccr/ready_for_review`), so only the final state runs the full CI.
 
 Write every PR description with `.github/pull_request_template.md`: Problem, Task,
 Solution, Evidence and Merge danger, plus Manual checks and Follow-ups when there

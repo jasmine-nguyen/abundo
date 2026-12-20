@@ -70,7 +70,7 @@ describe('coverage-run-local.sh (the CI tests job)', () => {
 
     expect(calls).toEqual(['logic', '1', '2', '3']);
     expect(summaryText).toContain('Client coverage (merged across shards)');
-    expect(status === 0 ? 0 : 1).toBe(expectedStatus);
+    expect(status).toBe(expectedStatus);
     if (options.noCoverage) {
       expect(output).toContain('Expected 4 coverage report(s) but only 3 merged');
     }

@@ -12,7 +12,6 @@
     "test:screen": "TZ=Australia/Melbourne jest --selectProjects screen --workerIdleMemoryLimit=512MB",
     "test:all": "TZ=Australia/Melbourne jest --workerIdleMemoryLimit=512MB",
     "coverage:local": "bash scripts/coverage-run-local.sh",
-    "coverage:check": "node scripts/coverage-merge-check.js",
     "typecheck": "tsc --noEmit",
     "dupes": "jscpd --config .jscpd.json",
     "deploy": "npx expo export -p web && npx eas-cli@latest deploy"

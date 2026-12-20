@@ -3,8 +3,7 @@
  * Merge per-shard Jest coverage and enforce the client coverage floor (WHIT-243).
  *
  * scripts/coverage-run-local.sh (which CI's `tests` job runs) runs the heavy `screen`
- * project in N shards plus the fast `logic` project, each
- * emitting an istanbul-shaped `coverage-final.json` (via `--coverageReporters=json`
+ * project in N shards plus the fast `logic` project, each emitting an istanbul-shaped `coverage-final.json` (via `--coverageReporters=json`
  * under `coverageProvider: 'v8'`). Jest's own `coverageThreshold` can only gate a
  * SINGLE run, so it can't police a sharded total — and if it were left on, every shard
  * would self-fail against its own partial slice. So the floor lives here instead: we
@@ -113,8 +112,8 @@ function main() {
     process.exit(2);
   }
   // Optional: the number of reports the caller expects (coverage-run-local.sh passes
-  // 1 logic + N screen shards). A missing/failed shard → fewer reports → fail, so a red shard can't slip
-  // through as a partial (under-counted) number that still clears the floor. A malformed
+  // 1 logic + N screen shards). A missing/failed shard → fewer reports → fail, so a red
+  // shard can't slip through as a partial (under-counted) number that still clears the floor. A malformed
   // arg must NOT silently disable the check (a NaN comparison is always false — it would
   // fail OPEN, the dangerous direction for a gate), so reject a non-integer explicitly.
   let expectedReports = null;

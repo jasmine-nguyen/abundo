@@ -30,14 +30,12 @@ module.exports = {
   // all under coverage in ONE process OOM-crashes a worker under istanbul and hangs ~9 min
   // under v8's source remap. So scripts/coverage-run-local.sh (which CI's tests job runs)
   // SHARDS the screen project into slices run one after another — each measures its slice,
-  // then scripts/coverage-merge-check.js
-  // merges them and enforces the floor. v8 is the less memory-hungry provider and produces
-  // the mergeable json below.
+  // then scripts/coverage-merge-check.js merges them and enforces the floor. v8 is the less
+  // memory-hungry provider and produces the mergeable json below.
   coverageProvider: "v8",
   // Default reporters for a bare `jest --coverage`: `text` prints the per-file table and
-  // `json` writes the istanbul-shaped coverage-final.json. NOTE
-  // scripts/coverage-run-local.sh passes `--coverageReporters=json`, which OVERRIDES this
-  // list — the merge only needs coverage-final.json, so json is the one that must be here.
+  // `json` writes the istanbul-shaped coverage-final.json. NOTE scripts/coverage-run-local.sh
+  // passes `--coverageReporters=json`, which OVERRIDES this list — the merge only needs coverage-final.json, so json is the one that must be here.
   coverageReporters: ["text", "json"],
   // NOTE: no `coverageThreshold` here on purpose. Jest's built-in threshold gates a SINGLE
   // run, so under sharding each shard would self-fail against its own partial slice. The

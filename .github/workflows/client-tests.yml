@@ -9,12 +9,10 @@ name: Client tests
 #   - draft PRs skip every job; marking the PR ready (`ready_for_review`) runs them, so
 #     only the final state of a PR is billed.
 #   - two jobs (`tests`, `bundle`): each job's minutes round up, so fewer jobs bill less.
-# Jobs are `tests` and `bundle`; main has no branch protection today. If a required check
-# is added, use these names, and note that a path-skipped run reads as pending.
+# If a required check is ever added, note that a path-skipped run reads as pending.
 on:
   push:
     branches: [main]
-    # Same list as pull_request below (pinned by test_main_push_trigger.py).
     paths:
       - "src/**"
       - "app/**"
