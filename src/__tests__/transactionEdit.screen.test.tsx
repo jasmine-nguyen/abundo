@@ -1,9 +1,9 @@
 // WHIT-275 — the note + tags editor on the transaction detail screen. Renders the REAL
 // screen and its data code over the pretend server (WHIT-686), with a seeded transaction;
 // ../context is partially mocked (real selectors, stubbed useAppContext so the edit action is a
-// spy); expo-router + safe-area stubbed. Verifies the note saves via an explicit Save button —
-// not on blur (WHIT-843: leaving the screen saves it) — tags add on submit/comma, duplicate tags are ignored, and a chip's ✕
-// removes it.
+// spy); expo-router + safe-area stubbed. Verifies the note saves on blur (ABU-139; WHIT-843: leaving
+// the screen saves it too), tags add on submit/comma, duplicate tags are ignored, and a chip's ✕
+// removes it with an Undo that brings it back.
 import { it, expect, jest, beforeEach } from '@jest/globals';
 import { setParams, resetRouter } from './support/routerMock';
 import React from 'react';
@@ -47,23 +47,13 @@ beforeEach(() => {
 // WHIT-280: a small helper to seed a transaction already carrying `count` distinct tags.
 const withTags = (count: number) => seedRow({ tags: Array.from({ length: count }, (_, i) => `t${i}`) });
 
-it('saves an edited note when Save note is tapped', async () => {
+// ABU-139: no Save button — leaving the note box saves the trimmed text.
+it('saves an edited note, trimmed, when the note box loses focus', async () => {
   await draw();
   const note = screen.getByTestId('note-input');
-  await fireEvent.changeText(note, 'new note');
-  await fireEvent.press(screen.getByTestId('note-save'));
+  await fireEvent.changeText(note, '  new note  ');
+  await fireEvent(note, 'blur');
   expect(mockEdit).toHaveBeenCalledWith('t1', { notes: 'new note' });
-});
-
-// WHIT-846: no dim, always-there button — Save note shows only once the note has been edited.
-it('Save note only shows once the note is edited', async () => {
-  await draw();
-  expect(screen.queryByTestId('note-save')).toBeNull();
-  await fireEvent.changeText(screen.getByTestId('note-input'), 'new note');
-  expect(screen.getByTestId('note-save')).toBeTruthy();
-  // [A3] typed back to the saved note (bar stray spaces) → nothing to save, so it hides again
-  await fireEvent.changeText(screen.getByTestId('note-input'), ' old note ');
-  expect(screen.queryByTestId('note-save')).toBeNull();
 });
 
 // WHIT-843 (decision A): leaving saves an edited note once with the LATEST text (typed twice, so a
@@ -146,10 +136,16 @@ it('ignores a duplicate tag (case-insensitive)', async () => {
   expect(mockEdit).not.toHaveBeenCalled();
 });
 
-it('removes a tag via its ✕ button', async () => {
+// ABU-139: removing a tag offers Undo on the toast, which puts the previous tags back.
+it('removes a tag via its ✕ button, and Undo on the toast restores it', async () => {
   await draw();
   await fireEvent.press(screen.getByLabelText('Remove tag work'));
-  expect(mockEdit).toHaveBeenCalledWith('t1', { tags: [] });
+  expect(mockEdit).toHaveBeenLastCalledWith('t1', { tags: [] });
+
+  const action = mockToast.mock.calls.at(-1)?.[1] as { onPress: () => void } | undefined;
+  expect(action).toEqual(expect.objectContaining({ onPress: expect.any(Function) }));
+  action!.onPress();
+  expect(mockEdit).toHaveBeenLastCalledWith('t1', { tags: ['work'] });
 });
 
 // WHIT-280: the pre-flight tag-count guard.
@@ -177,18 +173,19 @@ it('a pasted list near the cap saves up to 20 tags and toasts once', async () =>
 // WHIT-296 — the "Exclude from budgets / Mark as transfer" toggle.
 const withExcluded = (excluded?: boolean) => seedRow({ budget_excluded: excluded });
 
-it('tapping the toggle when off requests exclusion', async () => {
-  withExcluded(undefined);
+// ABU-139 [A3]: each tap offers Undo on the toast, which puts the previous value back.
+it.each([
+  { state: 'off', excluded: undefined, next: true, back: false },
+  { state: 'on', excluded: true, next: false, back: true },
+])('tapping the toggle when $state saves the flip, and Undo puts it back', async ({ excluded, next, back }) => {
+  withExcluded(excluded);
   await draw();
   await fireEvent.press(screen.getByRole('switch', { name: 'Exclude from budgets' }));
-  expect(mockEdit).toHaveBeenCalledWith('t1', { budget_excluded: true });
-});
+  expect(mockEdit).toHaveBeenLastCalledWith('t1', { budget_excluded: next });
 
-it('tapping the toggle when on requests re-inclusion', async () => {
-  withExcluded(true);
-  await draw();
-  await fireEvent.press(screen.getByRole('switch', { name: 'Exclude from budgets' }));
-  expect(mockEdit).toHaveBeenCalledWith('t1', { budget_excluded: false });
+  const action = mockToast.mock.calls.at(-1)?.[1] as { onPress: () => void } | undefined;
+  action!.onPress();
+  expect(mockEdit).toHaveBeenLastCalledWith('t1', { budget_excluded: back });
 });
 
 // WHIT-846: money coming in (a refund or transfer in) gets its own exclude wording; spend keeps
@@ -216,7 +213,7 @@ it('shows the plain "not counted" line, not the manual toggle, when the bank aut
 });
 
 // WHIT-275 adversarial gaps — the edges the suite above misses: whitespace-only / bare-comma tag
-// submits are no-ops; Save trims whitespace.
+// submits are no-ops.
 it('does NOT commit a whitespace-only tag on submit, or a bare comma', async () => { // [A16]
   await draw();
   const input = screen.getByTestId('tag-input');
@@ -225,11 +222,4 @@ it('does NOT commit a whitespace-only tag on submit, or a bare comma', async () 
   // A lone "," commits an empty candidate → trimmed-empty → dropped.
   await fireEvent.changeText(input, ',');
   expect(mockEdit).not.toHaveBeenCalled(); // trimmed-empty tags are dropped, not persisted
-});
-
-it('Save trims surrounding whitespace before persisting', async () => { // [A20]
-  await draw();
-  await fireEvent.changeText(screen.getByTestId('note-input'), '  padded note  ');
-  await fireEvent.press(screen.getByTestId('note-save'));
-  expect(mockEdit).toHaveBeenCalledWith('t1', { notes: 'padded note' });
 });

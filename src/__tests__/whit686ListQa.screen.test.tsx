@@ -4,7 +4,7 @@
 import { it, expect, jest, beforeEach } from '@jest/globals';
 import React from 'react';
 import { screen, fireEvent, act, waitFor } from '@testing-library/react-native';
-import { pullControl } from './support/pull';
+import { pullControl, reachListEnd } from './support/pull';
 
 jest.mock('../context', () =>
   require('./support/contextMock').realContextWith(() => ({ openPicker: jest.fn(), openMultiPicker: jest.fn(), showToast: jest.fn() })),
@@ -79,20 +79,21 @@ it('[A2] a pull on the Uncategorized tab re-reads the uncategorized feed and lea
 });
 
 // [A3] (P1)
-it('[A3] a pull after Load More snaps the list back to the newest page (older rows go, Load More returns)', async () => {
+it('[A3] a pull after loading older rows snaps the list back to the newest page (older rows go, more history returns)', async () => {
   seedFeedPage(server, FEED, [row('t1', -42)], 'c1');
   await renderWithQueries(<Transactions />);
   server.once('GET', FEED, { body: { transactions: [row('t2', -7)], nextCursor: null } });
-  await fireEvent.press(screen.getByTestId('transactions-load-more'));
+  await reachListEnd();
   expect(await screen.findByText('−\u2060$7.00')).toBeTruthy();
-  expect(screen.queryByTestId('transactions-load-more')).toBeNull();
 
   await pull();
   await waitFor(() => expect(screen.queryByText('−\u2060$7.00')).toBeNull());
   expect(screen.getByText('−\u2060$42.00')).toBeTruthy();
-  expect(await screen.findByTestId('transactions-load-more')).toBeTruthy();
   expect(cursorGets(FEED)).toBe(1); // the pull re-read page 1 only, not the older page
   await waitFor(() => expect(refreshControl().props.refreshing).toBe(false));
+  server.once('GET', FEED, { body: { transactions: [row('t2', -7)], nextCursor: null } });
+  await reachListEnd();
+  await waitFor(() => expect(cursorGets(FEED)).toBe(2)); // the older page can load again
 });
 
 // [A6] (P1)

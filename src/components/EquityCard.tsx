@@ -29,7 +29,7 @@ export function EquityBody({ children }: { children: ReactNode }) {
 export function EquityCta({ label }: { label: string }) {
   const router = useRouter();
   return (
-    <Pressable onPress={() => router.push('/loan')} style={styles.cta}>
+    <Pressable onPress={() => router.push('/loan')} accessibilityRole="button" style={styles.cta}>
       <Text style={styles.ctaText}>{label}</Text>
     </Pressable>
   );

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, ActivityIndicator, Image } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, ActivityIndicator, Image, AccessibilityInfo } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +11,7 @@ import { signInWithPassword, signInWithGoogle, completeNewPassword, requestPassw
 WebBrowser.maybeCompleteAuthSession();
 
 type Mode = 'signin' | 'newPassword' | 'forgotRequest' | 'forgotConfirm';
+type InputRef = React.ComponentRef<typeof TextInput>;
 
 // WHIT-180/181/182: the real native login. Email/password (WHIT-178 SRP) + Continue
 // with Google (WHIT-179), the first-login set-password step (WHIT-181), and the
@@ -29,6 +30,13 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null); // non-error confirmations
   const [mode, setMode] = useState<Mode>('signin');
+  const [showPassword, setShowPassword] = useState(false);
+  const passwordRef = useRef<InputRef>(null);
+  const confirmRef = useRef<InputRef>(null);
+
+  // iOS VoiceOver ignores live regions, so read new errors and notices out loud.
+  useEffect(() => { if (error) AccessibilityInfo.announceForAccessibility(error); }, [error]);
+  useEffect(() => { if (notice) AccessibilityInfo.announceForAccessibility(notice); }, [notice]);
 
   const go = () => router.replace('/(tabs)/budgets');
   const disabled = busy !== null;
@@ -148,11 +156,13 @@ export default function Login() {
     setResetCode('');
     setNewPass('');
     setConfirmPass('');
+    setShowPassword(false);
     setMode('forgotRequest');
   };
 
   const backToSignin = () => {
     setMode('signin');
+    setShowPassword(false);
     setError(null);
     setNotice(null);
     setNewPass('');
@@ -160,22 +170,44 @@ export default function Login() {
     setResetCode('');
   };
 
-  const pwInput = (value: string, onChangeText: (t: string) => void, testID: string, onSubmit?: () => void) => (
-    <TextInput
-      value={value}
-      onChangeText={onChangeText}
-      placeholder="••••••••"
-      placeholderTextColor={C.placeholder}
-      secureTextEntry
-      editable={!disabled}
-      returnKeyType={onSubmit ? 'go' : 'next'}
-      onSubmitEditing={onSubmit}
-      style={styles.input}
-      testID={testID}
-    />
+  // Return on a field with `next` moves to that field; on the last field it submits.
+  const returnProps = (next?: React.RefObject<InputRef | null>,onSubmit?: () => void) => {
+    if (next) return { returnKeyType: 'next' as const, submitBehavior: 'submit' as const, onSubmitEditing: () => next.current?.focus() };
+    return { returnKeyType: onSubmit ? ('go' as const) : undefined, onSubmitEditing: onSubmit };
+  };
+
+  const pwInput = ({ label, value, onChangeText, testID, kind, inputRef, next, onSubmit }: {
+    label: string; value: string; onChangeText: (t: string) => void; testID: string; kind: 'current' | 'new';
+    inputRef?: React.RefObject<InputRef | null>; next?: React.RefObject<InputRef | null>;onSubmit?: () => void;
+  }) => (
+    <View style={styles.pwRow}>
+      <TextInput
+        ref={inputRef}
+        value={value}
+        onChangeText={onChangeText}
+        placeholder="••••••••"
+        placeholderTextColor={C.placeholder}
+        secureTextEntry={!showPassword}
+        textContentType={kind === 'current' ? 'password' : 'newPassword'}
+        autoComplete={kind === 'current' ? 'current-password' : 'new-password'}
+        editable={!disabled}
+        {...returnProps(next, onSubmit)}
+        accessibilityLabel={label}
+        style={[styles.input, styles.pwInput]}
+        testID={testID}
+      />
+      <Pressable
+        onPress={() => setShowPassword((shown) => !shown)}
+        accessibilityRole="button"
+        accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+        style={styles.showBtn}
+      >
+        <Text style={styles.forgotText}>{showPassword ? 'Hide' : 'Show'}</Text>
+      </Pressable>
+    </View>
   );
 
-  const emailInput = (testID: string, onSubmit?: () => void) => (
+  const emailInput = (testID: string, onSubmit?: () => void, next?: React.RefObject<InputRef | null>) => (
     <TextInput
       value={email}
       onChangeText={setEmail}
@@ -184,29 +216,32 @@ export default function Login() {
       autoCapitalize="none"
       autoCorrect={false}
       keyboardType="email-address"
+      textContentType="username"
+      autoComplete="email"
       editable={!disabled}
-      returnKeyType={onSubmit ? 'go' : undefined}
-      onSubmitEditing={onSubmit}
+      {...returnProps(next, onSubmit)}
+      accessibilityLabel="Email"
       style={styles.input}
       testID={testID}
     />
   );
 
+  // The visible caption is hidden from screen readers: each input carries it as its own label.
   const field = (label: string, input: React.ReactNode) => (
     <View>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={styles.label} importantForAccessibility="no" accessibilityElementsHidden>{label}</Text>
       {input}
     </View>
   );
 
   const submitButton = (onPress: () => void, canPress: boolean, label: string, testID: string) => (
-    <Pressable onPress={onPress} disabled={disabled || !canPress} style={[styles.primaryBtn, { opacity: disabled || !canPress ? 0.6 : 1 }]} testID={testID}>
+    <Pressable onPress={onPress} disabled={disabled || !canPress} accessibilityRole="button" style={[styles.primaryBtn, { opacity: disabled || !canPress ? 0.6 : 1 }]} testID={testID}>
       {busy === 'password' ? <ActivityIndicator color={C.accentInk} /> : <Text style={styles.primaryText}>{label}</Text>}
     </Pressable>
   );
 
   const backLink = (testID: string) => (
-    <Pressable onPress={backToSignin} disabled={disabled} style={styles.forgotBtn} testID={testID}>
+    <Pressable onPress={backToSignin} disabled={disabled} accessibilityRole="button" style={styles.forgotBtn} testID={testID}>
       <Text style={styles.forgotText}>← Back to sign in</Text>
     </Pressable>
   );
@@ -216,8 +251,8 @@ export default function Login() {
     form = (
       <View style={{ gap: 12 }} testID="newpass-form">
         <Text style={styles.formIntro}>Set a new password to finish signing in.</Text>
-        {field('NEW PASSWORD', pwInput(newPass, setNewPass, 'newpass-new'))}
-        {field('CONFIRM PASSWORD', pwInput(confirmPass, setConfirmPass, 'newpass-confirm', setPassword))}
+        {field('NEW PASSWORD', pwInput({ label: 'New password', value: newPass, onChangeText: setNewPass, testID: 'newpass-new', kind: 'new', next: confirmRef }))}
+        {field('CONFIRM PASSWORD', pwInput({ label: 'Confirm password', value: confirmPass, onChangeText: setConfirmPass, testID: 'newpass-confirm', kind: 'new', inputRef: confirmRef, onSubmit: setPassword }))}
         {submitButton(setPassword, canSetPassword, 'Set password & sign in', 'newpass-submit')}
         {backLink('newpass-back')}
       </View>
@@ -245,13 +280,16 @@ export default function Login() {
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="number-pad"
+            textContentType="oneTimeCode"
+            autoComplete="one-time-code"
             editable={!disabled}
+            accessibilityLabel="Reset code"
             style={styles.input}
             testID="forgot-code"
           />,
         )}
-        {field('NEW PASSWORD', pwInput(newPass, setNewPass, 'forgot-new'))}
-        {field('CONFIRM PASSWORD', pwInput(confirmPass, setConfirmPass, 'forgot-confirm-pass', submitReset))}
+        {field('NEW PASSWORD', pwInput({ label: 'New password', value: newPass, onChangeText: setNewPass, testID: 'forgot-new', kind: 'new', next: confirmRef }))}
+        {field('CONFIRM PASSWORD', pwInput({ label: 'Confirm password', value: confirmPass, onChangeText: setConfirmPass, testID: 'forgot-confirm-pass', kind: 'new', inputRef: confirmRef, onSubmit: submitReset }))}
         {submitButton(submitReset, canReset, 'Reset password', 'forgot-submit')}
         {backLink('forgot-back')}
       </View>
@@ -259,12 +297,12 @@ export default function Login() {
   } else {
     form = (
       <View style={{ gap: 12 }} testID="signin-form">
-        {field('EMAIL', emailInput('login-email'))}
-        {field('PASSWORD', pwInput(pass, setPass, 'login-password', logIn))}
+        {field('EMAIL', emailInput('login-email', undefined, passwordRef))}
+        {field('PASSWORD', pwInput({ label: 'Password', value: pass, onChangeText: setPass, testID: 'login-password', kind: 'current', inputRef: passwordRef, onSubmit: logIn }))}
 
         {submitButton(logIn, canSubmit, 'Log in', 'login-submit')}
 
-        <Pressable onPress={startForgot} disabled={disabled} style={styles.forgotBtn} testID="login-forgot">
+        <Pressable onPress={startForgot} disabled={disabled} accessibilityRole="button" style={styles.forgotBtn} testID="login-forgot">
           <Text style={styles.forgotText}>Forgot password?</Text>
         </Pressable>
 
@@ -274,7 +312,7 @@ export default function Login() {
           <View style={styles.divider} />
         </View>
 
-        <Pressable onPress={withGoogle} disabled={disabled} style={[styles.altBtn, { opacity: disabled ? 0.6 : 1 }]} testID="login-google">
+        <Pressable onPress={withGoogle} disabled={disabled} accessibilityRole="button" style={[styles.altBtn, { opacity: disabled ? 0.6 : 1 }]} testID="login-google">
           <Text style={styles.altText}>{busy === 'google' ? 'Connecting…' : 'Continue with Google'}</Text>
         </Pressable>
       </View>
@@ -301,13 +339,13 @@ export default function Login() {
       </View>
 
       {notice ? (
-        <View style={styles.noticeBox} testID="login-notice">
+        <View style={styles.noticeBox} testID="login-notice" accessibilityLiveRegion="polite">
           <Text style={styles.noticeText}>{notice}</Text>
         </View>
       ) : null}
 
       {error ? (
-        <View style={styles.errorBox} testID="login-error">
+        <View style={styles.errorBox} testID="login-error" accessibilityRole="alert" accessibilityLiveRegion="polite">
           <Text style={styles.errorText}>{error}</Text>
         </View>
       ) : null}
@@ -328,7 +366,10 @@ const styles = StyleSheet.create({
   input: { width: '100%', paddingVertical: 15, paddingHorizontal: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,.08)', backgroundColor: C.card, borderRadius: 14, color: '#fff', fontFamily: FONT.body, fontSize: 15 },
   primaryBtn: { marginTop: 6, paddingVertical: 16, borderRadius: 15, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center', minHeight: 53 },
   primaryText: { fontFamily: FONT.body, fontSize: 16, fontWeight: '700', color: C.accentInk },
-  forgotBtn: { alignSelf: 'center', paddingVertical: 4 },
+  forgotBtn: { alignSelf: 'center', paddingVertical: 4, minHeight: 44, justifyContent: 'center' },
+  pwRow: { justifyContent: 'center' },
+  pwInput: { paddingRight: 70 },
+  showBtn: { position: 'absolute', right: 0, top: 0, bottom: 0, minWidth: 60, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   forgotText: { fontFamily: FONT.body, fontSize: 13.5, fontWeight: '600', color: C.accentSoft },
   dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 4 },
   divider: { flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,.08)' },

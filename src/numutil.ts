@@ -19,6 +19,10 @@ export function parseShorthandAmount(text: string): number {
   const match = /^(\d*\.?\d+)\s*([kK])?$/.exec(cleaned);
   if (!match) return NaN;
   const amount = parseFloat(match[1]) * (match[2] ? 1000 : 1);
+  return roundCents(amount);
+}
+
+export function roundCents(amount: number): number {
   return Math.round(amount * 100) / 100;
 }
 

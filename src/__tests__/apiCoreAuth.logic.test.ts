@@ -13,7 +13,7 @@ jest.mock('../auth', () => require('./support/authMock').authTokenSpyModule());
 import { getAuthToken } from '../auth';
 import {
   fetchTransactions, fetchCategories, createCategory, updateCategory, deleteCategory,
-  fetchBudgets, fetchBreakdown, setTransactionCategory, setTransactionCategories,
+  fetchBudgets, fetchBreakdown, setTransactionCategory, setTransactionsFields,
   fetchPayCycle, setPayCycle, setBudget, deleteBudget, fetchHomeLoan, fetchRepayment,
   fetchLoanFacts, setLoanFacts, listRules, createRule, updateRule,
   deleteRule, fetchAiInsights, generateAiInsights, registerDevice,
@@ -39,7 +39,7 @@ const ALL_FETCHERS: [string, () => Promise<unknown>][] = [
   ['fetchBudgets', () => fetchBudgets()],
   ['fetchBreakdown', () => fetchBreakdown()],
   ['setTransactionCategory', () => setTransactionCategory('t1', 'coffee')],
-  ['setTransactionCategories', () => setTransactionCategories([{ id: 't1', category: 'coffee' }])],
+  ['setTransactionsFields', () => setTransactionsFields([{ id: 't1', category: 'coffee' }])],
   ['fetchPayCycle', () => fetchPayCycle()],
   ['setPayCycle', () => setPayCycle({ length: 14, last_pay_date: '2026-06-06' })],
   ['setBudget', () => setBudget('groceries', 300)],

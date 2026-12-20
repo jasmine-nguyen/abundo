@@ -5,7 +5,7 @@
 // the search requests the screen sends. Fake timers drive the typing pause.
 import { it, expect, jest, beforeEach, afterEach, describe } from '@jest/globals';
 import React from 'react';
-import { pullControl } from './support/pull';
+import { pullControl, reachListEnd } from './support/pull';
 import { screen, fireEvent, act, waitFor } from '@testing-library/react-native';
 
 jest.mock('../context', () =>
@@ -38,6 +38,7 @@ const STEVEN_DEEP = row('steven-old', 'Steven Nguyen', -77, '2024-02-03');
 
 const seedSearch = (transactions: unknown[], truncated = false) => server.seed(SEARCH, { transactions, truncated });
 const searches = () => server.sentUnder('GET', SEARCH).map((request) => request.path);
+const olderFeedReads = () => server.sentUnder('GET', `${FEED}?cursor=`).length;
 
 const type = (query: string) => fireEvent.changeText(screen.getByPlaceholderText('Search transactions'), query);
 const pauseTyping = () => act(async () => { jest.advanceTimersByTime(300); });
@@ -113,12 +114,12 @@ describe('what the list shows', () => {
     expect(await screen.findByTestId('transactions-no-results')).toBeTruthy();
   });
 
-  it('hides Load More during a search — the server already looked through all history', async () => {
+  it('loads no older feed page during a search — the server already looked through all history', async () => {
     seedSearch([STEVEN_DEEP]);
     await draw();
-    expect(screen.getByTestId('transactions-load-more')).toBeTruthy();
     await type('steven');
-    expect(screen.queryByTestId('transactions-load-more')).toBeNull();
+    await reachListEnd();
+    expect(olderFeedReads()).toBe(0);
   });
 
   it('says when the result cap cut off older matches', async () => {
@@ -267,12 +268,15 @@ describe('search transitions', () => {
     await type('steven');
     await pauseTyping();
     expect(await screen.findByTestId('transactions-search-truncated')).toBeTruthy();
-    expect(screen.queryByTestId('transactions-load-more')).toBeNull();
+    await reachListEnd();
+    expect(olderFeedReads()).toBe(0);
 
     await fireEvent.press(screen.getByLabelText('Clear search'));
     expect(screen.getByText('−\u2060$12.50')).toBeTruthy();
     expect(screen.queryByText('−\u2060$77.00')).toBeNull();
-    expect(screen.getByTestId('transactions-load-more')).toBeTruthy();
+    server.once('GET', FEED, { body: { transactions: [], nextCursor: null } });
+    await reachListEnd();
+    await waitFor(() => expect(olderFeedReads()).toBe(1));
     expect(screen.queryByTestId('transactions-searching')).toBeNull();
     expect(screen.queryByTestId('transactions-search-truncated')).toBeNull();
 
@@ -313,7 +317,7 @@ describe('search transitions', () => {
 
   // The card's original bug as an invariant. A "$"-only query (the first key of "$42") never asks the
   // server, so it must behave like an empty box — not claim "No matches" above Load More.
-  it('[A5] "$" on the Uncategorized tab never claims "No matches" while Load More is showing', async () => {
+  it('[A5] "$" on the Uncategorized tab never claims "No matches" while older history is still loading', async () => {
     server.seed('/transactions/uncategorized/count', { count: 4 }); // unfiled charges exist deeper in history
     seedFeedPage(server, '/transactions/uncategorized/feed', [row('filed', 'Coles', -12.5, '2026-07-01', 'groceries')], 'c1');
     await draw();
@@ -324,7 +328,77 @@ describe('search transitions', () => {
     expect(searches()).toEqual([]);
     expect(screen.queryByTestId('transactions-no-results')).toBeNull();
     expect(screen.getByTestId('transactions-uncategorized-more')).toBeTruthy();
-    expect(screen.getByTestId('transactions-load-more')).toBeTruthy();
+    server.once('GET', '/transactions/uncategorized/feed', { body: { transactions: [], nextCursor: null } });
+    await reachListEnd();
+    await waitFor(() => expect(server.sentUnder('GET', '/transactions/uncategorized/feed?cursor=')).toHaveLength(1));
+  });
+});
+
+// ABU-139: the Account and Date chips ask the server over all of history, even with an empty box.
+describe('account and date filters', () => {
+  const UP_LOADED = { ...row('up-new', 'Kmart', -9), account_id: 'up-spending', account_name: 'Up Spending' };
+  const UP_DEEP = { ...row('up-old', 'Kmart', -66, '2024-02-03'), account_id: 'up-spending', account_name: 'Up Spending' };
+  const pick = async (chip: string, option: string) => {
+    await fireEvent.press(screen.getAllByText(chip)[0]);
+    await fireEvent.press(screen.getAllByText(option).at(-1)!);
+  };
+
+  // [A2] [A3]
+  it('an account alone asks the server, lists only that account, and stays set on the other tab', async () => {
+    seedFeedPage(server, FEED, [COLES, UP_LOADED], 'c1');
+    seedFeedPage(server, '/transactions/uncategorized/feed', [COLES], 'u1');
+    seedSearch([UP_LOADED, UP_DEEP]);
+    await draw();
+    await pick('All accounts', 'Up Spending');
+    await waitFor(() => expect(searches()).toEqual(['/transactions/search?tab=all&q=&account=up-spending']));
+    expect(await screen.findByText('−⁠$66.00')).toBeTruthy();
+    expect(screen.queryByText('−⁠$12.50')).toBeNull();
+    await reachListEnd();
+    expect(olderFeedReads()).toBe(0); // the server already searched all history
+
+    await fireEvent.press(screen.getByTestId('tab-uncategorized'));
+    await waitFor(() => expect(searches()).toContain('/transactions/search?tab=uncategorized&q=&account=up-spending'));
+  });
+
+  // [A4]
+  it('"Last 30 days" filters the loaded rows at once and asks the server from 30 days back', async () => {
+    jest.setSystemTime(new Date(2026, 6, 15, 9, 0));
+    seedFeedPage(server, FEED, [COLES, row('june', 'Aldi', -45, '2026-06-15')], 'c1');
+    await draw();
+    expect(screen.getByText('−⁠$45.00')).toBeTruthy();
+    const held = server.hold(SEARCH);
+    await pick('Dates', 'Last 30 days');
+    await waitFor(() => expect(searches()).toEqual(['/transactions/search?tab=all&q=&from=2026-06-16']));
+    expect(screen.queryByText('−⁠$45.00')).toBeNull();
+    expect(screen.getByText('−⁠$12.50')).toBeTruthy();
+    await act(async () => { held.release(); });
+  });
+
+  // [A5]
+  it('"All accounts" turns the filter off: back to the feed, no more searches, scroll loading again', async () => {
+    seedFeedPage(server, FEED, [COLES, UP_LOADED], 'c1');
+    seedSearch([UP_LOADED]);
+    await draw();
+    await pick('All accounts', 'Up Spending');
+    await waitFor(() => expect(screen.queryByText('−⁠$12.50')).toBeNull());
+    await pick('Up Spending', 'All accounts');
+    expect(await screen.findByText('−⁠$12.50')).toBeTruthy();
+    expect(searches()).toHaveLength(1);
+    server.once('GET', FEED, { body: { transactions: [], nextCursor: null } });
+    await reachListEnd();
+    await waitFor(() => expect(olderFeedReads()).toBe(1));
+  });
+
+  // [A6] The Account chip lists only accounts in the CURRENT tab's loaded rows.
+  it('the account chip still names the chosen account on a tab whose loaded rows hold none of it', async () => {
+    seedFeedPage(server, FEED, [COLES, UP_LOADED], 'c1');
+    seedFeedPage(server, '/transactions/uncategorized/feed', [COLES], 'u1');
+    await draw();
+    await pick('All accounts', 'Up Spending');
+    await fireEvent.press(screen.getByTestId('tab-uncategorized'));
+    await waitFor(() => expect(searches()).toContain('/transactions/search?tab=uncategorized&q=&account=up-spending'));
+    expect(screen.queryByText('Account')).toBeNull();
+    expect(screen.getByText('Up Spending')).toBeTruthy();
   });
 });
 

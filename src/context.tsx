@@ -2,7 +2,7 @@ import React, { createContext, useContext, useMemo, useRef, useState, useCallbac
 import { C, tint, fmt, fmt2, fmtExact, fmtSignedExact, MINUS, ADJUSTMENT_ROW, RECONCILE_EPSILON } from './theme';
 import { writeFailureMessage } from './apiError';
 import { formatDayMonth, formatMonthYear, formatWeekdayShort, isoToUtcDayMs, dateToUtcDayMs, wholeDaysBetween, toISODate } from './dateutil';
-import { createCategory, updateCategory, deleteCategory as apiDeleteCategory, setBudget as apiSetBudget, deleteBudget as apiDeleteBudget, setTransactionCategory as apiSetTransactionCategory, setTransactionCategories as apiSetTransactionCategories, setTransactionFields as apiSetTransactionFields, deleteTransaction as apiDeleteTransaction, setPayCycle as apiSetPayCycle, setLoanFacts as apiSetLoanFacts, saveGoal as apiSaveGoal, deleteGoal as apiDeleteGoal, setMilestones as apiSetMilestones, GoalRecord, GoalWriteBody, LoanFacts, LoanFactsInput, MilestoneRecord, Repayment, BudgetRollup, CategorySpend, BreakdownRollup, createRule, updateRule as apiUpdateRule, deleteRule as apiDeleteRule, RuleRecord, RuleCondition, RuleLogic, AiGoalSignal, ApplyRulesJob, CreatedRule, UncategorizedMerchantGroup, type BatchCategoryUpdate, type PayCycle } from './api';
+import { createCategory, updateCategory, deleteCategory as apiDeleteCategory, setBudget as apiSetBudget, deleteBudget as apiDeleteBudget, setTransactionCategory as apiSetTransactionCategory, setTransactionsFields as apiSetTransactionsFields, setTransactionFields as apiSetTransactionFields, deleteTransaction as apiDeleteTransaction, setPayCycle as apiSetPayCycle, setLoanFacts as apiSetLoanFacts, saveGoal as apiSaveGoal, deleteGoal as apiDeleteGoal, setMilestones as apiSetMilestones, GoalRecord, GoalWriteBody, LoanFacts, LoanFactsInput, MilestoneRecord, Repayment, BudgetRollup, CategorySpend, BreakdownRollup, createRule, updateRule as apiUpdateRule, deleteRule as apiDeleteRule, RuleRecord, RuleCondition, RuleLogic, AiGoalSignal, ApplyRulesJob, CreatedRule, UncategorizedMerchantGroup, type BatchTransactionUpdate, type PayCycle, type TransactionFilters } from './api';
 import * as Crypto from 'expo-crypto';
 import type { QueryKey } from '@tanstack/react-query';
 import { usableEquity as computeUsableEquity } from './milestones';
@@ -20,7 +20,7 @@ import { loanFactsReady, toCategory, toRule, EMPTY_LOAN_FACTS, UNCATEGORIZED_KEY
 import { paydaysPerYear, elapsedFrac, cycleIndex } from './payCycle';
 import { contributesToBudget, pacePct, paceTarget, paceWarning, paidInOneGo } from './budgetMath';
 import { breakdownKey, budgetsKey, categoriesKey, filingSuggestionsKey, goalsKey, loanFactsKey, milestonesKey, payCycleKey, rulesKey, transactionsSearchKey } from './queryKeys';
-import { queryClient } from './queryClient';
+import { queryClient, writeEdit } from './queryClient';
 import { readTransactionCopies, findTransaction, patchAllCopies, removeFromAllCopies, optimisticRefile, refreshAfter } from './transactionCache';
 import { runOptimisticSave, type SaveSteps } from './optimisticSave';
 import { useFilingRun, type FilingResult, type FilingTarget, type FilingWhen } from './filingRun';
@@ -44,6 +44,8 @@ export function ruleFiledLabel(rule: Rule): string {
   const operator = rule.operator ?? 'contains';
   return `Filed by your rule: ${operator} "${rule.pattern}"`;
 }
+// One charge's change in a bulk Exclude/Include or Tag (ABU-139).
+export type BulkEdit = Pick<BatchTransactionUpdate, 'tags' | 'budget_excluded'>;
 export type Sheet =
   // WHIT-324: the detail screen and the Transactions list share ONE categorize flow — picker →
   // confirm offering "All from this merchant" vs "Just this one".
@@ -76,34 +78,57 @@ export type Sheet =
 
 export const BUCKETS: Bucket[] = ['Living', 'Lifestyle', 'Income', 'Savings'];
 
-// Max charges per batch category write. Mirrors the server's TRANSACTION_BATCH_MAX
-// (lambda_api/api_constants.py) — the "All from this merchant" sweep splits into chunks
-// of this size so a large merchant spans multiple requests instead of tripping the
+// Max charges per batch write. Mirrors the server's TRANSACTION_BATCH_MAX
+// (lambda_api/api_constants.py) — the "All from this merchant" sweep and the selection bar split
+// into chunks of this size so a large set spans multiple requests instead of tripping the
 // server's per-request cap. Keep the two equal.
-const CATEGORY_BATCH_LIMIT = 100;
+const TRANSACTION_BATCH_LIMIT = 100;
 
-// WHIT-292: the batch category write shared by applyCategory('all') and applyCategoryToMany.
-// Chunk the ids under the server's per-request cap (CATEGORY_BATCH_LIMIT), send the chunks
-// together, then reconcile BY ID — never array position, so server order is never trusted.
-// An id counts as saved only if some chunk returned it with status 'updated'; a rejected chunk
-// (or a malformed/missing `results`, guarded by `?? []`) leaves its ids in failedIds. Empty ids
-// yield no chunks -> no API call (the server would 400 an empty body). Each caller keeps its OWN
-// optimistic write, rollback strategy, and toasts — only this common middle lives here.
-export async function persistCategoryBatch(
-  ids: string[],
-  categoryId: string,
+// TAG_MAX_COUNT / TAG_MAX_LEN must match the same names in lambda_api/handler.py — no shared
+// constant across the app/server boundary, so keep them in step by hand. One app-side home: the
+// detail editor and bulk Tag both read them.
+export const TAG_MAX_COUNT = 20;
+export const TAG_MAX_LEN = 50;
+
+// Bulk Tag (ABU-139): a charge's tags plus `tag`, or null when there's nothing to write — the
+// tag is already there (case-insensitive, like the server's dedupe) or the charge is at the cap.
+export function mergeTag(tags: string[] | undefined, tag: string): string[] | null {
+  const current = tags ?? [];
+  const lowered = tag.toLowerCase();
+  if (current.some((t) => t.toLowerCase() === lowered)) return null;
+  if (current.length >= TAG_MAX_COUNT) return null;
+  return [...current, tag];
+}
+
+// A row's current values for just the fields `patch` changes, so a failed save restores exactly
+// them (undefined restores an absent field, not an empty value).
+function snapshotFields(row: Transaction, patch: object): Partial<Transaction> {
+  return Object.fromEntries(Object.keys(patch).map((key) => [key, row[key as keyof Transaction]]));
+}
+
+// WHIT-292: the batch write shared by applyCategory('all'), applyCategoryToMany and
+// applyEditToMany. Fill in each cached charge's account (ABU-57), chunk under the server's
+// per-request cap (TRANSACTION_BATCH_LIMIT), send the chunks together, then reconcile BY ID —
+// never array position, so server order is never trusted. An id counts as saved only if some
+// chunk returned it with status 'updated'; a rejected chunk (or a malformed/missing `results`,
+// guarded by `?? []`) leaves its ids in failedIds. No updates -> no API call (the server would
+// 400 an empty body). Each caller keeps its OWN optimistic write, rollback strategy, and toasts —
+// only this common middle lives here.
+export async function persistTransactionBatch(
+  edits: BatchTransactionUpdate[],
   transactions: Transaction[],
 ): Promise<{ savedIds: Set<string>; failedIds: string[] }> {
   const accountOf = new Map(transactions.map((t) => [t.transaction_id, t.account_id]));
-  const updates: BatchCategoryUpdate[] = ids.map((id) => {
-    const account = accountOf.get(id);
-    return { id, category: categoryId, ...(account ? { account_id: account } : {}) };
+  const updates: BatchTransactionUpdate[] = edits.map((edit) => {
+    const account = accountOf.get(edit.id);
+    return account ? { ...edit, account_id: account } : edit;
   });
-  const chunks: BatchCategoryUpdate[][] = [];
-  for (let i = 0; i < updates.length; i += CATEGORY_BATCH_LIMIT) {
-    chunks.push(updates.slice(i, i + CATEGORY_BATCH_LIMIT));
+  const chunks: BatchTransactionUpdate[][] = [];
+  for (let i = 0; i < updates.length; i += TRANSACTION_BATCH_LIMIT) {
+    chunks.push(updates.slice(i, i + TRANSACTION_BATCH_LIMIT));
   }
-  const outcomes = await Promise.allSettled(chunks.map((chunk) => apiSetTransactionCategories(chunk)));
+  const ids = edits.map((edit) => edit.id);
+  const outcomes = await Promise.allSettled(chunks.map((chunk) => apiSetTransactionsFields(chunk)));
   const savedIds = new Set<string>();
   for (const outcome of outcomes) {
     if (outcome.status !== 'fulfilled') continue;
@@ -509,6 +534,8 @@ export function groupTransactionsByDate(items: Transaction[]): { label: string; 
 export interface AppContext {
   // ephemeral ui
   sheet: Sheet; toast: string | null;
+  // ABU-142: an optional button on the toast (e.g. Undo), shown and cleared with it.
+  toastAction: ToastAction | null;
   // WHIT-544: a one-shot intent set by the "File by shop" leftover sheet so the Transactions
   // screen can jump the user into the Uncategorized tab's multi-select. Consumed-and-cleared
   // by that screen; the sheet can't reach its local selection state directly.
@@ -524,7 +551,7 @@ export interface AppContext {
   // WHIT-282: the current session stamp; a screen captures it at save start and compares across an
   // await, so it bails on any session change (sign-out OR a different-account re-auth), not just anon.
   getSessionEpoch: () => number;
-  showToast: (m: string) => void;
+  showToast: (m: string, action?: ToastAction) => void;
   setPayCycleLength: (len: number) => void;
   setPayday: (last_pay_date: string) => void;
   openPicker: (txId: string) => void;
@@ -535,6 +562,8 @@ export interface AppContext {
   applyCategory: (scope: 'one' | 'all') => Promise<void>;
   // WHIT-291: re-file every id under one category in a single batch (partial rollback on failure).
   applyCategoryToMany: (txIds: string[], categoryId: string) => Promise<void>;
+  // ABU-139: bulk Exclude/Include and Tag; `patchFor` returns null to skip a charge.
+  applyEditToMany: (txIds: string[], patchFor: (t: Transaction) => BulkEdit | null) => Promise<void>;
   // WHIT-629: the one filing run behind the three filing sheets (see filingRun.ts). A sheet says what
   // to file; the run picks "file now" or "background job" and answers with one FilingResult.
   // `applyRulesJob` is the live job status the sheets render (null when idle).
@@ -552,6 +581,8 @@ export interface AppContext {
   createCategoryInline: (form: CategoryForm, opts?: { silent?: boolean }) => Promise<Category | null>;
   deleteCategory: (id: string) => Promise<boolean>;
   deleteRule: (id: string) => Promise<void>;
+  // ABU-142: hide the rule now and offer Undo; the server delete is sent only when the window ends.
+  deleteRuleWithUndo: (id: string) => void;
   saveManualRule: (pattern: string, categoryId: string, budgetExcluded?: boolean, write?: RuleWrite) => Promise<void>;
   updateRule: (id: string, pattern: string, categoryId: string, budgetExcluded?: boolean, write?: RuleWrite) => Promise<void>;
   saveGoal: (editId: string | null, body: GoalWriteBody) => Promise<boolean>;
@@ -571,7 +602,7 @@ function stripBudgetId(snapshots: [QueryKey, Record<string, BudgetRollup> | unde
   snapshots.forEach(([key, data]) => {
     if (!data || !(id in data)) return;
     const { [id]: _removed, ...rest } = data;
-    queryClient.setQueryData<Record<string, BudgetRollup>>(key, rest);
+    writeEdit<Record<string, BudgetRollup>>(key, rest);
   });
 }
 
@@ -581,8 +612,8 @@ function wholeObjectSave<T>(key: QueryKey, next: T, empty: T, send: () => Promis
   const prev = queryClient.getQueryData<T>(key) ?? empty;
   return {
     apply: () => {
-      queryClient.setQueryData(key, next);
-      return () => queryClient.setQueryData(key, prev);
+      writeEdit(key, next);
+      return () => writeEdit(key, prev);
     },
     send,
     onSaved: () => {
@@ -605,8 +636,8 @@ function listRemoval<T extends { id: string }>(key: QueryKey, id: string): NonNu
   const removed = current[index];
   const successorIds = current.slice(index + 1).map((row) => row.id);
   return () => {
-    queryClient.setQueryData<T[]>(key, (prev) => (prev ? prev.filter((row) => row.id !== id) : prev));
-    return () => queryClient.setQueryData<T[]>(key, (prev) => (prev ? reinsertBefore(prev, removed, successorIds) : prev));
+    writeEdit<T[]>(key, (prev) => (prev ? prev.filter((row) => row.id !== id) : prev));
+    return () => writeEdit<T[]>(key, (prev) => (prev ? reinsertBefore(prev, removed, successorIds) : prev));
   };
 }
 
@@ -641,10 +672,16 @@ function categoryInput(form: CategoryForm, name: string) {
 const Ctx = createContext<AppContext | null>(null);
 
 const PAY_CYCLE_SAVE_FAILED = 'Could not save pay cycle. Please try again.';
+const TOAST_MS = 3400;
+// ABU-142: how long a toast with a button (Undo) stays, and how long an undoable delete waits.
+export const TOAST_ACTION_MS = 5000;
+
+export type ToastAction = { label: string; onPress: () => void };
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastAction, setToastAction] = useState<ToastAction | null>(null);
   // WHIT-544: one-shot flag bridging the "File by shop" sheet → the Uncategorized tab's
   // multi-select (the sheet can't touch that screen's local selection state).
   const [pendingUncategorizedSelect, setPendingUncategorizedSelect] = useState(false);
@@ -663,7 +700,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // would reset to false. Guards an evicted/absent cache (gcTime is finite): when the
   // Rules screen was never opened there's nothing to patch, and opening it fetches fresh.
   const patchRules = useCallback((fn: (prev: Rule[]) => Rule[]) => {
-    queryClient.setQueryData<Rule[]>(rulesKey, (prev) => (prev ? fn(prev) : prev));
+    writeEdit<Rule[]>(rulesKey, (prev) => (prev ? fn(prev) : prev));
   }, []);
 
 	// WHIT-268: bumped once per sign-out (the anon subscription below). An async AI
@@ -694,11 +731,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 		useFilingRun({ sessionEpoch, runSave, prependMintedRule, sheetOpen: sheet !== null });
 
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // ABU-142: the waiting sends of undoable deletes.
+  const undoTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
+
+  const hideToast = useCallback(() => {
+    clearTimeout(toastTimer.current);
+    setToast(null);
+    setToastAction(null);
+  }, []);
 
   // Clear the toast timer on unmount so it can't fire a setState after teardown (a leak
   // that also kept the jest worker alive between tests).
   useEffect(() => () => {
     clearTimeout(toastTimer.current);
+    undoTimers.current.forEach(clearTimeout);
   }, []);
 
   // WHIT-268: overlays render OUTSIDE the auth gate in app/_layout.tsx, so the gate's
@@ -730,18 +776,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     if (getStatus() !== 'anon') return;
     sessionEpoch.current += 1;
-    clearTimeout(toastTimer.current);
     setSheet(null);
     sheetDrafts.current.clear(); // WHIT-277: wipe any half-typed draft on sign-out (WHIT-268 parity)
-    setToast(null);
+    hideToast();
     setPendingUncategorizedSelect(false); // WHIT-544: don't carry a pending jump into the next session
-  }), []);
+  }), [hideToast]);
 
-  const showToast = useCallback((m: string) => {
+  const showToast = useCallback((m: string, action?: ToastAction) => {
     setToast(m);
+    // Tapping the action also dismisses the toast, so Undo can't be tapped twice (ABU-139).
+    setToastAction(action ? { label: action.label, onPress: () => { hideToast(); action.onPress(); } } : null);
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 3400);
-  }, []);
+    toastTimer.current = setTimeout(hideToast, action ? TOAST_ACTION_MS : TOAST_MS);
+  }, [hideToast]);
 
   // WHIT-544: arm / disarm the one-shot Uncategorized-tab multi-select jump.
   const requestUncategorizedSelect = useCallback(() => setPendingUncategorizedSelect(true), []);
@@ -772,8 +819,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // re-seated nor toasted into the next session.
       return runSave({
         apply: () => {
-          queryClient.setQueryData(payCycleKey, optimistic);
-          return () => queryClient.setQueryData(payCycleKey, prev);
+          writeEdit(payCycleKey, optimistic);
+          return () => writeEdit(payCycleKey, prev);
         },
         send: () => apiSetPayCycle(optimistic),
         onSaved: () => {
@@ -945,7 +992,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       // Persist the rule AND all the categorisations CONCURRENTLY. The rule hits BankSync;
-      // the charges go through persistCategoryBatch (the batch endpoint, WHIT-70, chunked
+      // the charges go through persistTransactionBatch (the batch endpoint, WHIT-70, chunked
       // under the server cap) — shared with applyCategoryToMany since WHIT-292. Wrapping the
       // rule call in Promise.allSettled BEFORE awaiting the batch attaches its rejection
       // handler synchronously, so a rule failure can never float as an unhandled rejection
@@ -957,11 +1004,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const ruleSettled = mints.length > 0
             ? Promise.allSettled(mints.map((mint) => createRule({ value: mint.value, categoryId })))
             : null;
-          const { failedIds } = await persistCategoryBatch(sameMerchantIds, categoryId, transactions);
+          const { failedIds } = await persistTransactionBatch(sameMerchantIds.map((id) => ({ id, category: categoryId })), transactions);
           const ruleOutcomes = ruleSettled ? await ruleSettled : [];
           return { failedIds, ruleOutcomes };
         },
-        // Partial-failure undo lives in onSaved because persistCategoryBatch never throws.
+        // Partial-failure undo lives in onSaved because persistTransactionBatch never throws.
         onSaved: ({ failedIds, ruleOutcomes }) => {
           // Reconcile each optimistic rule against ITS OWN temp id (allSettled preserves order, so
           // outcome i belongs to mints[i]): swap in the real BankSync id on success (so a later
@@ -1036,8 +1083,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // applyCategory('all') since WHIT-292). A rejected/malformed chunk leaves its ids in
     // failedIds -> rolled back to their previous category.
     await runSave({
-      send: () => persistCategoryBatch(ids, categoryId, transactions),
-      // Partial-failure undo lives in onSaved because persistCategoryBatch never throws.
+      send: () => persistTransactionBatch(ids.map((id) => ({ id, category: categoryId })), transactions),
+      // Partial-failure undo lives in onSaved because persistTransactionBatch never throws.
       onSaved: ({ failedIds }) => {
         if (failedIds.length > 0) {
           rollback(failedIds);
@@ -1052,6 +1099,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       whenSignedOut: undefined,
     });
   }, [showToast, runSave]);
+
+  // ABU-139: the selection bar's Exclude/Include and Tag. `patchFor` builds each charge's change
+  // from its cached row (null skips it, e.g. a tag it already has). Optimistic on every copy,
+  // persisted in one batch, and only the ids that didn't land roll back to their own old values.
+  const applyEditToMany = useCallback(
+    async (txIds: string[], patchFor: (t: Transaction) => BulkEdit | null): Promise<void> => {
+      const transactions = readTransactionCopies(queryClient, { includeScopedLists: false });
+      const wanted = new Set(txIds);
+      const edits = new Map<string, BulkEdit>();
+      const previous = new Map<string, Partial<Transaction>>();
+      for (const t of transactions) {
+        if (!wanted.has(t.transaction_id)) continue;
+        const patch = patchFor(t);
+        if (!patch) continue;
+        edits.set(t.transaction_id, patch);
+        previous.set(t.transaction_id, snapshotFields(t, patch));
+      }
+      if (edits.size === 0) return;
+
+      const stamp = (fieldsOf: Map<string, Partial<Transaction>>, ids: Iterable<string>) => {
+        const only = new Set(ids);
+        patchAllCopies((row) => (only.has(row.transaction_id) ? { ...row, ...fieldsOf.get(row.transaction_id) } : row));
+      };
+      const ids = [...edits.keys()];
+      const changesExclusion = [...edits.values()].some((patch) => 'budget_excluded' in patch);
+      await runSave({
+        apply: () => {
+          stamp(edits, ids);
+          return () => stamp(previous, ids);
+        },
+        send: () => persistTransactionBatch(ids.map((id) => ({ id, ...edits.get(id) })), transactions),
+        // Partial-failure undo lives in onSaved because persistTransactionBatch never throws.
+        onSaved: ({ failedIds }) => {
+          if (failedIds.length > 0) {
+            stamp(previous, failedIds);
+            showToast('Could not save some changes. Please try again.');
+          }
+          if (changesExclusion && failedIds.length < ids.length) refreshAfter('budgetExclusion');
+        },
+        onFailed: () => showToast('Could not save some changes. Please try again.'),
+        whenSignedOut: undefined,
+      });
+    },
+    [showToast, runSave],
+  );
 
   // WHIT-508: bring the server-derived reads back in line after an apply-rules run.
   //
@@ -1094,12 +1186,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const transaction = findTransaction(txId, { includeScopedLists: true });
       if (!transaction) return; // cache evicted / unknown id — nothing to edit
 
-      // Snapshot only the fields we're about to change, so a failed save restores
-      // exactly them (undefined restores an absent field, not an empty value).
-      const previous: { notes?: string; tags?: string[]; budget_excluded?: boolean } = {};
-      if ('notes' in patch) previous.notes = transaction.notes;
-      if ('tags' in patch) previous.tags = transaction.tags;
-      if ('budget_excluded' in patch) previous.budget_excluded = transaction.budget_excluded;
+      const previous = snapshotFields(transaction, patch);
 
       // Stamp `fields` onto this txId wherever it appears; leave other rows untouched.
       const stamp = (fields: Partial<Transaction>) => (row: Transaction) =>
@@ -1215,7 +1302,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           // Snapshot every ['budgets'] entry so a failure can restore exactly what was there.
           const snapshots = queryClient.getQueriesData<Record<string, BudgetRollup>>({ queryKey: budgetsKey });
           stripBudgetId(snapshots, categoryId);
-          return () => snapshots.forEach(([key, data]) => queryClient.setQueryData(key, data));
+          return () => snapshots.forEach(([key, data]) => writeEdit(key, data));
         },
         send: () => apiDeleteBudget(categoryId),
         onSaved: () => {
@@ -1252,7 +1339,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return runSave({
         send: async () => toCategory(await createCategory(input)),
         onSaved: (created) => {
-          queryClient.setQueryData<Category[]>(categoriesKey, (prev) => (prev ? [...prev, created] : prev));
+          writeEdit<Category[]>(categoriesKey, (prev) => (prev ? [...prev, created] : prev));
           queryClient.invalidateQueries({ queryKey: categoriesKey });
           if (!opts?.silent) showToast('Category created.');
           return created;
@@ -1289,7 +1376,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const previousName = previous?.name;
           const previousTransfer = previous?.transfer === true;
           const saved = toCategory(updated);
-          queryClient.setQueryData<Category[]>(categoriesKey, (prev) => (prev ? prev.map((c) => (c.id === editId ? saved : c)) : prev));
+          writeEdit<Category[]>(categoriesKey, (prev) => (prev ? prev.map((c) => (c.id === editId ? saved : c)) : prev));
           // WHIT-203: the setQueryData shows the change instantly on the migrated screens /
           // pickers; the invalidate then reconciles with the server.
           queryClient.invalidateQueries({ queryKey: categoriesKey });
@@ -1334,14 +1421,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           .filter((t) => t.category === id)
           .map((t) => t.transaction_id),
       );
-      queryClient.setQueryData<Category[]>(categoriesKey, (prev) => prev?.filter((c) => c.id !== id));
+      writeEdit<Category[]>(categoriesKey, (prev) => prev?.filter((c) => c.id !== id));
       stripBudgetId(budgetSnapshots, id);
       patchRules((prev) => prev.filter((r) => r.categoryId !== id));
       patchAllCopies((t) => (t.category === id ? { ...t, category: null } : t));
       return () => {
-        queryClient.setQueryData(categoriesKey, categoriesBefore);
-        queryClient.setQueryData(rulesKey, rulesBefore);
-        budgetSnapshots.forEach(([key, data]) => queryClient.setQueryData(key, data));
+        writeEdit(categoriesKey, categoriesBefore);
+        writeEdit(rulesKey, rulesBefore);
+        budgetSnapshots.forEach(([key, data]) => writeEdit(key, data));
         patchAllCopies((t) => (unfiledIds.has(t.transaction_id) ? { ...t, category: id } : t));
       };
     },
@@ -1365,9 +1452,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Optimistically remove the rule, then delete it in BankSync; on failure put it back and tell
   // the user. A temp-id rule (mid-create) deletes fine too — the server DELETE is idempotent
   // (unknown id -> 200), and a refresh reconciles any brief create/delete race.
-  const deleteRule = useCallback(async (id: string) => {
-    const apply = listRemoval<Rule>(rulesKey, id);
-    if (!apply) return;
+  // ABU-142: `onSaved` drops the id again in case a rules refetch re-showed it during an Undo window.
+  const sendRuleDelete = useCallback((id: string, apply: NonNullable<SaveSteps<unknown, unknown>['apply']>) => {
     // WHIT-540: deleting a rule now UNDOES the fills it left on stored charges (the server clears
     // them back to unfiled), so the server-derived reads DO move — refresh the count, feed, budgets
     // and merchant groups. `skipRules` leaves the ['rules'] cache alone: the optimistic removal
@@ -1375,14 +1461,56 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // WHIT-271: runSave skips the undo after sign-out — reinsertBefore appends the rule when its
     // successorIds aren't found, so on the NEXT session's repopulated ['rules'] cache it would
     // plant this rule into that account.
-    await runSave({
+    return runSave({
       apply,
       send: () => apiDeleteRule(id),
-      onSaved: () => refreshAfterApplyRules({ skipRules: true }),
+      onSaved: () => {
+        patchRules((prev) => (prev.some((r) => r.id === id) ? prev.filter((r) => r.id !== id) : prev));
+        return refreshAfterApplyRules({ skipRules: true });
+      },
       onFailed: () => showToast('Could not delete rule. Please try again.'),
       whenSignedOut: undefined,
     });
-  }, [showToast, refreshAfterApplyRules, runSave]);
+  }, [showToast, patchRules, refreshAfterApplyRules, runSave]);
+
+  const deleteRule = useCallback(async (id: string) => {
+    const apply = listRemoval<Rule>(rulesKey, id);
+    if (!apply) return;
+    await sendRuleDelete(id, apply);
+  }, [sendRuleDelete]);
+
+  // ABU-142: hide the rule now and send the delete only when the Undo window ends. A sign-out (or
+  // an app close) inside the window keeps the rule. The restore skips a rule a refetch already put
+  // back, and an Undo that lands after the send does nothing.
+  const deleteRuleWithUndo = useCallback((id: string) => {
+    const apply = listRemoval<Rule>(rulesKey, id);
+    if (!apply) return;
+    const reinsert = apply();
+    const restore = () => {
+      if (queryClient.getQueryData<Rule[]>(rulesKey)?.some((r) => r.id === id)) return;
+      reinsert?.();
+    };
+    const epoch = sessionEpoch.current;
+    let committed = false;
+    const action: ToastAction = {
+      label: 'Undo',
+      onPress: () => {
+        if (committed) return;
+        clearTimeout(timer);
+        undoTimers.current.delete(timer);
+        restore();
+        hideToast();
+      },
+    };
+    const timer = setTimeout(() => {
+      undoTimers.current.delete(timer);
+      committed = true;
+      if (epoch !== sessionEpoch.current) return;
+      void sendRuleDelete(id, () => restore);
+    }, TOAST_ACTION_MS);
+    undoTimers.current.add(timer);
+    showToast('Rule deleted', action);
+  }, [showToast, hideToast, sendRuleDelete]);
 
   // Optimistically add the rule (temp id), create it in BankSync, then swap in the
   // real id — or remove it and warn on failure. Value is sent as typed (trimmed,
@@ -1482,14 +1610,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return runSave({
       apply: () => {
         // Upsert into the cache: replace the id in place if present, else append.
-        queryClient.setQueryData<GoalRecord[]>(goalsKey, (prev) => {
+        writeEdit<GoalRecord[]>(goalsKey, (prev) => {
           const list = prev ?? [];
           const at = list.findIndex((g) => g.id === id);
           if (at >= 0) { const next = [...list]; next[at] = optimistic; return next; }
           return [...list, optimistic];
         });
         // Roll back: restore the prior record for an edit, or drop the appended one for a create.
-        return () => queryClient.setQueryData<GoalRecord[]>(goalsKey, (prev) => {
+        return () => writeEdit<GoalRecord[]>(goalsKey, (prev) => {
           const list = prev ?? [];
           return before ? list.map((g) => (g.id === id ? before : g)) : list.filter((g) => g.id !== id);
         });
@@ -1497,7 +1625,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       send: () => apiSaveGoal(id, { ...body, checkpoints }),
       onSaved: (saved) => {
         // Swap the optimistic row for the server's authoritative one (same id).
-        queryClient.setQueryData<GoalRecord[]>(goalsKey, (prev) =>
+        writeEdit<GoalRecord[]>(goalsKey, (prev) =>
           (prev ?? []).map((g) => (g.id === id ? saved : g)));
         return true;
       },
@@ -1528,13 +1656,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [showToast, runSave]);
 
   const value = useMemo<AppContext>(() => ({
-    sheet, toast,
+    sheet, toast, toastAction,
     pendingUncategorizedSelect,
     setSheet, readSheetDraft, writeSheetDraft, getSessionEpoch, showToast,
     requestUncategorizedSelect, clearUncategorizedSelect,
     setPayCycleLength, setPayday,
-    openPicker, openMultiPicker, openGoalBalance, chooseCategory, applyCategory, applyCategoryToMany, previewFiling, fileCharges, retryApplyRulesJob, applyRulesJob, applyRulesStalled, applyTransactionEdit, deleteTransaction, saveBudget, deleteBudget, saveCategory, createCategoryInline, deleteCategory, deleteRule, saveManualRule, updateRule, saveGoal, deleteGoal, saveLoanFacts, saveMilestones,
-  }), [sheet, toast, pendingUncategorizedSelect, readSheetDraft, writeSheetDraft, getSessionEpoch, showToast, requestUncategorizedSelect, clearUncategorizedSelect, setPayCycleLength, setPayday, openPicker, openMultiPicker, openGoalBalance, chooseCategory, applyCategory, applyCategoryToMany, previewFiling, fileCharges, retryApplyRulesJob, applyRulesJob, applyRulesStalled, applyTransactionEdit, deleteTransaction, saveBudget, deleteBudget, saveCategory, createCategoryInline, deleteCategory, deleteRule, saveManualRule, updateRule, saveGoal, deleteGoal, saveLoanFacts, saveMilestones]);
+    openPicker, openMultiPicker, openGoalBalance, chooseCategory, applyCategory, applyCategoryToMany, applyEditToMany, previewFiling, fileCharges, retryApplyRulesJob, applyRulesJob, applyRulesStalled, applyTransactionEdit, deleteTransaction, saveBudget, deleteBudget, saveCategory, createCategoryInline, deleteCategory, deleteRule, deleteRuleWithUndo, saveManualRule, updateRule, saveGoal, deleteGoal, saveLoanFacts, saveMilestones,
+  }), [sheet, toast, toastAction, pendingUncategorizedSelect, readSheetDraft, writeSheetDraft, getSessionEpoch, showToast, requestUncategorizedSelect, clearUncategorizedSelect, setPayCycleLength, setPayday, openPicker, openMultiPicker, openGoalBalance, chooseCategory, applyCategory, applyCategoryToMany, applyEditToMany, previewFiling, fileCharges, retryApplyRulesJob, applyRulesJob, applyRulesStalled, applyTransactionEdit, deleteTransaction, saveBudget, deleteBudget, saveCategory, createCategoryInline, deleteCategory, deleteRule, deleteRuleWithUndo, saveManualRule, updateRule, saveGoal, deleteGoal, saveLoanFacts, saveMilestones]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -2673,6 +2801,21 @@ export function transactionMatchesSearch(s: Pick<TransactionListInput, 'category
   return haystack.includes(q) || haystack.includes(q.replace(/[$,]/g, ''));
 }
 
+// ABU-139: the Transactions tab's account and date filters. Dates compare on their first 10
+// characters, inclusive at both ends, so a timestamp counts on its day. Twin of the server's
+// transaction_matches_filters (lambda_api/transaction_search.py), held in step by the parity
+// fixture's filterCases.
+export const NO_TRANSACTION_FILTERS: TransactionFilters = { account: null, from: null, to: null };
+export function hasTransactionFilters(filters: TransactionFilters): boolean {
+  return !!(filters.account || filters.from || filters.to);
+}
+export function transactionMatchesFilters(t: Transaction, filters: TransactionFilters): boolean {
+  const day = (t.date || '').slice(0, 10);
+  if (filters.account && t.account_id !== filters.account) return false;
+  if (filters.from && day < filters.from) return false;
+  return !(filters.to && day > filters.to);
+}
+
 // --- Accounts (WHIT-215): the Accounts tab + the per-account detail screen -----
 // Both derive ENTIRELY from the transaction list — every transaction already carries an
 // `account_id` + `account_name` from BankSync — so there is no separate accounts feed.
@@ -2849,6 +2992,8 @@ export function budgetDetail(s: BudgetDetailInput, categoryId: string) {
       spentBig: fmtExact(actual), ofBudget: 'of ' + fmt(b.budget),
       statusLabel: met ? 'Target reached — nice' : 'On track — keep earning',
       statusColor: met ? C.good : C.textInfo,
+      leftLabel: met ? `${fmtExact(actual - b.budget)} above target` : `${fmtExact(toGo)} to go`,
+      leftColor: C.textDim,
       postedPct, pendingPct, showTarget: true,
       postedColor: BAR_FILL, pendingTint: tint(BAR_FILL, 0.45),
       dailyLabel: met ? 'Target reached' : `${fmt(perDay)}/day to target`,
@@ -2860,7 +3005,7 @@ export function budgetDetail(s: BudgetDetailInput, categoryId: string) {
   const spent = actual;
   const over = spent > available;
   // Pace rides the base per-cycle target (not the rollover buffer), matching budgetViews'
-  // list label — so the same budget reads "over plan" on both screens. The muted caution only
+  // list label — so the same budget reads "spending faster than planned" on both screens. The muted caution only
   // shows when the shared paceWarning rule fires (WHIT-732).
   const target = paceTarget(b, s);
   const behindPace = paceWarning({ spent, target, available, over, oneCharge: paidInOneGo(s.transactions) }, s);
@@ -2870,13 +3015,15 @@ export function budgetDetail(s: BudgetDetailInput, categoryId: string) {
   let statusLabel = 'On track for payday';
   let statusColor: string = C.good;
   if (over) { statusLabel = 'Over budget — ease up'; statusColor = C.bad; }
-  else if (behindPace) { statusLabel = 'Over plan — ease up'; statusColor = C.textInfo; }
+  else if (behindPace) { statusLabel = 'Spending faster than planned'; statusColor = C.textInfo; }
   return {
     ...common,
     targetPct: pacePct(target, den),
     spentBig: fmtExact(spent), ofBudget: 'of ' + fmtSignedExact(available),
     statusLabel,
     statusColor,
+    leftLabel: over ? `${fmtExact(spent - available)} over` : `${fmtExact(remain)} left`,
+    leftColor: over ? C.bad : C.textDim,
     postedPct, pendingPct, showTarget: !over && remain > 0.005,
     postedColor: over ? C.bad : BAR_FILL, pendingTint: tint(over ? C.bad : BAR_FILL, 0.45),
     dailyLabel: over ? 'Daily limit: $0' : `Daily limit: ${fmt(daily)}`,

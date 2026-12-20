@@ -12,7 +12,8 @@
 // Scripts (package.json):
 //   npm test         → the fast `logic` project only — the everyday inner loop (~5s).
 //   npm run test:screen → just the heavy `screen` project.
-//   npm run test:all → BOTH projects — used by CI and before a PR.
+//   npm run test:all → BOTH projects — used before a PR.
+//   CI: PRs run scripts/pr-tests.js (all logic + linked screen tests); main runs coverage:local.
 // test:screen / test:all pass --workerIdleMemoryLimit so a worker is recycled between
 // files (its RN module graph can't accumulate and OOM-crash mid-run); CI also caps
 // --maxWorkers. Filter any of them further with a test-name/path argument.

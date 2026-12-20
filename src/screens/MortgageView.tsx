@@ -153,7 +153,7 @@ export function MortgageView({ embedded = false }: { embedded?: boolean }) {
         {p.mode === 'ahead' && (
           <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
             <View style={styles.miniCard}>
-              <View style={styles.miniHead}><Glyph name="check" size={15} color={C.accentSoft} /><Text style={styles.miniLabel}>Mortgage-free</Text></View>
+              <View style={styles.miniHead}><Glyph name="check" size={15} color={C.accentSoft} /><Text style={styles.miniLabel}>Home loan paid off</Text></View>
               <Text style={styles.miniValue}>{p.freedomLabel}</Text>
               <Text style={[styles.miniSub, { color: C.good }]}>{p.aheadLabel} early</Text>
             </View>
@@ -166,7 +166,7 @@ export function MortgageView({ embedded = false }: { embedded?: boolean }) {
         )}
         {(p.mode === 'partial' || p.mode === 'flat') && (
           <View style={[styles.miniCard, { marginBottom: 12 }]}>
-            <View style={styles.miniHead}><Glyph name="check" size={15} color={C.accentSoft} /><Text style={styles.miniLabel}>Mortgage-free</Text></View>
+            <View style={styles.miniHead}><Glyph name="check" size={15} color={C.accentSoft} /><Text style={styles.miniLabel}>Home loan paid off</Text></View>
             <Text style={styles.miniValue}>{p.freedomLabel}</Text>
             <Text style={[styles.miniSub, p.mode === 'partial' && { color: C.good }]}>
               {p.mode === 'partial' ? 'Your extra repayment is what gets you there' : 'On your current repayments'}
@@ -192,6 +192,7 @@ export function MortgageView({ embedded = false }: { embedded?: boolean }) {
             ) : (
               <Text style={styles.miniSub}>You're only covering interest. Pay a bit more to cut the balance.</Text>
             )}
+            <LoanLink label="Change repayments or target date →" />
           </View>
         )}
 
@@ -201,7 +202,7 @@ export function MortgageView({ embedded = false }: { embedded?: boolean }) {
         {milestonesError || !milestonesLoaded ? (
           <MilestonesCardStatus error={milestonesError} onRetry={refetchMilestones} testIDPrefix="milestones" />
         ) : (
-        <Pressable testID="milestone-link" onPress={() => router.push(m.hasPlan ? '/milestone' : '/milestone/edit')} style={cardStyle}>
+        <Pressable testID="milestone-link" accessibilityRole="button" onPress={() => router.push(m.hasPlan ? '/milestone' : '/milestone/edit')} style={cardStyle}>
           {!m.hasPlan ? (
             <>
               <View style={styles.cardHead}>
@@ -265,6 +266,7 @@ export function MortgageView({ embedded = false }: { embedded?: boolean }) {
             <Text style={styles.contribBody}>
               {fmt(g.baseRepay!)} scheduled <Text style={styles.contribStrong}>+ {fmt(g.extra!)} extra</Text>. Every extra dollar comes straight off what you owe.
             </Text>
+            <LoanLink label="Edit loan details →" />
           </View>
         )}
 
@@ -347,6 +349,15 @@ function RepaymentRow({ found = false, title, subtitle, announce = false, right 
   );
 }
 
+function LoanLink({ label }: { label: string }) {
+  const router = useRouter();
+  return (
+    <Pressable onPress={() => router.push('/loan')} style={styles.loanLink} accessibilityRole="button">
+      <Text style={styles.loanLinkText}>{label}</Text>
+    </Pressable>
+  );
+}
+
 function HeroRetry({ text, label, testID, onRetry }: { text: string; label: string; testID: string; onRetry: () => void }) {
   return (
     <>
@@ -389,6 +400,8 @@ const styles = StyleSheet.create({
   contribBig: { fontFamily: FONT.display, fontSize: 30, fontWeight: '800', color: C.textBright, letterSpacing: -1, marginTop: 4 },
   contribBody: { fontFamily: FONT.body, fontSize: 13, color: C.textMid, lineHeight: 19, marginTop: 6 },
   contribStrong: { color: C.textBright, fontWeight: '700' },
+  loanLink: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', marginTop: 4 },
+  loanLinkText: { fontFamily: FONT.body, fontSize: 13, fontWeight: '700', color: C.accentSoft },
 
   landedCard: { backgroundColor: tint(C.good, 0.1), borderWidth: 1, borderColor: tint(C.good, 0.24), borderRadius: 18, padding: 16, marginBottom: 14 },
   landedEyebrow: { fontFamily: FONT.body, fontSize: 12.5, fontWeight: '700', color: C.good, letterSpacing: 0.3 },

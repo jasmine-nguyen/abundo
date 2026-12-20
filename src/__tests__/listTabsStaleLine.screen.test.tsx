@@ -6,7 +6,7 @@
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import React from 'react';
 import { screen, fireEvent, waitFor, within } from '@testing-library/react-native';
-import { pullAndSettle } from './support/pull';
+import { pullAndSettle, reachListEnd } from './support/pull';
 import { txn } from './factory';
 import { installFakeServer, seedFeedPage } from './support/fakeServer';
 import { useTestQueryClient, settle } from './support/renderWithQueries';
@@ -52,13 +52,13 @@ it('Accounts: a pull that loses the connection keeps the cards and says "You loo
   expect(screen.getByText('ANZ')).toBeTruthy();
 });
 
-it('Transactions: a failed pull after Load More keeps the rows and shows the original load time; the line hides during a search', async () => {
+it('Transactions: a failed pull after loading older rows keeps the rows and shows the original load time; the line hides during a search', async () => {
   seedFeedPage(server, FEED, [LIST_ROW], 'c1');
   await renderWithApp(<Transactions />);
   expect(await screen.findByText('−\u2060$42.00')).toBeTruthy();
 
   server.once('GET', FEED, { body: { transactions: [txn({ transaction_id: 't2', amount: -7, account_name: 'ANZ' })], nextCursor: null } });
-  await fireEvent.press(screen.getByTestId('transactions-load-more'));
+  await reachListEnd();
   expect(await screen.findByText('−\u2060$7.00')).toBeTruthy();
   expect(screen.queryByTestId('transactions-stale')).toBeNull();
 
@@ -178,12 +178,12 @@ describe('stale line edges', () => {
     expect(screen.queryByTestId('accounts-stale')).toBeNull();
   });
 
-  // [A6] a failed Load More must not hide a LATER failed pull (the Load More direction resets).
-  it('Transactions: a failed Load More, then a failed pull → the line shows', async () => {
+  // [A6] a failed older-page load must not hide a LATER failed pull (the paging direction resets).
+  it('Transactions: a failed older-page load, then a failed pull → the line shows', async () => {
     seedFeedPage(server, FEED, [LIST_ROW], 'c1');
     await renderWithApp(<Transactions />);
     server.once('GET', FEED, { status: 503 });
-    await fireEvent.press(screen.getByTestId('transactions-load-more'));
+    await reachListEnd();
     await settle();
     expect(screen.queryByTestId('transactions-stale')).toBeNull();
     server.once('GET', FEED, { status: 503 });

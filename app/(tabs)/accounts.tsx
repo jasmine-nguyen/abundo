@@ -1,18 +1,19 @@
 import { useCallback } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { C, FONT, tint, PRESSED } from '../../src/theme';
+import { C, FONT, tint, PRESSED, fmtBalance } from '../../src/theme';
 import { Glyph } from '../../src/icons';
 import { accountSummaries, useAppContext } from '../../src/context';
 import { useTransactionsScreenData, useHomeLoanProgress } from '../../src/queries';
 import { isHomeLoanAccount } from '../../src/homeLoanAccount';
-import { orderAccounts, accountAccent, accountKind, accountSubtitle, balanceDisplay, ACCOUNT_KIND_ICON } from '../../src/accountDisplay';
+import { orderAccounts, accountAccent, accountKind, accountSubtitle, balanceDisplay, netWorth, ACCOUNT_KIND_ICON } from '../../src/accountDisplay';
 import { usePullToRefresh } from '../../src/hooks/usePullToRefresh';
 import { syncBankTransactions } from '../../src/api';
 import { LARGE_TEXT_MAX_SCALE, useLargeText } from '../../src/hooks/useLargeText';
 import { ScrollChromeHeader } from '../../src/motion/ScrollChromeHeader';
 import { ListStates, StaleDataLine } from '../../src/components/ListStates';
 import { EmptyState } from '../../src/components/EmptyState';
+import { balanceCardStyles } from '../../src/components/ui';
 import { StackingRowHeader } from '../../src/components/StackingRowHeader';
 import { TwoPane } from '../../src/components/TwoPane';
 import { useOpenDetail } from '../../src/hooks/useOpenDetail';
@@ -37,6 +38,13 @@ export default function Accounts() {
   // with a saved balance, so a quiet account (the home loan) still gets a card. ABU-65: a fixed
   // order by account type (cards → everyday → home loan), so a busy day never reshuffles them.
   const accounts = orderAccounts(accountSummaries({ transactions }, balances.keys()), balances);
+  // ABU-140: accounts without a balance yet are left out of net worth and counted as updating.
+  const worth = netWorth(balances.values());
+  const worthDisplay = balanceDisplay(worth.net);
+  const updatingCount = accounts.filter((a) => !balances.has(a.id)).length;
+  const worthHeld = `Held ${fmtBalance(worth.assets)} · Owed ${fmtBalance(worth.owed)}`;
+  let worthLabel = `Net worth ${worthDisplay.text}${worthDisplay.owed ? ' owed' : ''}. ${worthHeld}.`;
+  if (updatingCount > 0) worthLabel += ` ${updatingCount} still updating.`;
   const loanLine = useHomeLoanProgress([...balances.values()].some(isHomeLoanAccount));
 
   const showError = isError && transactions.length === 0;
@@ -76,16 +84,34 @@ export default function Accounts() {
         <EmptyState
           icon={<Glyph name="wallet" size={32} color={C.accentSoft} />}
           title="No accounts yet"
-          sub="Your linked accounts show up here once transactions sync."
+          sub="Pull down to sync your linked accounts."
         />
       )}
 
       {!showSpinner && !showError && accounts.length > 0 && (
         <View>
+          {balances.size > 0 && (
+            // One spoken summary for the card; its pieces stay out of the accessibility tree so a
+            // lone account's figure isn't announced twice.
+            <View
+              testID="accounts-net-worth"
+              accessible
+              accessibilityLabel={worthLabel}
+              style={[balanceCardStyles.card, styles.worthCard]}
+            >
+              <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <Text style={balanceCardStyles.label} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Net worth</Text>
+                <Text style={[balanceCardStyles.amount, { color: worthDisplay.color }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{worthDisplay.text}</Text>
+                {worthDisplay.owed && <Text style={styles.acctOwed} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>owed</Text>}
+                <Text style={styles.worthSub} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{worthHeld}</Text>
+                {updatingCount > 0 && <Text style={styles.worthSub} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{updatingCount} still updating</Text>}
+              </View>
+            </View>
+          )}
           {accounts.map((a) => {
             const color = accountAccent(a.id);
             // WHIT-212: the live balance from the poller-fed query. Absent until the account's
-            // first poll → a dim "—".
+            // first poll → a dim "Updating…".
             const bal = balances.get(a.id);
             const subtitle = accountSubtitle({ summary: a, bal, loanLine });
             const display = bal ? balanceDisplay(bal.amount) : null;
@@ -114,7 +140,7 @@ export default function Accounts() {
                       {display.owed && <Text style={styles.acctOwed} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>owed</Text>}
                     </>
                   ) : (
-                    <Text style={styles.acctBalPending} accessibilityLabel="Balance not loaded yet" maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>—</Text>
+                    <Text style={styles.acctBalPending} accessibilityLabel="Balance not loaded yet" maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Updating…</Text>
                   )}
                 />
               </Pressable>
@@ -141,5 +167,7 @@ const styles = StyleSheet.create({
   acctSub: { fontFamily: FONT.body, fontSize: 12.5, color: C.textDim, marginTop: 2 },
   acctBal: { fontFamily: FONT.display, fontSize: 16, fontWeight: '700', letterSpacing: -0.3 },
   acctOwed: { fontFamily: FONT.body, fontSize: 11, color: C.textDim, marginTop: 1 },
-  acctBalPending: { fontFamily: FONT.display, fontSize: 16, fontWeight: '700', color: C.textFaint },
+  acctBalPending: { fontFamily: FONT.body, fontSize: 13, fontWeight: '600', color: C.textFaint },
+  worthCard: { marginBottom: 14 },
+  worthSub: { fontFamily: FONT.body, fontSize: 13, color: C.textDim, marginTop: 4 },
 });

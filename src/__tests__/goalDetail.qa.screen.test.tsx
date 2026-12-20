@@ -90,7 +90,7 @@ describe('goal page follows the cache', () => {
     expect(screen.queryByTestId('goal-detail-missing')).toBeNull();
     expect(screen.queryByText('Credit card')).toBeNull();
     await act(async () => { held.release(); });
-    await waitFor(() => expect(screen.getByText('Credit card')).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText('Credit card')).toBeTruthy());
     expect(screen.queryByTestId('goal-detail-loading')).toBeNull();
     expect(screen.getByTestId('goal-detail-edit')).toBeTruthy();
   });
@@ -100,7 +100,7 @@ describe('goal page follows the cache', () => {
     await openPage([CARD], 'card');
     await refreshInAct(() =>
       queryClient.setQueryData<GoalRecord[]>(goalsKey, (prev) => (prev ?? []).map((g) => ({ ...g, name: 'Visa card' }))));
-    expect(screen.getByText('Visa card')).toBeTruthy();
+    expect(screen.getAllByText('Visa card')).toBeTruthy();
   });
 
   // [A9] the goal removed from the cache (deleted) → "Goal not found", no stale Edit to a dead id.
@@ -154,7 +154,7 @@ describe('goal page load gate', () => {
     expect(screen.queryByTestId('goal-detail-edit')).toBeNull();
 
     await startTaps(screen.getByTestId('goal-detail-retry'));
-    await waitFor(() => expect(screen.getByText('Holiday')).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText('Holiday')).toBeTruthy());
     expect(screen.queryByTestId('goal-detail-error')).toBeNull();
   });
 
@@ -169,7 +169,7 @@ describe('goal page load gate', () => {
     expect(screen.queryByText('Holiday')).toBeNull();
     expect(screen.queryByTestId('goal-detail-edit')).toBeNull();
     await act(async () => { held.release(); });
-    await waitFor(() => expect(screen.getByText('Holiday')).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText('Holiday')).toBeTruthy());
     expect(screen.queryByTestId('goal-detail-loading')).toBeNull();
   });
 
@@ -180,7 +180,7 @@ describe('goal page load gate', () => {
     server.fail('/paycycle', 500);
     await refreshInAct(() => queryClient.refetchQueries());
     await waitFor(() => expect(queryClient.getQueryState(goalsKey)?.status).toBe('error'));
-    expect(screen.getByText('Holiday')).toBeTruthy();
+    expect(screen.getAllByText('Holiday')).toBeTruthy();
     expect(screen.getByTestId('goal-detail-edit')).toBeTruthy();
     expect(screen.queryByTestId('goal-detail-error')).toBeNull();
   });

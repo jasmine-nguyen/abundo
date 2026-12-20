@@ -281,22 +281,33 @@ export interface TransactionSearchResult {
   matchTotal: number;
 }
 
+/** The Transactions tab's account and date-range filters (ABU-139). Dates are inclusive
+ *  "YYYY-MM-DD"; null means that filter is off. */
+export interface TransactionFilters {
+  account: string | null;
+  from: string | null;
+  to: string | null;
+}
+
 /**
  * Search ALL history for the Transactions tab (WHIT-576), not just the loaded feed pages. The
  * server reads the whole history once, so it gets APPLY_RULES_TIMEOUT_MS like the other
  * whole-history walks, not the 15s default.
  *
  * @param tab - 'uncategorized' narrows to unfiled charges, as that tab shows.
- * @param query - The search box text (non-blank).
+ * @param query - The search box text (blank only when a filter is set).
+ * @param filters - The account and inclusive date-range filters (ABU-139); null = not set.
  * @returns The newest matches plus whether more were cut off.
  * @throws If the response status is not OK.
  */
 export const fetchTransactionsSearch = endpoint(
-  (send, tab: 'all' | 'uncategorized', query: string): Promise<TransactionSearchResult> =>
-    send({
-      path: `/transactions/search?tab=${encodeURIComponent(tab)}&q=${encodeURIComponent(query)}`,
-      timeoutMs: APPLY_RULES_TIMEOUT_MS,
-    }),
+  (send, tab: 'all' | 'uncategorized', query: string, filters?: TransactionFilters): Promise<TransactionSearchResult> => {
+    let path = `/transactions/search?tab=${encodeURIComponent(tab)}&q=${encodeURIComponent(query)}`;
+    if (filters?.account) path += `&account=${encodeURIComponent(filters.account)}`;
+    if (filters?.from) path += `&from=${encodeURIComponent(filters.from)}`;
+    if (filters?.to) path += `&to=${encodeURIComponent(filters.to)}`;
+    return send({ path, timeoutMs: APPLY_RULES_TIMEOUT_MS });
+  },
 );
 
 /**
@@ -873,24 +884,27 @@ export interface BatchCategoryResult {
   status: "updated" | "not_found";
 }
 
-/** One charge in a batch category update; `account_id` lets the server skip a lookup (ABU-57). */
-export interface BatchCategoryUpdate {
+/** One charge in a batch update; `account_id` lets the server skip a lookup (ABU-57). */
+export interface BatchTransactionUpdate {
   id: string;
-  category: string;
   account_id?: string;
+  category?: string;
+  tags?: string[];
+  budget_excluded?: boolean;
 }
 
 /**
- * Set the category on many transactions in ONE request (WHIT-70) — the batch
- * behind "All from this merchant", replacing N parallel single PATCHes. Each
+ * Set the category, tags and/or budget exclusion on many transactions in ONE
+ * request (WHIT-70, ABU-139) — the batch behind "All from this merchant" and the
+ * selection bar, replacing N parallel single PATCHes. Each
  * update is applied independently server-side; the returned `results` carry a
  * per-item status (keyed by `id`, not position) so the caller can roll back only
  * the ones that didn't land. Auth-gated like every app route (WHIT-110).
  *
  * @throws If the response status is not OK.
  */
-export const setTransactionCategories = endpoint(
-  (send, updates: BatchCategoryUpdate[]): Promise<{ results: BatchCategoryResult[] }> =>
+export const setTransactionsFields = endpoint(
+  (send, updates: BatchTransactionUpdate[]): Promise<{ results: BatchCategoryResult[] }> =>
     send({ path: "/transactions", method: "PATCH", body: { updates } }),
 );
 

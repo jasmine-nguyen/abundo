@@ -1,7 +1,7 @@
 // WHIT-9: the "days until next payday" clock. Runs under TZ=Australia/Melbourne
 // (see the test script) so the daylight-saving-immunity is genuinely exercised.
 import { describe, it, expect } from '@jest/globals';
-import { cycleClock, cycleClockView, cycleName, dayOfCycle, nextPayday } from '../payCycle';
+import { cycleClock, cycleClockView, cycleName, cycleRange, dayOfCycle, nextPayday } from '../payCycle';
 import { isoToUtcDayMs, dateToUtcDayMs, utcDayMsToISO, MS_PER_DAY } from '../dateutil';
 
 // Build a local-calendar Date for a given Y-M-D (month is 1-based here for clarity).
@@ -167,5 +167,20 @@ describe('monthly pay cycle steps by calendar month (ABU-44)', () => {
     const payCycle = monthly('2026-03-31');
     expect(cycleClock(payCycle, day(2026, 1, 10))).toEqual({ cycleLen: 30, daysLeft: 30 });
     expect(nextPayday(payCycle, day(2026, 1, 10))).toBe('2026-03-31');
+  });
+});
+
+// [A1] ABU-139: the Transactions tab's "This pay cycle" / "Last pay cycle" date chips.
+describe('cycleRange', () => {
+  it.each([
+    ['fortnightly, mid-cycle', { length: 14, last_pay_date: '2026-06-06' }, day(2026, 6, 25), { from: '2026-06-20', to: '2026-07-03' }, { from: '2026-06-06', to: '2026-06-19' }],
+    ['fortnightly, on payday', { length: 14, last_pay_date: '2026-06-06' }, day(2026, 6, 20), { from: '2026-06-20', to: '2026-07-03' }, { from: '2026-06-06', to: '2026-06-19' }],
+    ['fortnightly, the day before payday', { length: 14, last_pay_date: '2026-06-06' }, day(2026, 6, 19), { from: '2026-06-06', to: '2026-06-19' }, { from: '2026-05-23', to: '2026-06-05' }],
+    ['weekly', { length: 7, last_pay_date: '2026-06-01' }, day(2026, 6, 10), { from: '2026-06-08', to: '2026-06-14' }, { from: '2026-06-01', to: '2026-06-07' }],
+    ['monthly from the 31st clamps to short months', { length: 30, last_pay_date: '2026-01-31' }, day(2026, 3, 5), { from: '2026-02-28', to: '2026-03-30' }, { from: '2026-01-31', to: '2026-02-27' }],
+    ['before the first payday, this cycle is the first one', { length: 14, last_pay_date: '2026-06-06' }, day(2026, 6, 1), { from: '2026-06-06', to: '2026-06-19' }, { from: '2026-05-23', to: '2026-06-05' }],
+  ])('%s', (_name, payCycle, today, thisCycle, lastCycle) => {
+    expect(cycleRange(payCycle, 0, today)).toEqual(thisCycle);
+    expect(cycleRange(payCycle, -1, today)).toEqual(lastCycle);
   });
 });

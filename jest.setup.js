@@ -53,6 +53,10 @@ jest.mock('expo-font', () => ({
   loadAsync: jest.fn(),
 }));
 
+// expo-constants reads the app config through expo's native layer, which this preset can't load.
+// Settings shows the app version from it (ABU-142).
+jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: '1.0.0' } } }));
+
 // expo-haptics (card 610): the chat's send buzz is a native call; no-op it headlessly.
 jest.mock('expo-haptics', () => ({
   impactAsync: jest.fn(() => Promise.resolve()),
@@ -74,6 +78,9 @@ jest.mock('expo-sharing', () => ({
   shareAsync: jest.fn(async () => undefined),
   isAvailableAsync: jest.fn(async () => true),
 }));
+
+// expo-network (ABU-34): the connection watcher is native. Tests drive it with support/appForeground.
+jest.mock('expo-network', () => require('./src/__tests__/support/expoNetworkMock').expoNetworkMockModule());
 
 // Auth native modules (WHIT-160) have no JS-only impl; stub them so any screen that
 // transitively imports src/auth (via app/index or the auth gate) renders headlessly.

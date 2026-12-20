@@ -12,6 +12,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import * as SplashScreen from 'expo-splash-screen';
 import { C } from '../src/theme';
 import { queryClient } from '../src/queryClient';
+import { refreshOnReturn } from '../src/refreshOnReturn';
 import { AppProvider } from '../src/context';
 import { Overlays } from '../src/components/Overlays';
 import { ChatProvider } from '../src/chat/ChatContext';
@@ -70,6 +71,11 @@ export default function RootLayout() {
   useEffect(() => {
     const rotationSub = registerPushTokenRotation();
     return () => rotationSub?.remove();
+  }, []);
+
+  // Reload stale reads when the app comes back to the front or the connection returns (ABU-34).
+  useEffect(() => {
+    refreshOnReturn();
   }, []);
 
   // Register this device's push token on every sign-in (login, unlock or restore):

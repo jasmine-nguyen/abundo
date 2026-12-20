@@ -67,6 +67,6 @@ describe('pace stays on the base target, not the spendable', () => {
   const roomy = { budget: 100, posted: 800, pending: 0, available: 1000 };
 
   it('[A5] (P0) budgetDetail flags over plan', () => {
-    expect(budgetDetail(state(roomy), 'food')?.statusLabel).toBe('Over plan — ease up');
+    expect(budgetDetail(state(roomy), 'food')?.statusLabel).toBe('Spending faster than planned');
   });
 });

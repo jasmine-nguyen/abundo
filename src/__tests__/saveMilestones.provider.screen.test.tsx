@@ -5,7 +5,7 @@
 // the REAL saveMilestones via AppProvider + the singleton queryClient — mirrors
 // loanFactsWrite.provider.screen.test.
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
-import { renderHook, act } from '@testing-library/react-native';
+import { renderHook, act, waitFor } from '@testing-library/react-native';
 import { useAppContext } from '../context';
 import type { MilestoneRecord } from '../api';
 import { SAVED_MILESTONES } from './support/milestonePlan';
@@ -16,7 +16,8 @@ import { resetAuth } from './support/authMock';
 import { signOut } from './support/signOut';
 import { installFakeServer } from './support/fakeServer';
 import { invalidatedKeys } from './support/queryClient';
-import { appProviderWrapper as wrapper } from './support/renderWithApp';
+import { appProviderWrapper as wrapper, queriesAppWrapper } from './support/renderWithApp';
+import { useMilestonesQuery } from '../queries';
 
 const server = installFakeServer();
 
@@ -62,6 +63,24 @@ it('rolls the cache back to the prior plan on a save failure', async () => {
   expect(ok).toBe(false);
   expect(midLength).toBe(SAVED_MILESTONES.length); // <-- fails if the optimistic write is removed
   expect(cached()).toEqual([]);     // rolled back to the pre-save (empty) plan
+});
+
+// ABU-35: on a cold cache the save seeds the list mid first load; its failure undo (the empty
+// stand-in) must not stop that first load, or the screen shows no plan instead of the saved one.
+it('a save that fails during the milestones first load still shows the server plan', async () => {
+  server.seed('/milestones', SAVED_MILESTONES.slice(0, 2));
+  const held = server.hold('/milestones'); // holds the first GET and the PUT alike
+  const { result } = await renderHook(
+    () => ({ app: useAppContext(), milestones: useMilestonesQuery(true) }),
+    { wrapper: queriesAppWrapper },
+  );
+
+  let pending!: Promise<boolean>;
+  await act(() => { pending = result.current.app.saveMilestones(SAVED_MILESTONES); });
+  await act(async () => { held.fail('PUT', { status: 500 }); await pending; });
+  await waitFor(() => expect(queryClient.isFetching({ queryKey: ['milestones'] })).toBe(0));
+
+  expect(result.current.milestones.data).toEqual(SAVED_MILESTONES.slice(0, 2));
 });
 
 // WHIT-271 parity: a save that settles AFTER the session ends must not re-seat the old plan into the

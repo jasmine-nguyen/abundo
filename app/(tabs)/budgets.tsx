@@ -54,7 +54,7 @@ function RowHeader({ b }: { b: BudgetView }) {
 function BudgetRow({ b, selected, onOpen }: { b: BudgetView; selected: boolean; onOpen: (b: BudgetView) => void }) {
   const note = b.note ? <Text testID={`budget-row-note-${b.id}`} style={styles.note} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>{b.note}</Text> : null;
   return (
-    <Pressable testID={`budget-row-${b.id}`} accessibilityState={{ selected }} onPress={() => onOpen(b)} style={({ pressed }) => [styles.row, selected && styles.rowSelected, b.depth > 0 && { marginLeft: b.depth * 18, borderLeftWidth: 2, borderLeftColor: b.color }, pressed && PRESSED]}>
+    <Pressable testID={`budget-row-${b.id}`} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => onOpen(b)} style={({ pressed }) => [styles.row, selected && styles.rowSelected, b.depth > 0 && { marginLeft: b.depth * 18, borderLeftWidth: 2, borderLeftColor: b.color }, pressed && PRESSED]}>
       <RowHeader b={b} />
       {/* WHIT-730: nothing spent yet → a slim row with no bar or pace line, so active budgets stand out.
           ABU-122: an untargeted sub-row has no target to draw a bar against, so it's always slim. */}
@@ -74,7 +74,7 @@ function BudgetsHero({ daysLeft, nextPayday, money, totals, children }: { daysLe
   const stats: { label: string; value: string; testID: string }[] = [];
   if (totals) {
     stats.push({ label: 'Spent', value: totals.spent, testID: 'budgets-hero-spent' });
-    stats.push({ label: 'Budget', value: totals.budget, testID: 'budgets-hero-budget' });
+    stats.push({ label: 'Available', value: totals.budget, testID: 'budgets-hero-budget' });
   }
   if (nextPayday) stats.push({ label: 'Next payday', value: formatDayMonth(nextPayday), testID: 'budgets-hero-payday' });
   // At very large text the two big numbers and the stats stack, so neither number is squeezed (WHIT-743).
@@ -144,7 +144,6 @@ export default function Budgets() {
 
   // Over from a cent over, matching the rows (WHIT-716); the tiny threshold only absorbs float dust so "−$0" never shows.
   const overBudget = totRemain < -0.005;
-  const noRows = rows.length === 0;
   // WHIT-714: income rows and Savings budgets never feed the totals, so the money side only
   // means something when there's at least one spending row.
   const hasSpending = rows.some((b) => b.section === 'spending');
@@ -196,12 +195,10 @@ export default function Budgets() {
         >
           {hasSpending ? null : (
             <View style={styles.heroBottom}>
-              <Text style={styles.heroEmpty}>No budgets yet.</Text>
-              {noRows ? (
-                <Pressable testID="budgets-hero-add" onPress={() => router.push('/budget/pick')} style={styles.heroAdd}>
-                  <Text style={styles.heroAddText}>Add a spending budget</Text>
-                </Pressable>
-              ) : null}
+              <Text style={styles.heroEmpty}>No spending budgets yet.</Text>
+              <Pressable testID="budgets-hero-add" accessibilityRole="button" onPress={() => router.push('/budget/pick')} style={styles.heroAdd}>
+                <Text style={styles.heroAddText}>Add a spending budget</Text>
+              </Pressable>
             </View>
           )}
         </BudgetsHero>
