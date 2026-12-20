@@ -91,6 +91,21 @@ it.each([
   if (selectable) expect(onToggleSelect).toHaveBeenCalledWith('tx1');
 });
 
+// ABU-139 [A1][A2]: a long-press on any row's body opens the picker for that row (filed or not),
+// straight from the list; in select mode it does nothing.
+it.each([
+  { row: 'a filed row', category: 'coffee', label: 'Cafes & Coffee', selectable: false, picker: true },
+  { row: 'an unfiled row', category: null, label: 'Uncategorised', selectable: false, picker: true },
+  { row: 'a filed row in select mode', category: 'coffee', label: 'Cafes & Coffee', selectable: true, picker: false },
+])('long-pressing $row opens the picker: $picker', async ({ category, label, selectable, picker }) => {
+  mockState = stateWith();
+  await render(<TransactionRow t={txn({ transaction_id: 'tx1', category })} category={mockState.category} selectable={selectable} onToggleSelect={jest.fn()} />);
+  await fireEvent(screen.getByText(label, { includeHiddenElements: true }), 'longPress');
+  if (picker) expect(openPicker).toHaveBeenCalledWith('tx1');
+  else expect(openPicker).not.toHaveBeenCalled();
+  expect(routerSpies.push).not.toHaveBeenCalled();
+});
+
 // ABU-58: the row remembers its output, so a screen redraw (a search keystroke, a Select-mode
 // tick on another row) skips rows whose props didn't change. The screen passes one stable toggle
 // callback to every row, so the row hands back its own transaction id.

@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { C, FONT, tint, PRESSED, fmtExact, fmtSignedExact } from '../../src/theme';
 import { Glyph } from '../../src/icons';
-import { transactionGroups, transactionMatchesSearch, countUncategorized, unionById, useAppContext, SEARCH_QUERY_MAX_LEN } from '../../src/context';
+import { transactionGroups, transactionMatchesSearch, transactionMatchesFilters, hasTransactionFilters, NO_TRANSACTION_FILTERS, accountSummaries, countUncategorized, unionById, useAppContext, mergeTag, SEARCH_QUERY_MAX_LEN, TAG_MAX_COUNT, TAG_MAX_LEN } from '../../src/context';
 import { useTransactionsScreenData, useUncategorizedCount, useUncategorizedMerchants } from '../../src/queries';
 import { usePullToRefresh } from '../../src/hooks/usePullToRefresh';
 import { usePageSidePadding } from '../../src/hooks/useHeaderSidePadding';
@@ -15,6 +15,7 @@ import { TransactionRow } from '../../src/components/TransactionRow';
 import { ListStates, StaleDataLine } from '../../src/components/ListStates';
 import { EmptyState } from '../../src/components/EmptyState';
 import { DayHeading } from '../../src/components/DayHeading';
+import { TransactionFilterChips } from '../../src/components/TransactionFilterChips';
 import { LoadMoreButton } from '../../src/components/LoadMoreButton';
 import { SegmentedControl } from '../../src/components/SegmentedControl';
 import { SearchField } from '../../src/components/SearchField';
@@ -25,6 +26,7 @@ import { TwoPane } from '../../src/components/TwoPane';
 import { useOpenDetail } from '../../src/hooks/useOpenDetail';
 import { TransactionDetailView } from '../../src/screens/TransactionDetailView';
 import type { Transaction } from '../../src/types';
+import type { TransactionFilters } from '../../src/api';
 
 const detailHref = (transaction: Transaction) => `/transaction/${transaction.transaction_id}`;
 
@@ -32,6 +34,9 @@ type Tab = 'all' | 'uncategorized';
 
 // WHIT-576: how long typing must pause before the full-history search asks the server.
 const SEARCH_DEBOUNCE_MS = 300;
+
+// ABU-139: start loading the next page when the list is within this many screen-heights of its end.
+const END_REACHED_THRESHOLD = 1;
 
 // The selected tab's soft tint — the Insights cycle toggle's recipe (DESIGN.md › Segmented control).
 const TAB_TINT = tint(C.accentAlt, 0.16);
@@ -45,6 +50,9 @@ function needsServerSearch(query: string): boolean {
 export default function Transactions() {
   const [tab, setTab] = useState<Tab>('all');
   const [search, setSearch] = useState('');
+  // ABU-139: the account and date chips. They stay set across a tab change.
+  const [filters, setFilters] = useState<TransactionFilters>(NO_TRANSACTION_FILTERS);
+  const filtersOn = hasTransactionFilters(filters);
   const query = search.trim();
   // WHIT-576: the box searches ALL history on the server once typing pauses; until the server
   // answers, the loaded rows (and the previous answer) filter instantly by the live text below.
@@ -52,7 +60,7 @@ export default function Transactions() {
   const serverQuery = needsServerSearch(debouncedQuery) ? debouncedQuery : '';
   const insets = useSafeAreaInsets();
   const pagePadding = usePageSidePadding();
-  const { openMultiPicker, showToast, sheet, setSheet, pendingUncategorizedSelect, clearUncategorizedSelect } = useAppContext();
+  const { openMultiPicker, applyEditToMany, showToast, sheet, setSheet, pendingUncategorizedSelect, clearUncategorizedSelect } = useAppContext();
   // WHIT-846: the Uncategorised hint hides for good once the user reaches a category pick's
   // confirm step (one charge, a selection, or File by shop).
   const { seen: firstFilingSeen, markSeen: markFirstFilingSeen } = useFirstFilingSeen();
@@ -63,7 +71,7 @@ export default function Transactions() {
   }, [sheetMode, firstFilingSeen, markFirstFilingSeen]);
   // WHIT-190a: transactions now come from the cached, auth-gated query layer — an all-accounts
   // cursor feed, so `loadMore` pages older history in and `hasMore` is false at end-of-history.
-  const { transactions, category, isLoading, isError, error, refreshError, updatedAt, bankSynced, refetch, refetchStale, refetchList, refreshLiveBalances, hasMore, loadMore, isLoadingMore, search: serverSearch } = useTransactionsScreenData(tab, serverQuery);
+  const { transactions, category, isLoading, isError, error, refreshError, updatedAt, bankSynced, refetch, refetchStale, refetchList, refreshLiveBalances, hasMore, loadMore, isLoadingMore, loadMoreFailed, search: serverSearch } = useTransactionsScreenData(tab, serverQuery, filters);
   useFocusEffect(useCallback(() => { refetchStale(); }, [refetchStale]));
 
   // WHIT-291: multi-select re-categorise. `selectionMode` swaps the rows for checkboxes; `selected`
@@ -72,7 +80,9 @@ export default function Transactions() {
   // the picker returns to the normal list.
   const [selectionMode, setSelectionMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const exitSelection = useCallback(() => { setSelectionMode(false); setSelected(new Set()); }, []);
+  // ABU-139: bulk Tag types its tag into the action bar; null while the bar shows its buttons.
+  const [bulkTag, setBulkTag] = useState<string | null>(null);
+  const exitSelection = useCallback(() => { setSelectionMode(false); setSelected(new Set()); setBulkTag(null); }, []);
   const toggleSelect = useCallback((id: string) => setSelected((prev) => toggleIn(prev, id)), []);
   // Switching between All and Uncategorized leaves selection mode, so a selection never
   // straddles a filter the user can no longer see.
@@ -86,15 +96,9 @@ export default function Transactions() {
     setTab('uncategorized');
     setSelectionMode(true);
     setSearch('');
+    setFilters(NO_TRANSACTION_FILTERS);
     clearUncategorizedSelect();
   }, [pendingUncategorizedSelect, clearUncategorizedSelect]);
-  // Only carry ids still in the live list — a background refetch (pull-to-refresh) can evict a
-  // selected charge mid-selection, and this keeps the picker's "File N" count honest.
-  const onRecategorize = () => {
-    const live = new Set(transactions.map((t) => t.transaction_id));
-    openMultiPicker([...selected].filter((id) => live.has(id)));
-    exitSelection();
-  };
 
   const view = { transactions, category };
   // WHIT-501: the badge / dot / "All caught up" now reflect the WHOLE history via the server tally,
@@ -119,14 +123,19 @@ export default function Transactions() {
   // WHIT-576: once the server has answered THIS query, its full-history matches are the list.
   // Before that, show the loaded rows plus the previous answer. Either way the live text filters
   // them (before grouping), so typing narrows instantly and a just-re-filed row drops out.
-  const searchingServer = needsServerSearch(query);
+  // ABU-139: a filter on its own also asks the server, which filters all of history.
+  const searchingServer = needsServerSearch(query) || filtersOn;
   const searchAnswered = searchingServer && debouncedQuery === query && serverSearch.answered;
   const searchFailed = searchingServer && debouncedQuery === query && serverSearch.isError;
   const searchPending = searchingServer && !searchAnswered && !searchFailed;
   let listSource = transactions;
   if (searchAnswered) listSource = serverSearch.results;
   else if (searchingServer) listSource = unionById([transactions, serverSearch.results]);
-  const searched = query ? listSource.filter((t) => transactionMatchesSearch({ category }, t, query)) : listSource;
+  const searched = listSource.filter((t) => transactionMatchesFilters(t, filters) && transactionMatchesSearch({ category }, t, query));
+  const filterAccounts = useMemo(
+    () => accountSummaries({ transactions }, filters.account ? [filters.account] : []),
+    [transactions, filters.account],
+  );
   const groups = transactionGroups({ transactions: searched, category }, tab === 'uncategorized' ? 'uncategorized' : 'all');
 
   const showError = isError && transactions.length === 0;
@@ -140,6 +149,38 @@ export default function Transactions() {
     matchCount = serverSearch.matchCount;
     matchTotal = serverSearch.matchTotal;
   }
+  // Only act on selected rows still on screen — a background refetch can evict a selected charge,
+  // and a search narrowed after selecting hides some. Search results count too (ABU-139): an
+  // answered search lists older charges the feed never loaded.
+  const selectedRows = shownMatches.filter((t) => selected.has(t.transaction_id));
+  const selectedIds = selectedRows.map((t) => t.transaction_id);
+  const allShownSelected = shownMatches.length > 0 && selectedRows.length === shownMatches.length;
+  const allExcluded = selectedRows.length > 0 && selectedRows.every((t) => t.budget_excluded);
+  const onSelectAll = () => {
+    setSelected(allShownSelected ? new Set() : new Set(shownMatches.map((t) => t.transaction_id)));
+  };
+  const onRecategorize = () => {
+    openMultiPicker(selectedIds);
+    exitSelection();
+  };
+  const onExclude = () => {
+    applyEditToMany(selectedIds, () => ({ budget_excluded: !allExcluded }));
+    exitSelection();
+  };
+  const onTag = () => {
+    const tag = (bulkTag ?? '').trim();
+    if (!tag) return;
+    const tagged = selectedRows.filter((t) => mergeTag(t.tags, tag)).length;
+    const atLimit = selectedRows.filter((t) => (t.tags?.length ?? 0) >= TAG_MAX_COUNT).length;
+    applyEditToMany(selectedIds, (t) => {
+      const tags = mergeTag(t.tags, tag);
+      return tags && { tags };
+    });
+    let message = `Tagged ${tagged} ${tagged === 1 ? 'transaction' : 'transactions'} “${tag}”.`;
+    if (atLimit > 0) message += ` ${atLimit} already had ${TAG_MAX_COUNT} tags.`;
+    showToast(message);
+    exitSelection();
+  };
   const showMatchSummary = !showSpinner && !showError && searchAnswered && matchCount > 0;
   const matchSummary = `${matchCount} ${matchCount === 1 ? 'match' : 'matches'} · ${matchTotal > 0 ? '+' + fmtExact(matchTotal) : fmtSignedExact(matchTotal)}`;
   // The uncategorized feed is paged: when the badge says there ARE unfiled charges but none are
@@ -163,8 +204,17 @@ export default function Transactions() {
   const headerRight = selectionMode ? (
     <HeaderTextButton label="Cancel" onPress={exitSelection} />
   ) : (
-    <HeaderTextButton label="Select" onPress={() => { setSelectionMode(true); setSearch(''); }} />
+    <HeaderTextButton label="Select" onPress={() => setSelectionMode(true)} />
   );
+
+  // Pages older history in via the feed cursor as the list nears its end (ABU-139: replaces the
+  // Load More tap). Not at end-of-history, while the cold-load spinner / error own the screen, on
+  // the "all caught up" state, or during a search (WHIT-576: the server already searched it all).
+  // After a failed page it waits for the Retry tap, so a dead connection can't re-ask in a loop.
+  const canLoadOlder = !showSpinner && !showError && hasMore && !allCaughtUp && !searchingServer;
+  const loadOlder = () => {
+    if (canLoadOlder && !loadMoreFailed) loadMore();
+  };
 
   const freshnessLine = !searchingServer && !showSpinner && !showError
     ? <StaleDataLine idPrefix="transactions" error={refreshError} updatedAt={updatedAt} showUpdated bankSynced={bankSynced} />
@@ -225,7 +275,7 @@ export default function Transactions() {
             icon={<Glyph name="search" size={30} color={C.textDim} />}
             iconBackground={C.neutralWash}
             title="No matches"
-            sub={<>No transactions match “{query}”.</>}
+            sub={query ? <>No transactions match “{query}”.</> : 'No matches for these filters.'}
           />
         )}
 
@@ -251,23 +301,14 @@ export default function Transactions() {
             icon={<Glyph name="search" size={30} color={C.accentSoft} />}
             title={hasMore ? 'More to load' : 'Nothing to show yet'}
             sub={hasMore
-              ? 'Older unfiled charges. Load more to see them.'
+              ? 'Older unfiled charges. Loading them…'
               : 'Pull down to refresh this list.'}
           />
         )}
 
-        {/* Load More: page older history in via the feed cursor. Hidden at end-of-history
-            (hasMore false), while the cold-load spinner / error own the empty state, and on the
-            uncategorized "all caught up" empty state (nothing to page toward there). The newest
-            batch shows first; each tap appends the next, older batch. Hidden during a search
-            (WHIT-576): the server already searched all history. */}
-        {!showSpinner && !showError && hasMore && !allCaughtUp && !searchingServer && (
-          <LoadMoreButton
-            testID="transactions-load-more"
-            onPress={loadMore}
-            loading={isLoadingMore}
-            accessibilityLabel="Load older transactions"
-          />
+        {/* ABU-139: older history loads as the list nears its end (loadOlder); this shows while it does. */}
+        {canLoadOlder && (isLoadingMore || loadMoreFailed) && (
+          <LoadMoreButton testID="transactions-load-more" onPress={loadMore} loading={isLoadingMore} accessibilityLabel="Retry loading older transactions" />
         )}
     </>
   );
@@ -294,6 +335,8 @@ export default function Transactions() {
       renderSectionHeader={renderSectionHeader}
       keyExtractor={(t) => t.transaction_id}
       footer={footer}
+      onEndReached={loadOlder}
+      onEndReachedThreshold={END_REACHED_THRESHOLD}
     >
         <SegmentedControl
           value={tab}
@@ -304,15 +347,15 @@ export default function Transactions() {
           ]}
         />
 
-        {!selectionMode && (
-          <SearchField
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search transactions"
-            accessibilityLabel="Search transactions"
-            maxLength={SEARCH_QUERY_MAX_LEN}
-          />
-        )}
+        <SearchField
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search transactions"
+          accessibilityLabel="Search transactions"
+          maxLength={SEARCH_QUERY_MAX_LEN}
+        />
+
+        <TransactionFilterChips filters={filters} onChange={setFilters} accounts={filterAccounts} />
 
         {showMatchSummary && (
           <Text testID="transactions-search-summary" style={[styles.searchStatusText, styles.searchSummary]}>{matchSummary}</Text>
@@ -372,20 +415,49 @@ export default function Transactions() {
           error={error}
         />
     </ScrollChromeHeader>
-    {/* WHIT-291: the selection action bar floats above the tab bar while selecting. */}
+    {/* WHIT-291: the selection action bar floats above the tab bar while selecting. ABU-139: the
+        KeyboardAvoidingView lifts it above the keyboard so the bulk Tag field and its Add button
+        stay visible (the same pattern as the Overlays sheets). */}
     {selectionMode && (
+      <KeyboardAvoidingView style={styles.actionBarLift} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={[styles.actionBar, pagePadding, { paddingBottom: insets.bottom + 12 }]}>
-        <Text style={styles.actionCount}>{selected.size} selected</Text>
-        <Pressable
-          onPress={onRecategorize}
-          disabled={selected.size === 0}
-          accessibilityRole="button"
-          accessibilityLabel="Re-categorise selected transactions"
-          style={[styles.actionBtn, selected.size === 0 && styles.actionBtnDisabled]}
-        >
-          <Text style={[styles.actionBtnText, selected.size === 0 && styles.actionBtnTextDisabled]}>Re-categorise</Text>
-        </Pressable>
+        <Text style={styles.actionCount}>{selectedIds.length} selected</Text>
+        <ActionButton
+          label={allShownSelected ? 'Clear' : `Select all (${shownMatches.length})`}
+          accessibilityLabel={allShownSelected ? 'Clear the selection' : 'Select every transaction shown'}
+          onPress={onSelectAll}
+          disabled={shownMatches.length === 0}
+        />
+        {bulkTag === null ? (
+          <>
+            <ActionButton label="Re-categorise" accessibilityLabel="Re-categorise selected transactions" onPress={onRecategorize} disabled={selectedIds.length === 0} />
+            <ActionButton
+              label={allExcluded ? 'Include' : 'Exclude'}
+              accessibilityLabel={allExcluded ? 'Count selected transactions in budgets' : 'Exclude selected transactions from budgets'}
+              onPress={onExclude}
+              disabled={selectedIds.length === 0}
+            />
+            <ActionButton label="Tag" accessibilityLabel="Tag selected transactions" onPress={() => setBulkTag('')} disabled={selectedIds.length === 0} />
+          </>
+        ) : (
+          <View style={styles.tagRow}>
+            <TextInput
+              style={styles.tagInput}
+              value={bulkTag}
+              onChangeText={setBulkTag}
+              onSubmitEditing={onTag}
+              placeholder="Tag"
+              placeholderTextColor={C.textDim}
+              accessibilityLabel="Tag to add to the selected transactions"
+              maxLength={TAG_MAX_LEN}
+              autoFocus
+              returnKeyType="done"
+            />
+            <ActionButton label="Add" accessibilityLabel="Add this tag" onPress={onTag} disabled={!bulkTag.trim()} />
+          </View>
+        )}
       </View>
+      </KeyboardAvoidingView>
     )}
     </View>
   );
@@ -393,9 +465,25 @@ export default function Transactions() {
   return (
     <TwoPane
       list={list}
-      detail={paneId && <TransactionDetailView key={paneId} id={paneId} onClose={pane.close} />}
+      detail={paneId && <TransactionDetailView key={paneId} id={paneId} onClose={pane.close} onOpenTransaction={pane.open} />}
       empty={<EmptyState icon={<Glyph name="search" size={30} color={C.textDim} />} iconBackground={C.neutralWash} title="Select a transaction" sub="Its details show here." />}
     />
+  );
+}
+
+function ActionButton({ label, accessibilityLabel, onPress, disabled }: {
+  label: string; accessibilityLabel: string; onPress: () => void; disabled: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      style={[styles.actionBtn, disabled && styles.actionBtnDisabled]}
+    >
+      <Text style={[styles.actionBtnText, disabled && styles.actionBtnTextDisabled]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -404,12 +492,16 @@ const styles = StyleSheet.create({
   // Extra bottom padding so the last rows can scroll clear of the floating action bar and the
   // Ask pill (card 609).
   contentWithBar: { paddingBottom: 108 + ASK_BUTTON_BOTTOM_CLEARANCE },
-  actionBar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 12, backgroundColor: C.sheet, borderTopWidth: 1, borderTopColor: C.hairline },
+  // Wraps to a second row on a narrow screen (ABU-139: the count plus four actions).
+  actionBarLift: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  actionBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingTop: 12, backgroundColor: C.sheet, borderTopWidth: 1, borderTopColor: C.hairline },
   actionCount: { fontFamily: FONT.body, fontSize: 14.5, fontWeight: '600', color: C.textMid },
-  actionBtn: { paddingVertical: 12, paddingHorizontal: 20, borderRadius: 13, backgroundColor: C.accent },
+  actionBtn: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 13, backgroundColor: C.accent },
   actionBtnDisabled: { backgroundColor: tint(C.accentAlt, 0.22) },
   actionBtnText: { fontFamily: FONT.body, fontSize: 14.5, fontWeight: '700', color: C.accentInk },
   actionBtnTextDisabled: { color: C.textDisabled },
+  tagRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexGrow: 1 },
+  tagInput: { flex: 1, minWidth: 120, backgroundColor: C.card, borderWidth: 1, borderColor: C.hairline, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, fontFamily: FONT.body, fontSize: 14, color: C.textBright },
 
   hint: { flexDirection: 'row', gap: 11, alignItems: 'flex-start', backgroundColor: tint(C.accentAlt, 0.1), borderWidth: 1, borderColor: tint(C.accentAlt, 0.22), borderRadius: 16, padding: 13, paddingHorizontal: 14, marginTop: 10 },
   hintText: { flex: 1, fontFamily: FONT.body, fontSize: 12.5, color: C.accentSofter, lineHeight: 18 },

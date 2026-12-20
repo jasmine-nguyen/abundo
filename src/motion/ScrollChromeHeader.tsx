@@ -57,11 +57,11 @@ type Section = { data: readonly unknown[] };
 type ListModeProps<S extends Section> = {
   sections?: readonly S[];
   footer?: React.ReactNode;
-} & Partial<NoInfer<Pick<SectionListProps<S['data'][number], S>, 'renderItem' | 'renderSectionHeader' | 'keyExtractor'>>>;
+} & Partial<NoInfer<Pick<SectionListProps<S['data'][number], S>, 'renderItem' | 'renderSectionHeader' | 'keyExtractor' | 'onEndReached' | 'onEndReachedThreshold'>>>;
 
 export function ScrollChromeHeader<S extends Section>({
   title, subtitle, right, refreshing, onRefresh, contentContainerStyle, keyboardShouldPersistTaps, children,
-  sections, renderItem, renderSectionHeader, keyExtractor, footer,
+  sections, renderItem, renderSectionHeader, keyExtractor, footer, onEndReached, onEndReachedThreshold,
 }: ListModeProps<S> & {
   title: string;
   // Small text under the title (the freshness line, WHIT-863). With one, the header's measured
@@ -146,6 +146,8 @@ export function ScrollChromeHeader<S extends Section>({
           renderItem={renderItem}
           renderSectionHeader={renderSectionHeader}
           keyExtractor={keyExtractor}
+          onEndReached={onEndReached}
+          onEndReachedThreshold={onEndReachedThreshold}
           ListHeaderComponent={<>{children}</>}
           ListFooterComponent={<>{footer}</>}
           initialNumToRender={SECTION_LIST_FIRST_DRAW}

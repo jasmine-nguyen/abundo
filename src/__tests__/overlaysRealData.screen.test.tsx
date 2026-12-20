@@ -124,7 +124,8 @@ describe('WHIT-268 — overlays live outside the auth gate', () => {
     return <Text testID="probe">probe</Text>;
   }
 
-  it('locked hides the overlay layer but keeps its state: the toast disappears and REAPPEARS on unlock (fail-on-revert for the gate)', async () => {
+  // The real provider with the overlay layer drawn; returns a reader for the live context.
+  async function drawOverlays() {
     let ctx!: ReturnType<typeof useAppContext>;
     await render(
       <WithQueries>
@@ -134,8 +135,13 @@ describe('WHIT-268 — overlays live outside the auth gate', () => {
         </AppProvider>
       </WithQueries>,
     );
+    return () => ctx;
+  }
 
-    await act(() => ctx.showToast('Balance: $9,999'));
+  it('locked hides the overlay layer but keeps its state: the toast disappears and REAPPEARS on unlock (fail-on-revert for the gate)', async () => {
+    const ctx = await drawOverlays();
+
+    await act(() => ctx().showToast('Balance: $9,999'));
     expect(screen.getByText('Balance: $9,999')).toBeTruthy();
 
     await act(() => setAuthStatus('locked')); // Face ID resume seal
@@ -144,11 +150,31 @@ describe('WHIT-268 — overlays live outside the auth gate', () => {
     // …but the context-held toast value is NOT cleared on a lock (only on 'anon'), so it
     // reappears on unlock. (A sheet's LOCAL form state is a different matter — unmounting
     // loses it; preserving that across a lock is WHIT-266, not this card.)
-    expect(ctx.toast).toBe('Balance: $9,999');
+    expect(ctx().toast).toBe('Balance: $9,999');
 
     await act(() => setAuthStatus('authed'));
     expect(screen.getByText('Balance: $9,999')).toBeTruthy(); // reappears intact
   });
+
+  // ABU-139 [A4][A5]: a toast can carry a button (Undo). Tapping it runs the action once and
+  // hides the toast; a later plain toast never carries the earlier Undo.
+  it('a toast with Undo: one tap undoes once and hides it; a plain toast after it has no Undo', async () => {
+    const ctx = await drawOverlays();
+    const undo = jest.fn();
+
+    await act(() => ctx().showToast('Removed tag work.', { label: 'Undo', onPress: undo }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Removed tag work.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+
+    await act(() => ctx().showToast('Removed tag work.', { label: 'Undo', onPress: undo }));
+    await act(() => ctx().showToast('Note saved'));
+    expect(screen.getByText('Note saved')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(undo).toHaveBeenCalledTimes(1);
+  });
+
 });
 
 // ===== WHIT-268 (QA gaps) — adversarial complements to the WHIT-268 suite above.

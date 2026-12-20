@@ -68,7 +68,7 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   setTransactionCategory: () => api.setTransactionCategory('t1', 'groceries'),
   setTransactionFields: () => api.setTransactionFields('t1', { notes: 'n' }),
   deleteTransaction: () => api.deleteTransaction('t1'),
-  setTransactionCategories: () => api.setTransactionCategories([{ id: 't1', category: 'groceries' }]),
+  setTransactionsFields: () => api.setTransactionsFields([{ id: 't1', category: 'groceries' }]),
   fetchHomeLoan: () => api.fetchHomeLoan(),
   fetchAccountBalances: () => api.fetchAccountBalances(),
   refreshAccountBalances: () => api.refreshAccountBalances(),

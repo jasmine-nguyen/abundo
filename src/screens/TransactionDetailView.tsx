@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { C, FONT, tint, PRESSED } from '../theme';
-import { transactionView, useAppContext, ruleFiledLabel, RULE_FILED_FALLBACK } from '../context';
+import { transactionView, isUncategorized, useAppContext, ruleFiledLabel, RULE_FILED_FALLBACK, TAG_MAX_COUNT, TAG_MAX_LEN } from '../context';
 import type { Transaction } from '../types';
 import { formatDayMonthYear, pendingLabel } from '../dateutil';
 import { useTransactionDetailScreenData, useTransactionResolver, useRulesScreenData } from '../queries';
@@ -23,17 +23,18 @@ import { useDetailBottomPadding } from '../hooks/useDetailBottomPadding';
 // fields (WHIT-272) plus an editable note + tags (WHIT-275) that save optimistically and roll
 // back on failure via applyTransactionEdit.
 // Server caps (mirrored here as input limits for good UX; the server is the real gate).
-// TAG_MAX_COUNT must match TAG_MAX_COUNT in lambda_api/handler.py — no shared constant
-// spans the TS/Python boundary, so if the server cap moves, move this too.
+// TAG_MAX_COUNT and TAG_MAX_LEN (imported from context, shared with bulk Tag) must match the same
+// names in lambda_api/handler.py — no shared constant spans the TS/Python boundary, so if the
+// server cap moves, move them too.
 const NOTE_MAX_LEN = 500;
-const TAG_MAX_LEN = 50;
-const TAG_MAX_COUNT = 20;
 
 // ABU-110: `onClose` given = shown in the wide-screen pane beside the list — no back arrow, and a
 // delete (or the charge leaving every list) calls `onClose` instead of going back.
-export function TransactionDetailView({ id, onClose }: {
+// `onOpenTransaction` opens another charge in that pane (Next uncategorised).
+export function TransactionDetailView({ id, onClose, onOpenTransaction }: {
   id: string;
   onClose?: () => void;
+  onOpenTransaction?: (transaction: Transaction) => void;
 }) {
   const embedded = onClose !== undefined;
   const router = useRouter();
@@ -56,6 +57,24 @@ export function TransactionDetailView({ id, onClose }: {
   const transaction = findTx(id) ?? (deleting ? deletingTransaction.current : undefined);
   const view = transaction ? transactionView({ category }, transaction) : null;
   const filedCategory = transaction?.category ? category(transaction.category) : undefined;
+
+  // ABU-139: once an unfiled charge is filed here, offer the next unfiled one (newest first).
+  const wasUnfiled = useRef<boolean | null>(null);
+  // Wait for the categories too: until they load (or while they've failed), a filed charge reads as unfiled.
+  if (wasUnfiled.current === null && transaction && !isLoading && !isError) wasUnfiled.current = isUncategorized({ category }, transaction);
+  const nextUnfiled = wasUnfiled.current && transaction && !isUncategorized({ category }, transaction)
+    ? transactions
+      .filter((t) => t.transaction_id !== id && isUncategorized({ category }, t))
+      .reduce<Transaction | undefined>((newest, t) => (newest && newest.date >= t.date ? newest : t), undefined)
+    : undefined;
+  const openNextUnfiled = (next: Transaction) => {
+    if (onOpenTransaction) return onOpenTransaction(next);
+    router.replace(`/transaction/${next.transaction_id}`);
+  };
+  const backToTransactions = () => {
+    if (onClose) return onClose();
+    router.replace('/(tabs)/transactions');
+  };
 
   // WHIT-539: explain a rule-filed category. Resolve the stamped rule against the rules cache.
   // Gate on the rule STILL owning the current category: the server clears filed_by_rule on a hand
@@ -165,6 +184,18 @@ export function TransactionDetailView({ id, onClose }: {
                 <Field label="Status" value={view.isPending ? pendingLabel(transaction.date) : 'Posted'} last />
               </View>
 
+              {nextUnfiled && (
+                <Pressable
+                  testID="next-uncategorised"
+                  onPress={() => openNextUnfiled(nextUnfiled)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Next uncategorised"
+                  style={({ pressed }) => [styles.primaryBtn, pressed && PRESSED]}
+                >
+                  <Text style={styles.primaryBtnText}>Next uncategorised</Text>
+                </Pressable>
+              )}
+
               {/* WHIT-539: name the rule that auto-filed this category, right under the details
                   card so it reads as a footnote to the Category row. Hidden entirely when no rule
                   filed it (or the stamp is stale / still loading — see ruleFiledText above). */}
@@ -196,7 +227,16 @@ export function TransactionDetailView({ id, onClose }: {
             <View style={styles.empty}>
               <Glyph name="search" size={26} color={C.textFaint} />
               <Text style={styles.emptyTitle}>Transaction not found</Text>
-              <Text style={styles.emptySub}>This transaction is no longer in your recent list.</Text>
+              <Text style={styles.emptySub}>It may have been deleted, or it's older than what's loaded.</Text>
+              <Pressable
+                testID="transaction-not-found-back"
+                onPress={backToTransactions}
+                accessibilityRole="button"
+                accessibilityLabel="Back to transactions"
+                style={({ pressed }) => [styles.primaryBtn, pressed && PRESSED]}
+              >
+                <Text style={styles.primaryBtnText}>Back to transactions</Text>
+              </Pressable>
             </View>
           )}
         </DetailStates>
@@ -243,12 +283,20 @@ const EXCLUDE_COPY = {
 const excludeCopy = (transaction: Transaction) => (transaction.amount > 0 ? EXCLUDE_COPY.in : EXCLUDE_COPY.out);
 
 function BudgetExcludeToggle({ transaction }: { transaction: Transaction }) {
-  const { applyTransactionEdit } = useAppContext();
+  const { applyTransactionEdit, showToast } = useAppContext();
   const excluded = transaction.budget_excluded ?? false;
   const copy = excludeCopy(transaction);
+  const txId = transaction.transaction_id;
+  const toggle = () => {
+    applyTransactionEdit(txId, { budget_excluded: !excluded });
+    showToast(excluded ? 'Counted in budgets again.' : 'Left out of budgets.', {
+      label: 'Undo',
+      onPress: () => applyTransactionEdit(txId, { budget_excluded: excluded }),
+    });
+  };
   return (
     <Pressable
-      onPress={() => applyTransactionEdit(transaction.transaction_id, { budget_excluded: !excluded })}
+      onPress={toggle}
       accessibilityRole="switch"
       accessibilityState={{ checked: excluded }}
       accessibilityLabel={copy.title}
@@ -288,12 +336,8 @@ function NoteAndTagsEditor({ transaction, deleting }: { transaction: Transaction
   const [noteOpen, setNoteOpen] = useState(savedNote !== '');
   const [tagsOpen, setTagsOpen] = useState(tags.length > 0);
 
-  // The note saves on an explicit Save tap (not on blur). `noteDirty` gates the button — it's
-  // shown only when the trimmed text differs from what's stored. Tags/category/exclude keep saving
-  // instantly (direct-manipulation chips/picker/toggle). WHIT-843: leaving the screen also saves
-  // an unsaved note edit (unlike the form screens), except while the transaction is being deleted.
-  const noteDirty = noteText.trim() !== savedNote;
-
+  // ABU-139: the note saves when its box loses focus. WHIT-843: leaving the screen also saves an
+  // unsaved note edit (unlike the form screens), except while the transaction is being deleted.
   const saveNote = () => {
     const trimmed = noteText.trim();
     if (trimmed === savedNote) return;
@@ -342,6 +386,7 @@ function NoteAndTagsEditor({ transaction, deleting }: { transaction: Transaction
 
   const removeTag = (tag: string) => {
     applyTransactionEdit(txId, { tags: tags.filter((t) => t !== tag) });
+    showToast(`Removed tag ${tag}.`, { label: 'Undo', onPress: () => applyTransactionEdit(txId, { tags }) });
   };
 
   return (
@@ -355,6 +400,7 @@ function NoteAndTagsEditor({ transaction, deleting }: { transaction: Transaction
             style={styles.noteInput}
             value={noteText}
             onChangeText={setNoteText}
+            onBlur={saveNote}
             placeholder="What was this for?"
             placeholderTextColor={C.placeholder}
             multiline
@@ -364,17 +410,6 @@ function NoteAndTagsEditor({ transaction, deleting }: { transaction: Transaction
         </>
       ) : (
         <AddRow testID="note-add" label="Add note" onPress={() => setNoteOpen(true)} />
-      )}
-      {noteDirty && (
-        <Pressable
-          testID="note-save"
-          onPress={saveNote}
-          accessibilityRole="button"
-          accessibilityLabel="Save note"
-          style={({ pressed }) => [styles.noteSaveBtn, pressed && PRESSED]}
-        >
-          <Text style={styles.noteSaveText}>Save note</Text>
-        </Pressable>
       )}
 
       {!tagsOpen && tags.length === 0 ? (
@@ -491,8 +526,8 @@ const styles = StyleSheet.create({
   addRow: { marginTop: 14, paddingVertical: 12 },
   addText: { fontFamily: FONT.body, fontSize: 14.5, fontWeight: '600', color: C.accentSofter },
   noteInput: { backgroundColor: C.card, borderWidth: 1, borderColor: C.hairline, borderRadius: 14, padding: 14, minHeight: 88, fontFamily: FONT.body, fontSize: 14.5, color: C.textBright, textAlignVertical: 'top' },
-  noteSaveBtn: { marginTop: 10, paddingVertical: 13, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: C.accent },
-  noteSaveText: { fontFamily: FONT.body, fontSize: 15, fontWeight: '700', color: C.accentInk },
+  primaryBtn: { marginTop: 14, paddingVertical: 13, paddingHorizontal: 20, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: C.accent },
+  primaryBtnText: { fontFamily: FONT.body, fontSize: 15, fontWeight: '700', color: C.accentInk },
   tagsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tagChip: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: C.cardAlt, borderWidth: 1, borderColor: C.hairlineStrong, borderRadius: 999, paddingVertical: 6, paddingLeft: 12, paddingRight: 9 },
   tagText: { fontFamily: FONT.body, fontSize: 13, color: C.textBright },

@@ -1,7 +1,7 @@
 """ABU-43: the server's replies match the shared samples the app's tests read.
 
 tests/fixtures/api_response_contract.json holds the reply words the app acts on. These tests
-prove the REAL handler and repository produce them; src/__tests__/persistCategoryBatch.logic.test.ts
+prove the REAL handler and repository produce them; src/__tests__/persistTransactionBatch.logic.test.ts
 proves the app reads them. Renaming a word on only one side turns one of the suites red.
 """
 
