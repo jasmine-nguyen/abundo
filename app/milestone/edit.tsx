@@ -10,8 +10,10 @@ import { Header } from '../../src/components/Header';
 import { useScrollEdge } from '../../src/hooks/useScrollEdge';
 import { usePageSidePadding } from '../../src/hooks/useHeaderSidePadding';
 import { NativeDateField } from '../../src/components/NativeDateField';
+import { ListStates } from '../../src/components/ListStates';
 import { MoneyField } from '../../src/components/MoneyField';
 import { useInFlightGuard } from '../../src/hooks/useInFlightGuard';
+import { useDiscardChangesGuard } from '../../src/hooks/useDiscardChangesGuard';
 import { parseAmount, numText } from '../../src/numutil';
 import { MILESTONES, milestonesOrderingError, milestoneOutOfOrderRows } from '../../src/milestones';
 import type { MilestoneRecord } from '../../src/api';
@@ -42,7 +44,10 @@ export default function MilestoneEdit() {
   const savedQuery = useMilestonesQuery(useIsAuthed());
   const saved = savedQuery.data;
 
-  const [rows, setRows] = useState<DraftRow[]>(() => seedRows(saved));
+  // The rows the editor was last filled with — the baseline for the unsaved-edits check, so a
+  // later background refetch (which doesn't re-fill the editor) can't make it look edited.
+  const [seed, setSeed] = useState<DraftRow[]>(() => seedRows(saved));
+  const [rows, setRows] = useState<DraftRow[]>(seed);
   const [saving, setSaving] = useState(false);
 
   // Re-seed ONCE when the query first resolves (cold cache / deep-link), so the editor never shows
@@ -52,7 +57,9 @@ export default function MilestoneEdit() {
   useEffect(() => {
     if (saved === undefined || seeded.current) return;
     seeded.current = true;
-    setRows(seedRows(saved));
+    const next = seedRows(saved);
+    setSeed(next);
+    setRows(next);
   }, [saved]);
 
   // Block save until the plan has actually resolved: while `saved` is undefined (a cold load OR a
@@ -62,6 +69,7 @@ export default function MilestoneEdit() {
   // Once the query resolves to [] (new user → whatever they build, or the opt-in template, is the
   // intended save) or real rows, save unlocks.
   const unloaded = saved === undefined;
+  const allowLeave = useDiscardChangesGuard(rows, seed, !unloaded);
 
   const records = toRecords(rows);
   const outOfOrder = milestoneOutOfOrderRows(records);
@@ -100,7 +108,10 @@ export default function MilestoneEdit() {
     try {
       const ok = await s.saveMilestones(records);
       setSaving(false);
-      if (ok) router.back();
+      if (!ok) return;
+      s.showToast('Plan saved');
+      allowLeave();
+      router.back();
     } catch (error) {
       setSaving(false); // re-enable on an unexpected throw; re-throw so the guard logs it
       throw error;
@@ -108,6 +119,18 @@ export default function MilestoneEdit() {
   });
 
   const canDelete = rows.length > 1;
+
+  if (unloaded && (savedQuery.isLoading || savedQuery.isError)) {
+    return (
+      <View style={{ flex: 1 }}>
+        <Header title="Edit plan" />
+        <ListStates
+          showSpinner={savedQuery.isLoading} showError={savedQuery.isError && !savedQuery.isLoading} idPrefix="milestone-edit"
+          errorText="Couldn't load your plan." retryLabel="Retry loading your plan" onRetry={savedQuery.refetch}
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1 }}>

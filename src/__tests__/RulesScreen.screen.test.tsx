@@ -10,12 +10,11 @@ import type { RuleRecord } from '../api';
 import { installFakeServer } from './support/fakeServer';
 import { COFFEE_RECORD, SUBSCRIPTIONS } from './support/categories';
 import { useTestQueryClient, refreshInAct, settle as settleQueries } from './support/renderWithQueries';
-import { renderWithApp, shownToasts, currentSheet, resetAppProbe } from './support/renderWithApp';
+import { renderWithApp, shownToasts, currentSheet, resetAppProbe, endUndoWindow } from './support/renderWithApp';
 import { resetAuth } from './support/authMock';
 import { queryClient } from '../queryClient';
 import { rulesKey } from '../queryKeys';
 import { fireFocus } from './support/routerMock';
-import { spyOnAlert, pressAlertButton, expectConfirmDeletePopUp } from './support/alertSpy';
 import { withInsets, DUO_SIDEWAYS_INSETS } from './support/safeAreaMock';
 import { styleOf } from './support/layout';
 
@@ -28,6 +27,7 @@ jest.mock('../components/Header', () => ({ Header: ({ right }: { right?: React.R
 jest.mock('expo-router', () => require('./support/routerMock').routerMockModule());
 
 import Rules from '../../app/rules';
+import { Overlays } from '../components/Overlays';
 
 const server = installFakeServer();
 useTestQueryClient();
@@ -52,12 +52,11 @@ async function search(text: string) {
 // The query library hands its screen updates over on a timer, which the fake clock holds back:
 // run it once the first load has landed. The fake server replies with promises, which fake timers never hold back.
 const flush = () => act(async () => { jest.runOnlyPendingTimers(); });
-const alerts = spyOnAlert();
-// Tap a rule's trash button and answer Delete on the pop-up, then let the real deleteRule's DELETE
-// and its follow-up reads land.
+// ABU-142: tap a rule's trash button, let the Undo window run out, then let the real DELETE and
+// its follow-up reads land.
 async function deleteRule(id: string) {
   await fireEvent.press(screen.getByTestId(`delete-rule-${id}`));
-  pressAlertButton(alerts, 'Delete');
+  await endUndoWindow();
   await waitFor(() => expect(server.sent('DELETE', `/rules/${id}`)).toHaveLength(1));
   await settleQueries();
   await flush();
@@ -94,7 +93,7 @@ it('renders a rule and deletes it via the trash button', async () => {
   expect(screen.getByText('Subscriptions')).toBeTruthy();
   await deleteRule('e1');
   expect(screen.queryByText('NETFLIX')).toBeNull();
-  expect(shownToasts()).toEqual([]);
+  expect(shownToasts()).toEqual(['Rule deleted']);
 });
 
 it('a failed delete puts the rule back and toasts', async () => {
@@ -103,22 +102,26 @@ it('a failed delete puts the rule back and toasts', async () => {
   await renderWithApp(<Rules />);
   await deleteRule('e1');
   expect(screen.getByText('NETFLIX')).toBeTruthy();
-  expect(shownToasts()).toEqual(['Could not delete rule. Please try again.']);
+  expect(shownToasts()).toEqual(['Rule deleted', 'Could not delete rule. Please try again.']);
 });
 
-describe('ABU-85: the trash button asks before deleting', () => {
-  it('shows a Cancel / Delete pop-up, and Cancel sends no delete', async () => {
-    server.seed('/rules', [NETFLIX]);
-    await renderWithApp(<Rules />);
-    await fireEvent.press(screen.getByTestId('delete-rule-e1'));
-    await settleQueries();
+it('Undo after deleting a rule puts it back and sends no delete (ABU-142)', async () => {
+  server.seed('/rules', TWO_RULES);
+  await renderWithApp(<><Rules /><Overlays /></>);
+  await fireEvent.press(screen.getByTestId('delete-rule-e1'));
+  await settleQueries();
+  expect(screen.queryByText('NETFLIX')).toBeNull();
+  expect(server.sent('DELETE', '/rules/e1')).toHaveLength(0);
 
-    expectConfirmDeletePopUp(alerts, 'Delete this rule?');
-    await act(async () => { await pressAlertButton(alerts, 'Cancel'); });
-    await settleQueries();
-    expect(server.sent('DELETE', '/rules/e1')).toHaveLength(0);
-    expect(screen.getByText('NETFLIX')).toBeTruthy();
-  });
+  await fireEvent.press(screen.getByTestId('toast-action'));
+  await settleQueries();
+  expect(screen.getByText('NETFLIX')).toBeTruthy();
+
+  await endUndoWindow();
+  await settleQueries();
+  expect(server.sent('DELETE', '/rules/e1')).toHaveLength(0);
+  expect(screen.getByText('NETFLIX')).toBeTruthy();
+  expect(screen.getByText('STARBUCKS')).toBeTruthy();
 });
 
 it('tapping a rule body opens the edit sheet with its id', async () => {

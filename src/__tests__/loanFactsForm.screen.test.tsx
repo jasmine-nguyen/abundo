@@ -55,14 +55,15 @@ beforeEach(() => {
   resetAuth();
 });
 
-it('saves the facts (LVR as a fraction) and navigates back', async () => {
-  const { saveLoanFacts } = mountSpies();
+it('saves the facts (LVR as a fraction), confirms it and navigates back', async () => {
+  const { saveLoanFacts, showToast } = mountSpies();
   await renderLoaded(<Loan />);
   await fillValid();
   await startTaps(screen.getByText('Save loan details'));
 
   // 80% entered → stored as the fraction 0.8; no goal date set → payoffGoalDate null.
   expect(saveLoanFacts).toHaveBeenCalledWith({ original: 600000, homeValue: 770000, lvr: 0.8, ratePct: 5.74, baseRepay: 1240, extra: 200, payoffGoalDate: null, depositTarget: null });
+  expect(showToast).toHaveBeenCalledTimes(1); // [A5] the save is confirmed
   expect(routerSpies.back).toHaveBeenCalled();
 });
 
@@ -127,8 +128,34 @@ it('blocks an incomplete save with a toast and no API call', async () => {
   await startTaps(screen.getByText('Save loan details'));
 
   expect(saveLoanFacts).not.toHaveBeenCalled();
-  expect(showToast).toHaveBeenCalled();
+  expect(showToast).toHaveBeenCalledWith('Enter the property value.'); // names the missing field
   expect(routerSpies.back).not.toHaveBeenCalled();
+});
+
+it('a new loan starts at 80% lent and a blank extra repayment saves as none', async () => {
+  const { saveLoanFacts } = mountSpies();
+  await renderLoaded(<Loan />);
+  await fillLoanForm({ orig: '600000', home: '770000', rate: '5.74', base: '1240' });
+  await startTaps(screen.getByText('Save loan details'));
+  expect(saveLoanFacts).toHaveBeenCalledWith(expect.objectContaining({ lvr: 0.8, extra: 0 }));
+});
+
+// [A3] (P0) Each bad field is named in the toast, and nothing is sent.
+it.each<[LoanFormValues, string]>([
+  [{ orig: '' }, 'Enter your original loan amount.'],
+  [{ lvr: '' }, 'Max the bank will lend should be between 1 and 100%.'],
+  [{ lvr: '150' }, 'Max the bank will lend should be between 1 and 100%.'],
+  [{ rate: '0' }, 'Interest rate should be between 0 and 100%.'],
+  [{ rate: '101' }, 'Interest rate should be between 0 and 100%.'],
+  [{ base: '' }, 'Enter your scheduled repayment.'],
+  [{ extra: '1.2.3' }, 'Enter a valid extra repayment, or leave it blank.'],
+])('a save with %j names the bad field', async (over, message) => {
+  const { saveLoanFacts, showToast } = mountSpies();
+  await renderLoaded(<Loan />);
+  await fill(over);
+  await startTaps(screen.getByText('Save loan details'));
+  expect(showToast).toHaveBeenCalledWith(message);
+  expect(saveLoanFacts).not.toHaveBeenCalled();
 });
 
 // ===== WHIT-378 (folded from loanDepositTargetGaps.screen.test.tsx) =====

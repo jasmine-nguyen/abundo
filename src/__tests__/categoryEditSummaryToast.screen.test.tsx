@@ -254,6 +254,36 @@ describe('categoryEditParentClear', () => {
   });
 });
 
+// [A5] (P0) A bucket change that drops the parent or an attach pick says so; one that drops
+// nothing doesn't.
+describe('category edit: bucket-change notice', () => {
+  const TREATS: Category = { id: 'treats', name: 'Treats', bucket: 'Lifestyle', icon: 'gift', color: '#F0B27A', parent: null };
+  const notice = () => screen.queryByText(/Changing the bucket cleared/);
+
+  it.each<[string, Category | null, boolean]>([
+    ['drops the parent', TREATS, true],
+    ['has no parent to drop', null, false],
+  ])('switching bucket when it %s', async (_case, parentCategory, shown) => {
+    resetMocks({ categoryId: 'coffee' });
+    categories = parentCategory ? [{ ...COFFEE, parent: parentCategory.id }, parentCategory] : [COFFEE];
+    await drawEdit();
+    expect(notice()).toBeNull();
+    await fireEvent.press(screen.getByText('Living'));
+    expect(notice() !== null).toBe(shown);
+  });
+
+  it('switching bucket drops a picked sub-category and says so', async () => {
+    resetMocks({});
+    categories = [LIVING('parking', 'Parking')];
+    await drawEdit();
+    await fireEvent.press(screen.getByText('Living'));
+    await fireEvent.press(screen.getByTestId('attachChild-parking'));
+    expect(notice()).toBeNull();
+    await fireEvent.press(screen.getByText('Lifestyle'));
+    expect(notice()).toBeTruthy();
+  });
+});
+
 describe('categoryEditParentPick', () => {
   beforeEach(() => { resetMocks({ categoryId: 'coffee' }); });
 

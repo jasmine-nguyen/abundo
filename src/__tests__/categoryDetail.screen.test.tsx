@@ -6,11 +6,13 @@
 // (WHIT-309's clamp). ../context is partially mocked only for the rows' useAppContext.
 import { it, expect, jest, beforeEach } from '@jest/globals';
 import React from 'react';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react-native';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react-native';
+import { categoriesKey } from '../queryKeys';
 import { installFakeServer } from './support/fakeServer';
 import { useTestQueryClient, renderWithQueries, refreshInAct, WithQueries } from './support/renderWithQueries';
 import { resetAuth } from './support/authMock';
-import { setParams, resetRouter } from './support/routerMock';
+import { setParams, resetRouter, routerSpies, fireFocus } from './support/routerMock';
+import { pullAndSettle } from './support/pull';
 import { queryClient } from '../queryClient';
 import { expectScrollEdge, hostsOfType } from './support/layout';
 
@@ -117,7 +119,7 @@ it('renders the category name, the total card, and the grouped transactions', as
   // ABU-61: the header total shows cents, matching the row under it (was "$9").
   expect(within(screen.getByTestId('category-total')).getByText('$8.50')).toBeTruthy();
   expect(screen.getByText('1 transaction')).toBeTruthy();
-  expect(screen.getByText('Wed 1 Jul')).toBeTruthy();           // date group
+  expect(screen.getByText('Wed 1 Jul · $8.50 spent')).toBeTruthy(); // date group with its day total
   expect(screen.getByText('ST Ali')).toBeTruthy();              // the row
 });
 
@@ -215,12 +217,11 @@ it('Retry after the category list failed shows the detail once the list loads', 
 // rows, not this cycle's cached ones. Fail-on-revert: drop `cycle` from the query key and the
 // cached cycle-0 rows answer for cycle 1.
 it('switching to last cycle re-reads ?cycle=1 and shows that cycle\'s total, not the cached one', async () => {
-  const view = await renderWithQueries(<CategoryDetail />);
+  await renderWithQueries(<CategoryDetail />);
   expect(screen.getByText('$8.50')).toBeTruthy();
 
   server.once('GET', COFFEE_ROWS, { status: 200, body: [{ ...ROW, transaction_id: 't9', amount: -42 }] });
-  setParams({ id: 'coffee', cycle: '1' });
-  await view.rerender(<WithQueries><CategoryDetail /></WithQueries>);
+  await fireEvent.press(screen.getByTestId('category-cycle-prev'));
   await waitFor(() => expect(screen.getByText('$42')).toBeTruthy());
   expect(server.sent('GET', `${COFFEE_ROWS}?cycle=1`)).toHaveLength(1);
   expect(screen.getByText('Spent last cycle')).toBeTruthy();
@@ -276,4 +277,44 @@ it('a valid range with a leftover cycle=1 still shows the range, not last cycle'
   ]);
   expect(screen.getByText('Spent 12 Jun – 11 Sep')).toBeTruthy();
   expect(screen.queryByText('Spent last cycle')).toBeNull();
+});
+
+// ABU-140 [A3] (P0) Edit opens the form for this category; the "?" bucket has no category to edit.
+it('Edit opens the form for this category', async () => {
+  setParams({ id: 'coffee', cycle: '0' });
+  server.seed('/categories/coffee/transactions', [ROW]);
+  await renderWithQueries(<CategoryDetail />);
+  await fireEvent.press(screen.getByTestId('category-edit'));
+  expect(routerSpies.push.mock.calls).toEqual([['/category/edit?categoryId=coffee']]);
+});
+
+it('the uncategorised bucket has no Edit', async () => {
+  setParams({ id: '__uncategorized__', cycle: '0' });
+  server.seed('/categories/__uncategorized__/transactions', [ROW]);
+  await renderWithQueries(<CategoryDetail />);
+  expect(screen.queryByTestId('category-edit')).toBeNull();
+});
+
+// Deleting the category from Edit returns past its (now gone) spending page to the list.
+it('goes back to the list when the category was deleted from Edit', async () => {
+  setParams({ id: 'coffee', cycle: '0' });
+  server.seed('/categories/coffee/transactions', [ROW]);
+  await renderWithQueries(<CategoryDetail />);
+  await fireEvent.press(screen.getByTestId('category-edit'));
+  expect(routerSpies.back).not.toHaveBeenCalled();
+  await act(async () => { queryClient.setQueryData(categoriesKey, CATEGORIES.filter((c) => c.id !== 'coffee')); });
+  await act(async () => fireFocus());
+  expect(routerSpies.back).toHaveBeenCalled();
+});
+
+// ABU-140 [A4] (P0) Pull-to-refresh re-reads the cycle on screen and shows the fresh rows.
+it('pulling on last cycle re-reads ?cycle=1 and shows the fresh total', async () => {
+  await renderWithQueries(<CategoryDetail />);
+  await fireEvent.press(screen.getByTestId('category-cycle-prev'));
+  await waitFor(() => expect(screen.getByText('Spent last cycle')).toBeTruthy());
+
+  server.once('GET', COFFEE_ROWS, { status: 200, body: [{ ...ROW, transaction_id: 't9', amount: -42 }] });
+  await pullAndSettle();
+  expect(screen.getByText('$42')).toBeTruthy();
+  expect(server.sent('GET', `${COFFEE_ROWS}?cycle=1`)).toHaveLength(2);
 });

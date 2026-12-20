@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Modal, ScrollView, TextInput, Animated, GestureResponderEvent, KeyboardAvoidingView, Platform, ActivityIndicator, StyleProp, ViewStyle } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Modal, ScrollView, TextInput, Animated, GestureResponderEvent, KeyboardAvoidingView, Platform, AccessibilityInfo, ActivityIndicator, StyleProp, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, FONT, tint, fmt2 } from '../theme';
 import { Icon, Glyph } from '../icons';
@@ -47,14 +47,16 @@ export function Overlays() {
 function Toast() {
   const { toast, toastAction } = useAppContext();
   const insets = useSafeAreaInsets();
+  // iOS VoiceOver ignores the live region below, so read each new toast out loud there.
+  useEffect(() => { if (toast && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(toast); }, [toast]);
   if (!toast) return null;
   return (
     <View pointerEvents={toastAction ? 'box-none' : 'none'} style={[styles.toastWrap, { bottom: insets.bottom + 96 }]}>
       <View style={[styles.toast, toastAction && styles.toastWithAction]}>
-        <Text style={styles.toastText}>{toast}</Text>
+        <Text style={styles.toastText} accessibilityLiveRegion="polite">{toast}</Text>
         {toastAction && (
-          <Pressable onPress={toastAction.onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={toastAction.label}>
-            <Text style={styles.toastAction}>{toastAction.label}</Text>
+          <Pressable testID="toast-action" onPress={toastAction.onPress} accessibilityRole="button" accessibilityLabel={toastAction.label} hitSlop={12}>
+            <Text style={styles.toastActionText}>{toastAction.label}</Text>
           </Pressable>
         )}
       </View>
@@ -1888,9 +1890,9 @@ const styles = StyleSheet.create({
   // toast
   toastWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: 200 },
   toast: { maxWidth: '88%', backgroundColor: C.toast, borderWidth: 1, borderColor: C.borderLight, paddingVertical: 11, paddingHorizontal: 16, borderRadius: 14 },
-  toastText: { fontFamily: FONT.body, color: C.textBright, fontSize: 13.5, textAlign: 'center', flexShrink: 1 },
-  toastWithAction: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  toastAction: { fontFamily: FONT.body, color: C.accentSofter, fontSize: 13.5, fontWeight: '700' },
+  toastText: { fontFamily: FONT.body, color: C.textBright, fontSize: 13.5, textAlign: 'center' },
+  toastWithAction: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  toastActionText: { fontFamily: FONT.body, color: C.accentSoft, fontSize: 13.5, fontWeight: '700' },
   // sheet
   scrim: { flex: 1, backgroundColor: C.scrim, justifyContent: 'flex-end', alignItems: 'center' },
   // Wraps the sheet so the spring transform (translateY) doesn't disturb its bottom-anchored,

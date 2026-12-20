@@ -77,8 +77,7 @@ describe('the iOS pill gate is wired correctly at each call-site', () => {
   // asserts the affordance is present.
   it('[Q1] goal edit: an unset TARGET DATE shows "Set date", never an inline pill', async () => {
     await renderWithQueries(<GoalEdit />);
-    // create form, source unchosen → AS OF hidden, so TARGET is the only date field.
-    expect(screen.getByTestId('date-open')).toBeTruthy();
+    // create form: AS OF (manual by default) is seeded to today, so TARGET is the only unset date field.
     expect(screen.getByText('Set date')).toBeTruthy();
     expect(screen.queryByTestId('mock-datepicker')).toBeNull();
   });

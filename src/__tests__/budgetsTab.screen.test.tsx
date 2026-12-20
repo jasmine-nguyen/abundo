@@ -42,7 +42,7 @@ describe('WHIT-706 Budgets top card', () => {
     server.seed('/budgets', {});
     await renderBudgets();
     expect(await screen.findByText('Add a spending budget')).toBeTruthy();
-    expect(screen.getByText('No budgets yet.')).toBeTruthy();
+    expect(screen.getByText('No spending budgets yet.')).toBeTruthy();
     expect(screen.getByText('days left')).toBeTruthy();
     expect(screen.queryByText('Budget remaining')).toBeNull();
     expect(screen.queryByText('Left to spend')).toBeNull();
@@ -126,20 +126,21 @@ it('[A25] the row press opens the detail', async () => {
 describe('WHIT-714 top card totals', () => {
   // WHIT-714 — the Budgets top card must tell the truth when there are no spending budgets
   // (income-only, Savings-only) and while budgets are still loading.
-  const NO_SPENDING = /^No budgets yet/;
+  const NO_SPENDING = /^No spending budgets yet/;
 
   beforeEach(() => {
     seedBudgets(server, { categories: [COFFEE, SALARY, SAVINGS], payCycle: { ...BUDGET_PAY_CYCLE, days_left: 4 } });
   });
 
-  it('income-only budgets → no "$0 Left to spend" money column, honest empty wording', async () => {
+  it('income-only budgets → no "$0 Left to spend" money column, honest empty wording and an Add button', async () => {
     server.seed('/budgets', { salary: { target: 5000, posted: 1000, pending: 0 } });
     await renderBudgets();
     await screen.findByText('Salary');
     expect(screen.queryByText('Left to spend')).toBeNull();
     expect(screen.queryByTestId('budgets-hero-spent')).toBeNull();
     expect(screen.getByText(NO_SPENDING)).toBeTruthy();
-    expect(screen.queryByTestId('budgets-hero-add')).toBeNull();
+    await fireEvent.press(screen.getByTestId('budgets-hero-add'));
+    expect(routerSpies.push).toHaveBeenCalledWith('/budget/pick');
     expect(screen.queryByText('Add a budget')).toBeNull(); // WHIT-814: the header "+" is the one add button
     expect(screen.getByText('4')).toBeTruthy();
     expect(screen.getByText('days left')).toBeTruthy();

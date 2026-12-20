@@ -5,9 +5,9 @@ import { C, FONT, fmt, tint, breakdownLineStyle } from '../../src/theme';
 import { Glyph } from '../../src/icons';
 import { useLargeText, LARGE_TEXT_MAX_SCALE, HERO_BIG_MAX_SCALE } from '../../src/hooks/useLargeText';
 import { StackingRowHeader, rowTextStyles } from '../../src/components/StackingRowHeader';
-import { categoryBreakdown, incomeBreakdown } from '../../src/context';
+import { budgetViews, categoryBreakdown, incomeBreakdown } from '../../src/context';
 import { useAiInsights } from '../../src/hooks/useAiInsights';
-import { useInsightsScreenData, usePayCycle } from '../../src/queries';
+import { useBudgetsScreenData, useInsightsScreenData, usePayCycle } from '../../src/queries';
 import { dayOfCycle } from '../../src/payCycle';
 import { ScrollChromeHeader } from '../../src/motion/ScrollChromeHeader';
 import { SideBySide } from '../../src/components/SideBySide';
@@ -19,7 +19,7 @@ import { ExportButton } from '../../src/components/ExportButton';
 import { AiCoachCard } from '../../src/components/AiCoachCard';
 import { SpendingDonut } from '../../src/components/SpendingDonut';
 import { EarnedVsSpent } from '../../src/components/EarnedVsSpent';
-import { SegmentedControl } from '../../src/components/SegmentedControl';
+import { SegmentedControl, cycleOptions } from '../../src/components/SegmentedControl';
 import { toggleIn, visibleTreeRows } from '../../src/setutil';
 import { bucketSections } from '../../src/breakdownSections';
 
@@ -65,6 +65,11 @@ export default function Insights() {
   const { cycleLen, daysLeft, payCycleReady } = usePayCycle();
   const { pulling, onRefresh } = usePullToRefresh(refetch);
   const { rows, total } = categoryBreakdown({ breakdown, category });
+  // ABU-143: the Budgets tab's "Available" total for the hero. Its loading/error flags are ignored
+  // on purpose, so Insights never blanks because of it.
+  // totBudget sums only top-level spending budgets, so > 0 already means one exists.
+  const budgetsData = useBudgetsScreenData();
+  const availableTotal = cycle === 0 ? budgetViews(budgetsData).totBudget : 0;
 
   // WHIT-373: one list, a switch. "Spending" shows the category breakdown; "Earning" shows the same
   // cycle's income sources. Default is Spending. `side` is clamped to 'spending' whenever the toggle
@@ -117,6 +122,7 @@ export default function Insights() {
   const wide = useWideLayout();
 
   let heroSub = `spent across ${topLevelCount} ${topLevelCount === 1 ? 'category' : 'categories'}`;
+  if (availableTotal > 0) heroSub += ` · of ${fmt(availableTotal)} available`;
   if (cycle === 0 && payCycleReady) heroSub += ` · day ${dayOfCycle({ cycleLen, daysLeft })} of ${cycleLen}`;
 
   // ABU-68: the spending cards grouped under LIVING / LIFESTYLE / UNCATEGORISED headings.
@@ -191,10 +197,7 @@ export default function Insights() {
       <SegmentedControl
         value={cycle}
         onChange={setCycle}
-        options={[
-          { value: 0, label: 'This cycle', testID: 'insights-cycle-current', activeTint: tint(C.accentAlt, 0.16), activeTextColor: C.accentSoft },
-          { value: 1, label: 'Last cycle', testID: 'insights-cycle-prev', activeTint: tint(C.accentAlt, 0.16), activeTextColor: C.accentSoft },
-        ]}
+        options={cycleOptions('insights')}
       />
 
       {/* hero: where the money went in the selected cycle. Beside it, the AI "coach" card
@@ -225,6 +228,9 @@ export default function Insights() {
         }
         right={cycle === 0 && <AiCoachCard style={wide && styles.fill} />}
       />
+      {cycle !== 0 && (
+        <Text style={styles.coachNote} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>Your coach looks at this pay cycle. Switch back to see it.</Text>
+      )}
 
       <ListStates
         showSpinner={showSpinner} showError={showError} error={error} idPrefix="insights"
@@ -261,6 +267,12 @@ export default function Insights() {
           {!showSpinner && !showError && side === 'spending' && rows.length === 0 && (
             <Text style={styles.empty} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>
               {cycle === 0 ? 'No spending yet this pay cycle.' : 'No spending in that pay cycle.'}
+            </Text>
+          )}
+
+          {!showSpinner && !showError && side === 'spending' && rows.length > 0 && (
+            <Text testID="insights-spend-caption" style={styles.barsCaption} maxFontSizeMultiplier={LARGE_TEXT_MAX_SCALE}>
+              Each bar shows the category's share of total spend.
             </Text>
           )}
 
@@ -337,5 +349,6 @@ const styles = StyleSheet.create({
 
   barsCaption: { fontFamily: FONT.body, fontSize: 12, color: C.textDim, textAlign: 'center', marginTop: -6, marginBottom: 16 },
   fill: { flex: 1 },
+  coachNote: { fontFamily: FONT.body, fontSize: 13, color: C.textDim, textAlign: 'center', marginTop: -10, marginBottom: 18 },
   empty: { fontFamily: FONT.body, fontSize: 14, color: C.textDim, textAlign: 'center', paddingVertical: 40 },
 });

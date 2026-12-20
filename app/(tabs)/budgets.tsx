@@ -74,7 +74,7 @@ function BudgetsHero({ daysLeft, nextPayday, money, totals, children }: { daysLe
   const stats: { label: string; value: string; testID: string }[] = [];
   if (totals) {
     stats.push({ label: 'Spent', value: totals.spent, testID: 'budgets-hero-spent' });
-    stats.push({ label: 'Budget', value: totals.budget, testID: 'budgets-hero-budget' });
+    stats.push({ label: 'Available', value: totals.budget, testID: 'budgets-hero-budget' });
   }
   if (nextPayday) stats.push({ label: 'Next payday', value: formatDayMonth(nextPayday), testID: 'budgets-hero-payday' });
   // At very large text the two big numbers and the stats stack, so neither number is squeezed (WHIT-743).
@@ -144,7 +144,6 @@ export default function Budgets() {
 
   // Over from a cent over, matching the rows (WHIT-716); the tiny threshold only absorbs float dust so "−$0" never shows.
   const overBudget = totRemain < -0.005;
-  const noRows = rows.length === 0;
   // WHIT-714: income rows and Savings budgets never feed the totals, so the money side only
   // means something when there's at least one spending row.
   const hasSpending = rows.some((b) => b.section === 'spending');
@@ -196,12 +195,10 @@ export default function Budgets() {
         >
           {hasSpending ? null : (
             <View style={styles.heroBottom}>
-              <Text style={styles.heroEmpty}>No budgets yet.</Text>
-              {noRows ? (
-                <Pressable testID="budgets-hero-add" onPress={() => router.push('/budget/pick')} style={styles.heroAdd}>
-                  <Text style={styles.heroAddText}>Add a spending budget</Text>
-                </Pressable>
-              ) : null}
+              <Text style={styles.heroEmpty}>No spending budgets yet.</Text>
+              <Pressable testID="budgets-hero-add" onPress={() => router.push('/budget/pick')} style={styles.heroAdd}>
+                <Text style={styles.heroAddText}>Add a spending budget</Text>
+              </Pressable>
             </View>
           )}
         </BudgetsHero>

@@ -545,6 +545,7 @@ function useCombineScreenQueries(queries: ScreenQuery[]): CombinedQueryStatus {
 // --- the Budgets screen's composite view -------------------------------------
 export interface BudgetsScreenData {
   budgets: Budget[];
+  budgetsLoaded: boolean; // budgets have loaded at least once (else every category looks unbudgeted)
   category: (id: string) => Category | undefined;
   categories: Category[];
   breakdown: Record<string, CategorySpend> | undefined; // undefined until loaded, so no false $0 sub-rows
@@ -595,6 +596,7 @@ export function useBudgetsScreenData(): BudgetsScreenData {
 
   return {
     budgets: budgetsQuery.data ?? [],
+    budgetsLoaded: budgetsQuery.data !== undefined,
     category,
     cycleLen,
     cycleName: cycleName(payCycle.length),
@@ -624,7 +626,7 @@ export interface BudgetDetailScreenData {
   isLoading: boolean;
   isError: boolean;
   payCycleError: boolean; // WHIT-72: first-load pay-cycle failure → the pace/projection can't be trusted
-  refetch: () => void;
+  refetch: () => Promise<unknown>; // force a refresh (the inline Retry button, and the pull)
   refetchStale: () => void;
 }
 export function useBudgetDetailScreenData(categoryId: string): BudgetDetailScreenData {
@@ -789,12 +791,13 @@ const EMPTY_TX: Transaction[] = [];
 // already-computed `authed` flag so the composite gates its queries once.
 function useBalancesMap(authed: boolean) {
   const balancesQuery = useAccountBalancesQuery(authed);
-  // Secondary data: a balances failure/empty just means the cards show "—", so it is NOT
+  // Secondary data: a balances failure/empty just means the cards show "Updating…", so it is NOT
   // combined into isLoading/isError (it must not blank the list).
-  return useMemo(
+  const balances = useMemo(
     () => new Map((balancesQuery.data ?? []).map((b) => [b.account_id, b])),
     [balancesQuery.data],
   );
+  return { balances, balancesLoaded: balancesQuery.isSuccess };
 }
 
 // Load More over a paged feed: whether older pages remain, a guarded "fetch the next page" (no
@@ -843,7 +846,7 @@ export function useTransactionsScreenData(tab: 'all' | 'uncategorized' = 'all', 
   const feedQuery = onUncategorized ? uncategorizedFeedQuery : allFeedQuery;
   const activeFeedKey = onUncategorized ? uncategorizedFeedKey : transactionsKey;
   const { categoriesQuery, category } = useCategoryLookup(authed);
-  const balances = useBalancesMap(authed);
+  const { balances } = useBalancesMap(authed);
   const queryClient = useQueryClient();
 
   // Flatten the active feed's loaded pages into one newest-first list, with a stable identity
@@ -951,7 +954,7 @@ export function useRecentTransactionsScreenData(): RecentTransactionsScreenData 
   const authed = useIsAuthed();
   const recentQuery = useRecentTransactionsQuery(authed);
   const { categoriesQuery, category } = useCategoryLookup(authed);
-  const balances = useBalancesMap(authed);
+  const { balances } = useBalancesMap(authed);
 
   const status = useCombineScreenQueries([recentQuery, categoriesQuery]);
   const isFetching = recentQuery.isFetching || categoriesQuery.isFetching;
@@ -965,7 +968,8 @@ export function useRecentTransactionsScreenData(): RecentTransactionsScreenData 
 }
 
 export type AccountTransactionsScreenData = Omit<RecentTransactionsScreenData, 'isFetching' | 'refetchStale'>
-  & Pick<TransactionsScreenData, 'hasMore' | 'loadMore' | 'isLoadingMore'>;
+  & Pick<TransactionsScreenData, 'hasMore' | 'loadMore' | 'isLoadingMore'>
+  & { balancesLoaded: boolean };
 
 /** The account page (ABU-67): this account's own paged history (newest page first, Load More for
  *  older), the category lookup and the live balances. A pull snaps back to the newest page. */
@@ -973,7 +977,9 @@ export function useAccountTransactionsScreenData(accountId: string): AccountTran
   const authed = useIsAuthed();
   const feedQuery = useAccountFeedQuery(accountId, authed);
   const { categoriesQuery, category } = useCategoryLookup(authed);
-  const balances = useBalancesMap(authed);
+  // ABU-140: "account not found" needs a settled balances read — a balance-only account (the
+  // home loan) is unknown until then.
+  const { balances, balancesLoaded } = useBalancesMap(authed);
   const queryClient = useQueryClient();
 
   const transactions = useMemo(
@@ -992,7 +998,7 @@ export function useAccountTransactionsScreenData(accountId: string): AccountTran
     ]);
   }, [queryClient, accountId, feedQuery, categoriesQuery]);
 
-  return { transactions, category, balances, isLoading, isError, refetch, ...paging };
+  return { transactions, category, balances, balancesLoaded, isLoading, isError, refetch, ...paging };
 }
 
 /** The transaction detail screen: the category lookup plus the feed/taxonomy load status for its
@@ -1023,7 +1029,7 @@ export interface CategoryTransactionsScreenData {
   categoriesReady: boolean;
   isLoading: boolean;
   isError: boolean;
-  refetch: () => void;
+  refetch: () => Promise<unknown>;
   refetchStale: () => void;
 }
 export function useCategoryTransactionsScreenData(categoryId: string, cycle: number, range?: DateRange): CategoryTransactionsScreenData {
@@ -1052,7 +1058,7 @@ export interface SettingsScreenData {
   loanReadyError: boolean;
   isLoading: boolean; // first load, nothing cached → show "…" instead of a misleading "0"
   isError: boolean;
-  refetch: () => void;
+  refetch: () => Promise<unknown>;
   refetchStale: () => void;
 }
 
@@ -1085,7 +1091,7 @@ export interface RulesScreenData {
   // WHIT-198: first-load failure (nothing cached) — lets the Settings rules row show "—" rather
   // than a misleading "0", cache-first like categoriesError/loanReadyError.
   rulesError: boolean;
-  refetch: () => void; // force a refresh (the inline Retry button)
+  refetch: () => Promise<unknown>; // force a refresh (the inline Retry button)
   refetchStale: () => void; // focus refresh — only refetches when stale
 }
 

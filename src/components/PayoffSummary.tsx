@@ -23,7 +23,7 @@ export function PayoffSummary({
   const s = hero ? heroStyles : cardStyles;
   return (
     <>
-      <Text style={s.eyebrow}>{hero ? 'THE MORTGAGE · PAID DOWN SO FAR' : 'PAID DOWN SO FAR'}</Text>
+      <Text style={s.eyebrow}>{hero ? 'YOUR HOME LOAN · PAID DOWN SO FAR' : 'PAID DOWN SO FAR'}</Text>
       <View style={s.figureRow}>
         <Text style={s.big} numberOfLines={hero ? undefined : 1}>{fmt(paidOff)}</Text>
         <Text style={s.pct}>{paidPctLabel}% gone</Text>

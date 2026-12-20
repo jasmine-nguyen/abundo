@@ -142,7 +142,7 @@ it('The mortgage screen shows a balance error + Retry when the balance read fail
   server.fail('/homeloan', 500);
   await renderWithQueries(<Mortgage />);
   expect(screen.getByText("Couldn't load your balance.")).toBeTruthy();
-  expect(screen.queryByText('Mortgage-free')).toBeNull();
+  expect(screen.queryByText('Home loan paid off')).toBeNull();
   await refreshInAct(() => fireEvent.press(screen.getByTestId('hero-balance-retry')));
   expect(server.sent('GET', '/homeloan')).toHaveLength(2);
 });
@@ -157,7 +157,7 @@ it('The mortgage screen shows a set-up prompt (not fake numbers) when loan facts
   expect(screen.getByText('Set up loan details →')).toBeTruthy();
   // The facts-ready "PAID DOWN SO FAR" hero must NOT appear in the unset state.
   expect(screen.queryByText(/paid down so far/i)).toBeNull();
-  expect(screen.queryByText('Mortgage-free')).toBeNull();  // seed projection hidden until set up
+  expect(screen.queryByText('Home loan paid off')).toBeNull();  // seed projection hidden until set up
 });
 
 it('milestone screen shows an equity set-up prompt when the property value is unset', async () => {
@@ -275,15 +275,15 @@ describe('WHIT-377 milestone editor', () => {
     expect(screen.queryByTestId('milestone-delete-0')).toBeNull();
   });
 
-  it('blocks save while the saved plan is unresolved (undefined), even when not loading', async () => {
-    // A settled read error leaves data undefined with isLoading false: the editor shows the DEFAULT,
-    // so saving now would overwrite a real saved plan the user has. Save must be blocked until the
-    // query resolves. Fail-on-revert for the `unloaded = saved === undefined` guard (isLoading is
-    // false here, so an isLoading-based guard would wrongly let this save through).
-    server.fail('/milestones', 500);
+  it('a failed plan read shows Retry instead of a saveable blank form, and Retry brings the plan back', async () => {
+    // A settled read error leaves data undefined: saving a blank form now would overwrite the real
+    // saved plan. ABU-143: the editor shows the error + Retry, with no Save to press.
+    server.once('GET', '/milestones', { status: 500 });
     await renderWithQueries(<MilestoneEdit />);
-    await act(async () => { await fireEvent.press(screen.getByTestId('milestone-save')); await Promise.resolve(); });
-    expect(saveMilestonesSpy).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('milestone-save')).toBeNull();
+    await fireEvent.press(screen.getByTestId('milestone-edit-retry'));
+    await settle();
+    expect(milestoneLabelAt(0)).toBe('Start');
   });
 
   it('the down arrow swaps a row with its neighbour', async () => {
@@ -318,24 +318,19 @@ describe('WHIT-377 milestone editor', () => {
   // ===== WHIT-377 adversarial gaps (folded in) — cold-cache hydrate race + reorder bounds =====
 
   describe('cold-cache hydrate race', () => {
-    it('while the read is still loading: shows one blank row and blocks save', async () => {
+    it('while the read is still loading: shows a spinner and no form to save', async () => {
       const held = server.hold('/milestones');      // cold cache — nothing resolved yet
       await drawHeld(<MilestoneEdit />);
 
-      // One blank row — NOT the old hardcoded default plan (removed).
-      expect(milestoneLabelAt(0)).toBe('');
-      expect(screen.queryByTestId('milestone-label-1')).toBeNull();  // exactly one row
-
-      // Save is blocked while unloaded: pressing it must NOT write a plan.
-      await act(async () => { await fireEvent.press(screen.getByTestId('milestone-save')); await Promise.resolve(); });
-      expect(saveMilestonesSpy).not.toHaveBeenCalled();
+      // ABU-143: a spinner, not a blank saveable form that could overwrite the real plan.
+      expect(screen.getByTestId('milestone-edit-loading')).toBeTruthy();
+      expect(screen.queryByTestId('milestone-save')).toBeNull();
       await releaseAndSettle(held);
     });
 
-    it('when the real saved plan resolves: the seeded latch re-seeds the rows AND unblocks save', async () => {
+    it('when the real saved plan resolves: the editor opens on the real rows AND save works', async () => {
       const held = server.hold('/milestones');
       await drawHeld(<MilestoneEdit />);
-      expect(milestoneLabelAt(0)).toBe(''); // one blank row first (no hardcoded default)
 
       // The read resolves with the user's actual plan.
       await releaseAndSettle(held);
