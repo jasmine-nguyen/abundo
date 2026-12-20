@@ -235,7 +235,8 @@ describe('WHIT-267 (folded from authUnlockRestoreGaps.logic.test.ts)', () => {
 
       expect(auth.getStatus()).toBe('authed');
       expect(refreshWrites()).toHaveLength(0); // non-rotating refresh → the only candidate write was the re-store
-      expect(refreshReads()[0][1]).toEqual({}); // and the read was unguarded (biometrics unavailable)
+      // and the read was unguarded (biometrics unavailable) but still this-device-only
+      expect(refreshReads()[0][1]).toEqual({ keychainAccessible: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY' });
     });
   });
 
@@ -279,6 +280,8 @@ describe('WHIT-267 (folded from authUnlockRestoreGaps.logic.test.ts)', () => {
       expect(auth.getStatus()).toBe('authed');
       expect(refreshWrites()).toHaveLength(1); // non-rotating refresh → the re-store is the only write
       expect(unguardedRefreshWrites()).toHaveLength(1); // and it carries no requireAuthentication
+      // ABU-55: the re-store migrates existing tokens to this-device-only (no backup restore onto another phone)
+      expect(unguardedRefreshWrites()[0][2]).toEqual({ keychainAccessible: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY' });
       expect(deletesOf(REFRESH_KEY).length).toBeGreaterThan(0); // silent replace, not an in-place update
     });
   });

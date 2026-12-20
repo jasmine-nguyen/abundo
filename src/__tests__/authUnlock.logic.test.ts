@@ -47,11 +47,12 @@ async function signInOk(auth: typeof import('../auth')) {
 }
 
 describe('guarded storage options', () => {
-  it('stores UNGUARDED (no requireAuthentication) when the device has no biometrics (never lock out)', async () => {
+  it('stores UNGUARDED but this-device-only when the device has no biometrics (never lock out, never restored to another phone)', async () => {
     const auth = loadAuth();
     await signInOk(auth);
     const write = mockSetItem.mock.calls.find((c) => c[0] === REFRESH_KEY)!;
-    expect(write[2]).toEqual({});
+    expect(write[2]).toEqual({ keychainAccessible: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY' });
+    expect(write[2]).not.toHaveProperty('requireAuthentication');
     // WHIT-170: the delete-then-create dance is guarded-only — an unguarded write
     // never prompts, so it must NOT delete the key first.
     expect(callsFor(mockDeleteItem, REFRESH_KEY)).toHaveLength(0);

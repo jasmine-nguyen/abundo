@@ -229,17 +229,14 @@ export function canBiometricLock(): boolean {
   }
 }
 
-// The SecureStore options that guard the refresh token behind biometrics. Returns
-// the guarded options only when biometric locking is active; otherwise `{}` (an
-// unguarded item, byte-compatible with WHIT-160 storage) so a device without
-// biometrics is never locked out.
+// The SecureStore options for the refresh token. Always this-device-only, so a backup
+// restore can't carry the token to another phone (ABU-55). Guarded behind biometrics
+// only when biometric locking is active, so a device without biometrics is never
+// locked out.
 function secureOpts(): Record<string, unknown> {
-  if (!canBiometricLock()) return {};
-  return {
-    requireAuthentication: true,
-    authenticationPrompt: "Unlock Abundo",
-    keychainAccessible: secureStore().WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-  };
+  const base = { keychainAccessible: secureStore().WHEN_UNLOCKED_THIS_DEVICE_ONLY };
+  if (!canBiometricLock()) return base;
+  return { ...base, requireAuthentication: true, authenticationPrompt: "Unlock Abundo" };
 }
 
 function isNearExpiry(s: Session): boolean {
@@ -1022,12 +1019,13 @@ async function getRefreshToken(): Promise<string | null> {
 // the app isn't shipped there). Delete-then-create: deleting never
 // prompts, whereas an in-place overwrite of a guarded item WOULD re-prompt (WHIT-170).
 // Best-effort/silent — the token is already in memory, so this launch proceeds regardless.
+// The re-store also moves an older unguarded item to this-device-only (ABU-55).
 async function resaveUnguarded(refreshToken: string): Promise<void> {
   if (!isIOS() || canBiometricLock()) return;
   try {
     const store = secureStore();
     await store.deleteItemAsync(REFRESH_TOKEN_KEY);
-    await store.setItemAsync(REFRESH_TOKEN_KEY, refreshToken, {});
+    await store.setItemAsync(REFRESH_TOKEN_KEY, refreshToken, secureOpts());
   } catch {
     // Best-effort: this launch already holds the token in memory, so it proceeds regardless.
     // If the delete failed the old guarded item survives (next launch prompts once more, then
