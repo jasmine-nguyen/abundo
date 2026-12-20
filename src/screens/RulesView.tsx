@@ -14,7 +14,6 @@ import { useScrollEdge } from '../hooks/useScrollEdge';
 import { usePageSidePadding } from '../hooks/useHeaderSidePadding';
 import { SearchField } from '../components/SearchField';
 import { RetryButton, HeaderIconButton } from '../components/ui';
-import { confirmDelete } from '../confirmDelete';
 
 // How long typing must settle before the filter recomputes. The text box stays instant;
 // only the (potentially large) grouping recompute waits, so fast typing never stutters.
@@ -80,8 +79,8 @@ export function RulesView({ onClose }: { onClose?: () => void }) {
     </Pressable>
   );
 
-  // Renders in place of the rows when there are none: the load/error/no-match cards. Returns
-  // null for the genuinely-empty idle case (no rules, no query), so only intro + footer show.
+  // Renders in place of the rows when there are none: the load/error/no-match cards, or an
+  // example rule when the list is genuinely empty.
   const renderEmpty = () => {
     if (isError) {
       return (
@@ -106,7 +105,11 @@ export function RulesView({ onClose }: { onClose?: () => void }) {
         </View>
       );
     }
-    return null;
+    return (
+      <View style={styles.stateCard}>
+        <Text style={styles.stateText}>No rules yet. For example: Woolworths → Groceries files every Woolworths charge as Groceries.</Text>
+      </View>
+    );
   };
 
   // Stable renderer identities so SectionList can skip re-rendering unchanged cells while
@@ -127,16 +130,12 @@ export function RulesView({ onClose }: { onClose?: () => void }) {
 
   const renderItem = useCallback(({ item }: { item: Rule }) => (
     <View style={styles.row}>
-      <Pressable testID={`edit-rule-${item.id}`} onPress={() => s.setSheet({ mode: 'addrule', ruleId: item.id })} style={styles.ruleBody}>
+      <Pressable testID={`edit-rule-${item.id}`} onPress={() => s.setSheet({ mode: 'addrule', ruleId: item.id })} style={styles.ruleBody} accessibilityRole="button" accessibilityLabel={`Edit rule ${item.pattern}`}>
         <Text style={styles.pattern} numberOfLines={1}>{item.pattern}</Text>
         <Glyph name="chevron" size={15} color={C.textFaint} />
       </Pressable>
       {item.isNew && <Text style={styles.newBadge}>NEW</Text>}
-      <Pressable testID={`delete-rule-${item.id}`} onPress={() => confirmDelete(
-        'Delete this rule?',
-        "Its transactions may become Uncategorized. Can't be undone.",
-        () => s.deleteRule(item.id),
-      )} style={styles.trash}>
+      <Pressable testID={`delete-rule-${item.id}`} onPress={() => s.deleteRuleWithUndo(item.id)} style={styles.trash} hitSlop={5} accessibilityRole="button" accessibilityLabel={`Delete rule ${item.pattern}`}>
         <Glyph name="trash" size={18} color={C.textFaint} />
       </Pressable>
     </View>

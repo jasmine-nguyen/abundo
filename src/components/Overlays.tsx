@@ -45,13 +45,18 @@ export function Overlays() {
 }
 
 function Toast() {
-  const { toast } = useAppContext();
+  const { toast, toastAction } = useAppContext();
   const insets = useSafeAreaInsets();
   if (!toast) return null;
   return (
-    <View pointerEvents="none" style={[styles.toastWrap, { bottom: insets.bottom + 96 }]}>
-      <View style={styles.toast}>
-        <Text style={styles.toastText}>{toast}</Text>
+    <View pointerEvents={toastAction ? 'box-none' : 'none'} style={[styles.toastWrap, { bottom: insets.bottom + 96 }]}>
+      <View style={[styles.toast, toastAction && styles.toastWithAction]}>
+        <Text style={styles.toastText} accessibilityLiveRegion="polite">{toast}</Text>
+        {toastAction && (
+          <Pressable testID="toast-action" onPress={toastAction.onPress} accessibilityRole="button" accessibilityLabel={toastAction.label} hitSlop={12}>
+            <Text style={styles.toastActionText}>{toastAction.label}</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -1884,6 +1889,8 @@ const styles = StyleSheet.create({
   toastWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: 200 },
   toast: { maxWidth: '88%', backgroundColor: C.toast, borderWidth: 1, borderColor: C.borderLight, paddingVertical: 11, paddingHorizontal: 16, borderRadius: 14 },
   toastText: { fontFamily: FONT.body, color: C.textBright, fontSize: 13.5, textAlign: 'center' },
+  toastWithAction: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  toastActionText: { fontFamily: FONT.body, color: C.accentSoft, fontSize: 13.5, fontWeight: '700' },
   // sheet
   scrim: { flex: 1, backgroundColor: C.scrim, justifyContent: 'flex-end', alignItems: 'center' },
   // Wraps the sheet so the spring transform (translateY) doesn't disturb its bottom-anchored,

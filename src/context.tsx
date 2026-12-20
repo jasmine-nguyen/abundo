@@ -509,6 +509,8 @@ export function groupTransactionsByDate(items: Transaction[]): { label: string; 
 export interface AppContext {
   // ephemeral ui
   sheet: Sheet; toast: string | null;
+  // ABU-142: an optional button on the toast (e.g. Undo), shown and cleared with it.
+  toastAction: ToastAction | null;
   // WHIT-544: a one-shot intent set by the "File by shop" leftover sheet so the Transactions
   // screen can jump the user into the Uncategorized tab's multi-select. Consumed-and-cleared
   // by that screen; the sheet can't reach its local selection state directly.
@@ -524,7 +526,7 @@ export interface AppContext {
   // WHIT-282: the current session stamp; a screen captures it at save start and compares across an
   // await, so it bails on any session change (sign-out OR a different-account re-auth), not just anon.
   getSessionEpoch: () => number;
-  showToast: (m: string) => void;
+  showToast: (m: string, action?: ToastAction) => void;
   setPayCycleLength: (len: number) => void;
   setPayday: (last_pay_date: string) => void;
   openPicker: (txId: string) => void;
@@ -552,6 +554,8 @@ export interface AppContext {
   createCategoryInline: (form: CategoryForm, opts?: { silent?: boolean }) => Promise<Category | null>;
   deleteCategory: (id: string) => Promise<boolean>;
   deleteRule: (id: string) => Promise<void>;
+  // ABU-142: hide the rule now and offer Undo; the server delete is sent only when the window ends.
+  deleteRuleWithUndo: (id: string) => void;
   saveManualRule: (pattern: string, categoryId: string, budgetExcluded?: boolean, write?: RuleWrite) => Promise<void>;
   updateRule: (id: string, pattern: string, categoryId: string, budgetExcluded?: boolean, write?: RuleWrite) => Promise<void>;
   saveGoal: (editId: string | null, body: GoalWriteBody) => Promise<boolean>;
@@ -641,10 +645,16 @@ function categoryInput(form: CategoryForm, name: string) {
 const Ctx = createContext<AppContext | null>(null);
 
 const PAY_CYCLE_SAVE_FAILED = 'Could not save pay cycle. Please try again.';
+const TOAST_MS = 3400;
+// ABU-142: how long a toast with a button (Undo) stays, and how long an undoable delete waits.
+const TOAST_ACTION_MS = 5000;
+
+export type ToastAction = { label: string; onPress: () => void };
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastAction, setToastAction] = useState<ToastAction | null>(null);
   // WHIT-544: one-shot flag bridging the "File by shop" sheet → the Uncategorized tab's
   // multi-select (the sheet can't touch that screen's local selection state).
   const [pendingUncategorizedSelect, setPendingUncategorizedSelect] = useState(false);
@@ -694,11 +704,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 		useFilingRun({ sessionEpoch, runSave, prependMintedRule, sheetOpen: sheet !== null });
 
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // ABU-142: the waiting sends of undoable deletes.
+  const undoTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
 
   // Clear the toast timer on unmount so it can't fire a setState after teardown (a leak
   // that also kept the jest worker alive between tests).
   useEffect(() => () => {
     clearTimeout(toastTimer.current);
+    undoTimers.current.forEach(clearTimeout);
   }, []);
 
   // WHIT-268: overlays render OUTSIDE the auth gate in app/_layout.tsx, so the gate's
@@ -734,13 +747,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSheet(null);
     sheetDrafts.current.clear(); // WHIT-277: wipe any half-typed draft on sign-out (WHIT-268 parity)
     setToast(null);
+    setToastAction(null);
     setPendingUncategorizedSelect(false); // WHIT-544: don't carry a pending jump into the next session
   }), []);
 
-  const showToast = useCallback((m: string) => {
+  const showToast = useCallback((m: string, action?: ToastAction) => {
     setToast(m);
+    setToastAction(action ?? null);
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 3400);
+    toastTimer.current = setTimeout(() => {
+      setToast(null);
+      setToastAction(null);
+    }, action ? TOAST_ACTION_MS : TOAST_MS);
   }, []);
 
   // WHIT-544: arm / disarm the one-shot Uncategorized-tab multi-select jump.
@@ -1365,9 +1383,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Optimistically remove the rule, then delete it in BankSync; on failure put it back and tell
   // the user. A temp-id rule (mid-create) deletes fine too — the server DELETE is idempotent
   // (unknown id -> 200), and a refresh reconciles any brief create/delete race.
-  const deleteRule = useCallback(async (id: string) => {
-    const apply = listRemoval<Rule>(rulesKey, id);
-    if (!apply) return;
+  // ABU-142: `onSaved` drops the id again in case a rules refetch re-showed it during an Undo window.
+  const sendRuleDelete = useCallback((id: string, apply: NonNullable<SaveSteps<unknown, unknown>['apply']>) => {
     // WHIT-540: deleting a rule now UNDOES the fills it left on stored charges (the server clears
     // them back to unfiled), so the server-derived reads DO move — refresh the count, feed, budgets
     // and merchant groups. `skipRules` leaves the ['rules'] cache alone: the optimistic removal
@@ -1375,14 +1392,59 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // WHIT-271: runSave skips the undo after sign-out — reinsertBefore appends the rule when its
     // successorIds aren't found, so on the NEXT session's repopulated ['rules'] cache it would
     // plant this rule into that account.
-    await runSave({
+    return runSave({
       apply,
       send: () => apiDeleteRule(id),
-      onSaved: () => refreshAfterApplyRules({ skipRules: true }),
+      onSaved: () => {
+        patchRules((prev) => prev.filter((r) => r.id !== id));
+        return refreshAfterApplyRules({ skipRules: true });
+      },
       onFailed: () => showToast('Could not delete rule. Please try again.'),
       whenSignedOut: undefined,
     });
-  }, [showToast, refreshAfterApplyRules, runSave]);
+  }, [showToast, patchRules, refreshAfterApplyRules, runSave]);
+
+  const deleteRule = useCallback(async (id: string) => {
+    const apply = listRemoval<Rule>(rulesKey, id);
+    if (!apply) return;
+    await sendRuleDelete(id, apply);
+  }, [sendRuleDelete]);
+
+  // ABU-142: hide the rule now and send the delete only when the Undo window ends. A sign-out (or
+  // an app close) inside the window keeps the rule. The restore skips a rule a refetch already put
+  // back, and an Undo that lands after the send does nothing.
+  const deleteRuleWithUndo = useCallback((id: string) => {
+    const apply = listRemoval<Rule>(rulesKey, id);
+    if (!apply) return;
+    const reinsert = apply();
+    const restore = () => {
+      if (queryClient.getQueryData<Rule[]>(rulesKey)?.some((r) => r.id === id)) return;
+      reinsert?.();
+    };
+    const epoch = sessionEpoch.current;
+    let committed = false;
+    const action: ToastAction = {
+      label: 'Undo',
+      onPress: () => {
+        if (committed) return;
+        clearTimeout(timer);
+        undoTimers.current.delete(timer);
+        restore();
+        clearTimeout(toastTimer.current);
+        setToast(null);
+        setToastAction(null);
+      },
+    };
+    const timer = setTimeout(() => {
+      undoTimers.current.delete(timer);
+      committed = true;
+      setToastAction((current) => (current === action ? null : current));
+      if (epoch !== sessionEpoch.current) return;
+      void sendRuleDelete(id, () => restore);
+    }, TOAST_ACTION_MS);
+    undoTimers.current.add(timer);
+    showToast('Rule deleted', action);
+  }, [showToast, sendRuleDelete]);
 
   // Optimistically add the rule (temp id), create it in BankSync, then swap in the
   // real id — or remove it and warn on failure. Value is sent as typed (trimmed,
@@ -1528,13 +1590,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [showToast, runSave]);
 
   const value = useMemo<AppContext>(() => ({
-    sheet, toast,
+    sheet, toast, toastAction,
     pendingUncategorizedSelect,
     setSheet, readSheetDraft, writeSheetDraft, getSessionEpoch, showToast,
     requestUncategorizedSelect, clearUncategorizedSelect,
     setPayCycleLength, setPayday,
-    openPicker, openMultiPicker, openGoalBalance, chooseCategory, applyCategory, applyCategoryToMany, previewFiling, fileCharges, retryApplyRulesJob, applyRulesJob, applyRulesStalled, applyTransactionEdit, deleteTransaction, saveBudget, deleteBudget, saveCategory, createCategoryInline, deleteCategory, deleteRule, saveManualRule, updateRule, saveGoal, deleteGoal, saveLoanFacts, saveMilestones,
-  }), [sheet, toast, pendingUncategorizedSelect, readSheetDraft, writeSheetDraft, getSessionEpoch, showToast, requestUncategorizedSelect, clearUncategorizedSelect, setPayCycleLength, setPayday, openPicker, openMultiPicker, openGoalBalance, chooseCategory, applyCategory, applyCategoryToMany, previewFiling, fileCharges, retryApplyRulesJob, applyRulesJob, applyRulesStalled, applyTransactionEdit, deleteTransaction, saveBudget, deleteBudget, saveCategory, createCategoryInline, deleteCategory, deleteRule, saveManualRule, updateRule, saveGoal, deleteGoal, saveLoanFacts, saveMilestones]);
+    openPicker, openMultiPicker, openGoalBalance, chooseCategory, applyCategory, applyCategoryToMany, previewFiling, fileCharges, retryApplyRulesJob, applyRulesJob, applyRulesStalled, applyTransactionEdit, deleteTransaction, saveBudget, deleteBudget, saveCategory, createCategoryInline, deleteCategory, deleteRule, deleteRuleWithUndo, saveManualRule, updateRule, saveGoal, deleteGoal, saveLoanFacts, saveMilestones,
+  }), [sheet, toast, toastAction, pendingUncategorizedSelect, readSheetDraft, writeSheetDraft, getSessionEpoch, showToast, requestUncategorizedSelect, clearUncategorizedSelect, setPayCycleLength, setPayday, openPicker, openMultiPicker, openGoalBalance, chooseCategory, applyCategory, applyCategoryToMany, previewFiling, fileCharges, retryApplyRulesJob, applyRulesJob, applyRulesStalled, applyTransactionEdit, deleteTransaction, saveBudget, deleteBudget, saveCategory, createCategoryInline, deleteCategory, deleteRule, deleteRuleWithUndo, saveManualRule, updateRule, saveGoal, deleteGoal, saveLoanFacts, saveMilestones]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
