@@ -10,6 +10,7 @@ import { Header } from '../../src/components/Header';
 import { useScrollEdge } from '../../src/hooks/useScrollEdge';
 import { usePageSidePadding } from '../../src/hooks/useHeaderSidePadding';
 import { NativeDateField } from '../../src/components/NativeDateField';
+import { ListStates } from '../../src/components/ListStates';
 import { MoneyField } from '../../src/components/MoneyField';
 import { useInFlightGuard } from '../../src/hooks/useInFlightGuard';
 import { useDiscardChangesGuard } from '../../src/hooks/useDiscardChangesGuard';
@@ -108,6 +109,7 @@ export default function MilestoneEdit() {
       const ok = await s.saveMilestones(records);
       setSaving(false);
       if (!ok) return;
+      s.showToast('Plan saved');
       allowLeave();
       router.back();
     } catch (error) {
@@ -117,6 +119,18 @@ export default function MilestoneEdit() {
   });
 
   const canDelete = rows.length > 1;
+
+  if (unloaded && (savedQuery.isLoading || savedQuery.isError)) {
+    return (
+      <View style={{ flex: 1 }}>
+        <Header title="Edit plan" />
+        <ListStates
+          showSpinner={savedQuery.isLoading} showError={savedQuery.isError && !savedQuery.isLoading} idPrefix="milestone-edit"
+          errorText="Couldn't load your plan." retryLabel="Retry loading your plan" onRetry={savedQuery.refetch}
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1 }}>

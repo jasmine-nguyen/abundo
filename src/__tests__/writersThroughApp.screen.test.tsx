@@ -2,18 +2,17 @@
 // reach the fake server. The screen is drawn inside the real AppProvider via renderWithApp; the
 // server's request log shows what was sent, and the probe shows the toast. Also: rule-delete
 // rollback order, a sign-out mid-delete, a blocked save sending nothing, and a real save's toast.
-import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import React from 'react';
 import { screen, fireEvent, waitFor, act } from '@testing-library/react-native';
 import { installFakeServer } from './support/fakeServer';
 import { SUBSCRIPTIONS } from './support/categories';
 import { useTestQueryClient, refreshInAct } from './support/renderWithQueries';
-import { renderWithApp, shownToasts, resetAppProbe } from './support/renderWithApp';
+import { renderWithApp, shownToasts, resetAppProbe, endUndoWindow } from './support/renderWithApp';
 import { resetAuth, setAuthStatus } from './support/authMock';
 import { setParams, resetRouter, routerSpies } from './support/routerMock';
 import { queryClient } from '../queryClient';
 import { rulesKey } from '../queryKeys';
-import { spyOnAlert, pressAlertButton } from './support/alertSpy';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
 jest.mock('expo-router', () => require('./support/routerMock').routerMockModule());
@@ -59,8 +58,12 @@ it('user saves an edited category → the real app sends PATCH /categories/parki
 });
 
 describe('Rules delete through the real deleteRule', () => {
-  beforeEach(() => server.seed('/categories', [SUBSCRIPTIONS]));
-  const alerts = spyOnAlert();
+  // ABU-142: the trash button waits out a 5 second Undo window before sending the DELETE.
+  beforeEach(() => {
+    jest.useFakeTimers();
+    server.seed('/categories', [SUBSCRIPTIONS]);
+  });
+  afterEach(() => { jest.useRealTimers(); });
 
   // [A2] a failed delete of a MIDDLE rule puts it back in its old place, not at the end.
   it('[A2] a failed delete puts the rule back in its original position', async () => {
@@ -70,8 +73,8 @@ describe('Rules delete through the real deleteRule', () => {
     expect(cachedRuleIds()).toEqual(['e1', 'e2', 'e3']);
 
     await fireEvent.press(screen.getByTestId('delete-rule-e2'));
-    pressAlertButton(alerts, 'Delete');
-    await waitFor(() => expect(shownToasts()).toEqual(['Could not delete rule. Please try again.']));
+    await endUndoWindow();
+    await waitFor(() => expect(shownToasts()).toEqual(['Rule deleted', 'Could not delete rule. Please try again.']));
 
     expect(cachedRuleIds()).toEqual(['e1', 'e2', 'e3']);
     expect(screen.getByText('SPOTIFY')).toBeTruthy();
@@ -85,13 +88,13 @@ describe('Rules delete through the real deleteRule', () => {
     const held = server.hold('/rules/e1');
 
     await fireEvent.press(screen.getByTestId('delete-rule-e1'));
-    pressAlertButton(alerts, 'Delete');
+    await endUndoWindow();
     await waitFor(() => expect(server.sent('DELETE', '/rules/e1')).toHaveLength(1));
     await act(() => setAuthStatus('anon'));
     await act(async () => { held.fail('DELETE', { status: 500 }); });
     await act(async () => { await Promise.resolve(); });
 
-    expect(shownToasts()).toEqual([]);
+    expect(shownToasts()).toEqual(['Rule deleted']);
     expect(cachedRuleIds()).not.toContain('e1');
   });
 });

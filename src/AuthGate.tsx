@@ -95,11 +95,11 @@ function LockScreen(): React.ReactElement {
       />
       <Text style={styles.lockTitle}>Abundo is locked</Text>
       <Text style={styles.lockSubtitle}>Unlock to continue.</Text>
-      <Pressable onPress={() => void unlock()} style={styles.unlockButton}>
-        <Text style={styles.unlockText}>Unlock</Text>
+      <Pressable onPress={() => void unlock()} style={styles.unlockButton} accessibilityRole="button">
+        <Text style={styles.unlockText}>Unlock with Face ID</Text>
       </Pressable>
-      <Pressable onPress={() => void signOut()} style={styles.signOutButton}>
-        <Text style={styles.signOutText}>Sign in again</Text>
+      <Pressable onPress={() => void signOut()} style={styles.signOutButton} accessibilityRole="button">
+        <Text style={styles.signOutText}>Sign out and use password</Text>
       </Pressable>
     </View>
   );
@@ -195,6 +195,6 @@ const styles = StyleSheet.create({
   lockSubtitle: { fontFamily: FONT.body, fontSize: 15, color: C.textMid, marginBottom: 10 },
   unlockButton: { paddingVertical: 15, paddingHorizontal: 40, borderRadius: 15, backgroundColor: C.accent, alignItems: "center" },
   unlockText: { fontFamily: FONT.body, fontSize: 16, fontWeight: "700", color: C.accentInk },
-  signOutButton: { paddingVertical: 12, paddingHorizontal: 24 },
+  signOutButton: { paddingVertical: 12, paddingHorizontal: 24, minHeight: 44, justifyContent: "center" },
   signOutText: { fontFamily: FONT.body, fontSize: 14.5, fontWeight: "600", color: C.accentSoft },
 });

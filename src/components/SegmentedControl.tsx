@@ -16,6 +16,15 @@ export type SegmentedOption<T> = {
   badge?: number;           // rose count bubble after the label (WHIT-846)
 };
 
+// The This cycle / Last cycle switch (0 = this, 1 = last), shared by Insights and the category page.
+export function cycleOptions(testIDPrefix: string): SegmentedOption<number>[] {
+  const activeTint = tint(C.accentAlt, 0.16);
+  return [
+    { value: 0, label: 'This cycle', testID: `${testIDPrefix}-cycle-current`, activeTint, activeTextColor: C.accentSoft },
+    { value: 1, label: 'Last cycle', testID: `${testIDPrefix}-cycle-prev`, activeTint, activeTextColor: C.accentSoft },
+  ];
+}
+
 export function SegmentedControl<T extends string | number>({ options, value, onChange }: {
   options: SegmentedOption<T>[];
   value: T;

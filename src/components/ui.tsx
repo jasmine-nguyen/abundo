@@ -259,3 +259,10 @@ const styles = StyleSheet.create({
 
 // The Goal screens' secondary card look (Home loan, Milestone), kept in one place.
 export const cardStyle = styles.card;
+
+// The big-figure balance card the Accounts net-worth card and the account page share (ABU-140).
+export const balanceCardStyles = StyleSheet.create({
+  card: { backgroundColor: C.card, borderWidth: 1, borderColor: C.hairline, borderRadius: 18, padding: 18 },
+  label: { fontFamily: FONT.body, fontSize: 12.5, fontWeight: '600', color: C.textMid, letterSpacing: 0.2 },
+  amount: { fontFamily: FONT.display, fontSize: 30, fontWeight: '800', letterSpacing: -0.6, marginTop: 4 },
+});

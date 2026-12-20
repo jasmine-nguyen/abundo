@@ -23,6 +23,7 @@ import { render, screen, renderHook, act, waitFor, fireEvent } from '@testing-li
 import { QueryClientProvider } from '@tanstack/react-query';
 import { makeClient, wrapper } from './support/queryClient';
 import { installFakeServer } from './support/fakeServer';
+import { spyOnAlert, pressAlertButton } from './support/alertSpy';
 
 // Live miniature auth store (superset — only settingsQuery flips it; the gaps describes stay 'authed').
 const mockSignOut = jest.fn();
@@ -268,6 +269,8 @@ describe('WHIT-198 gaps — loan-only / ordering / fan-out', () => {
   // [A9] the reason WHIT-198 uses an INLINE row-level "—"/retry and not a full-screen error
   // card: every non-server row must stay rendered + usable during a categories outage.
   describe('non-server rows stay usable during a categories outage', () => {
+    const alerts = spyOnAlert();
+
     it('profile, Automation rules, Pay cycle, Log out all render + Log out still fires', async () => {
       server.fail(CATEGORIES, 500);
       await render(<QueryClientProvider client={makeClient()}><Settings /></QueryClientProvider>);
@@ -280,6 +283,7 @@ describe('WHIT-198 gaps — loan-only / ordering / fan-out', () => {
       expect(screen.getByText('Log out')).toBeTruthy();
 
       await fireEvent.press(screen.getByTestId('settings-logout')); // Log out still works mid-outage
+      await act(async () => { await pressAlertButton(alerts, 'Log out'); });
       expect(mockSignOut).toHaveBeenCalledTimes(1);
       expect(routerSpies.replace).toHaveBeenCalledWith('/');
     });
