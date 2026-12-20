@@ -45,7 +45,7 @@ export function ruleFiledLabel(rule: Rule): string {
   return `Filed by your rule: ${operator} "${rule.pattern}"`;
 }
 // One charge's change in a bulk Exclude/Include or Tag (ABU-139).
-export type BulkEdit = { tags?: string[]; budget_excluded?: boolean };
+export type BulkEdit = Pick<BatchTransactionUpdate, 'tags' | 'budget_excluded'>;
 export type Sheet =
   // WHIT-324: the detail screen and the Transactions list share ONE categorize flow — picker →
   // confirm offering "All from this merchant" vs "Just this one".
@@ -98,6 +98,12 @@ export function mergeTag(tags: string[] | undefined, tag: string): string[] | nu
   if (current.some((t) => t.toLowerCase() === lowered)) return null;
   if (current.length >= TAG_MAX_COUNT) return null;
   return [...current, tag];
+}
+
+// A row's current values for just the fields `patch` changes, so a failed save restores exactly
+// them (undefined restores an absent field, not an empty value).
+function snapshotFields(row: Transaction, patch: object): Partial<Transaction> {
+  return Object.fromEntries(Object.keys(patch).map((key) => [key, row[key as keyof Transaction]]));
 }
 
 // WHIT-292: the batch write shared by applyCategory('all'), applyCategoryToMany and
@@ -1095,20 +1101,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const transactions = readTransactionCopies(queryClient, { includeScopedLists: false });
       const wanted = new Set(txIds);
       const edits = new Map<string, BulkEdit>();
-      const previous = new Map<string, BulkEdit>();
+      const previous = new Map<string, Partial<Transaction>>();
       for (const t of transactions) {
         if (!wanted.has(t.transaction_id)) continue;
         const patch = patchFor(t);
         if (!patch) continue;
         edits.set(t.transaction_id, patch);
-        const before: BulkEdit = {};
-        if ('tags' in patch) before.tags = t.tags;
-        if ('budget_excluded' in patch) before.budget_excluded = t.budget_excluded;
-        previous.set(t.transaction_id, before);
+        previous.set(t.transaction_id, snapshotFields(t, patch));
       }
       if (edits.size === 0) return;
 
-      const stamp = (fieldsOf: Map<string, BulkEdit>, ids: Iterable<string>) => {
+      const stamp = (fieldsOf: Map<string, Partial<Transaction>>, ids: Iterable<string>) => {
         const only = new Set(ids);
         patchAllCopies((row) => (only.has(row.transaction_id) ? { ...row, ...fieldsOf.get(row.transaction_id) } : row));
       };
@@ -1176,12 +1179,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const transaction = findTransaction(txId, { includeScopedLists: true });
       if (!transaction) return; // cache evicted / unknown id — nothing to edit
 
-      // Snapshot only the fields we're about to change, so a failed save restores
-      // exactly them (undefined restores an absent field, not an empty value).
-      const previous: { notes?: string; tags?: string[]; budget_excluded?: boolean } = {};
-      if ('notes' in patch) previous.notes = transaction.notes;
-      if ('tags' in patch) previous.tags = transaction.tags;
-      if ('budget_excluded' in patch) previous.budget_excluded = transaction.budget_excluded;
+      const previous = snapshotFields(transaction, patch);
 
       // Stamp `fields` onto this txId wherever it appears; leave other rows untouched.
       const stamp = (fields: Partial<Transaction>) => (row: Transaction) =>

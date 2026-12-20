@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { C, FONT, tint, PRESSED } from '../theme';
-import { transactionView, useAppContext, ruleFiledLabel, RULE_FILED_FALLBACK, TAG_MAX_COUNT, TAG_MAX_LEN } from '../context';
+import { transactionView, isUncategorized, useAppContext, ruleFiledLabel, RULE_FILED_FALLBACK, TAG_MAX_COUNT, TAG_MAX_LEN } from '../context';
 import type { Transaction } from '../types';
 import { formatDayMonthYear, pendingLabel } from '../dateutil';
 import { useTransactionDetailScreenData, useTransactionResolver, useRulesScreenData } from '../queries';
@@ -61,10 +61,10 @@ export function TransactionDetailView({ id, onClose, onOpenTransaction }: {
   // ABU-139: once an unfiled charge is filed here, offer the next unfiled one (newest first).
   const wasUnfiled = useRef<boolean | null>(null);
   // Wait for the categories too: until they load (or while they've failed), a filed charge reads as unfiled.
-  if (wasUnfiled.current === null && transaction && !isLoading && !isError) wasUnfiled.current = transactionView({ category }, transaction).tappable;
-  const nextUnfiled = wasUnfiled.current && view && !view.tappable
+  if (wasUnfiled.current === null && transaction && !isLoading && !isError) wasUnfiled.current = isUncategorized({ category }, transaction);
+  const nextUnfiled = wasUnfiled.current && transaction && !isUncategorized({ category }, transaction)
     ? transactions
-      .filter((t) => t.transaction_id !== id && transactionView({ category }, t).tappable)
+      .filter((t) => t.transaction_id !== id && isUncategorized({ category }, t))
       .reduce<Transaction | undefined>((newest, t) => (newest && newest.date >= t.date ? newest : t), undefined)
     : undefined;
   const openNextUnfiled = (next: Transaction) => {
@@ -72,7 +72,7 @@ export function TransactionDetailView({ id, onClose, onOpenTransaction }: {
     router.replace(`/transaction/${next.transaction_id}`);
   };
   const backToTransactions = () => {
-    if (embedded) return onClose?.();
+    if (onClose) return onClose();
     router.replace('/(tabs)/transactions');
   };
 

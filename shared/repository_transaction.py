@@ -259,29 +259,6 @@ class TransactionRepository(RepositoryBase):
                 synced[account_id] = int(item["synced_at"])
         return synced
 
-    def update_transaction_category(self, pk: str, sk: str, category: str) -> bool:
-        """Sets a transaction's category and recomputes counts_to_budget (ABU-31), leaving
-        all other attributes intact.
-
-        The attribute_exists(pk) guard makes the write conditional on the row still
-        existing: get_transaction_keys_by_id and this update are not atomic, so a
-        row deleted in between yields ConditionalCheckFailedException, which we
-        surface as False (a 404 for the caller) rather than a 500.
-        """
-        # Filing by hand clears any rule stamp (WHIT-536) — REMOVE of an absent
-        # attribute is a harmless no-op on a never-stamped row.
-        expression, names, values = update_expression(
-            {"category": category, "counts_to_budget": _counts_to_budget(pk, category)},
-            ["filed_by_rule"],
-        )
-        return conditional_write("write", lambda: self._get_table().update_item(
-            Key={"pk": pk, "sk": sk},
-            UpdateExpression=expression,
-            ExpressionAttributeNames=names,
-            ExpressionAttributeValues=values,
-            ConditionExpression="attribute_exists(pk)",
-        ))
-
     def update_transaction_category_if_unchanged(
         self, pk: str, sk: str, category: str, expected_category: Optional[str],
         filed_by_rule: Optional[str] = None, budget_excluded: bool = False,
@@ -352,7 +329,7 @@ class TransactionRepository(RepositoryBase):
 
         Used when a rule is deleted (undo its fills) and when an edited rule no longer matches a
         charge it used to file. Conditioning on the STAMP — not the category — is the tap-wins
-        guard: a manual file REMOVEs the stamp (update_transaction_category / _fields, WHIT-536),
+        guard: a manual file REMOVEs the stamp (update_transaction_fields, WHIT-536),
         so a charge the user has since hand-filed no longer carries `rule_id`, the condition fails,
         and their choice stands untouched. Returns False on that mismatch and on a vanished row (a
         best-effort no-op the caller can skip), True when the fill was cleared.
@@ -498,7 +475,7 @@ class TransactionRepository(RepositoryBase):
 
     def _update_one(self, item: dict) -> dict[str, str]:
         transaction_id = item["id"]
-        fields = {k: item[k] for k in ("category", "tags", "budget_excluded") if k in item}
+        fields = {k: v for k, v in item.items() if k not in ("id", "account_id")}
         account_id = item.get("account_id")
         if account_id and self.update_transaction_fields(
             _build_pk(account_id), _build_sk(transaction_id), **fields

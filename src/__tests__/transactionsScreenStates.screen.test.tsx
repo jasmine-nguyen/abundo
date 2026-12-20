@@ -601,11 +601,11 @@ describe('Transactions — loading older history × search & tab-switch (WHIT-49
     const held = server.hold(UNCATEGORIZED_FEED);
     server.once('GET', UNCATEGORIZED_FEED, { body: { transactions: [], nextCursor: null } });
     await reachListEnd();
-    expect(await screen.findByTestId('transactions-loading-more')).toBeTruthy();
+    expect(await screen.findByTestId('transactions-load-more-spinner')).toBeTruthy();
 
     await refreshInAct(() => queryClient.setQueryData(uncategorizedCountKey, 0));
     expect(screen.getByText('All caught up')).toBeTruthy();
-    expect(screen.queryByTestId('transactions-loading-more')).toBeNull(); // no spinner leak
+    expect(screen.queryByTestId('transactions-load-more-spinner')).toBeNull(); // no spinner leak
     held.release();
     await settle();
   });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
@@ -131,9 +131,11 @@ export default function Transactions() {
   let listSource = transactions;
   if (searchAnswered) listSource = serverSearch.results;
   else if (searchingServer) listSource = unionById([transactions, serverSearch.results]);
-  const searched = query || filtersOn
-    ? listSource.filter((t) => transactionMatchesFilters(t, filters) && transactionMatchesSearch({ category }, t, query))
-    : listSource;
+  const searched = listSource.filter((t) => transactionMatchesFilters(t, filters) && transactionMatchesSearch({ category }, t, query));
+  const filterAccounts = useMemo(
+    () => accountSummaries({ transactions }, filters.account ? [filters.account] : []),
+    [transactions, filters.account],
+  );
   const groups = transactionGroups({ transactions: searched, category }, tab === 'uncategorized' ? 'uncategorized' : 'all');
 
   const showError = isError && transactions.length === 0;
@@ -179,7 +181,7 @@ export default function Transactions() {
     showToast(message);
     exitSelection();
   };
-  const showMatchSummary =!showSpinner && !showError && searchAnswered && matchCount > 0;
+  const showMatchSummary = !showSpinner && !showError && searchAnswered && matchCount > 0;
   const matchSummary = `${matchCount} ${matchCount === 1 ? 'match' : 'matches'} · ${matchTotal > 0 ? '+' + fmtExact(matchTotal) : fmtSignedExact(matchTotal)}`;
   // The uncategorized feed is paged: when the badge says there ARE unfiled charges but none are
   // in the loaded pages yet, they sit deeper in history (a "Load More" away) — or a cross-device
@@ -211,8 +213,7 @@ export default function Transactions() {
   // After a failed page it waits for the Retry tap, so a dead connection can't re-ask in a loop.
   const canLoadOlder = !showSpinner && !showError && hasMore && !allCaughtUp && !searchingServer;
   const loadOlder = () => {
-    if (!canLoadOlder || isLoadingMore || loadMoreFailed) return;
-    loadMore();
+    if (canLoadOlder && !loadMoreFailed) loadMore();
   };
 
   const freshnessLine = !searchingServer && !showSpinner && !showError
@@ -306,11 +307,8 @@ export default function Transactions() {
         )}
 
         {/* ABU-139: older history loads as the list nears its end (loadOlder); this shows while it does. */}
-        {canLoadOlder && isLoadingMore && (
-          <ActivityIndicator testID="transactions-loading-more" color={C.accent} style={styles.loadingMore} />
-        )}
-        {canLoadOlder && !isLoadingMore && loadMoreFailed && (
-          <LoadMoreButton testID="transactions-load-more" onPress={loadMore} loading={false} accessibilityLabel="Retry loading older transactions" />
+        {canLoadOlder && (isLoadingMore || loadMoreFailed) && (
+          <LoadMoreButton testID="transactions-load-more" onPress={loadMore} loading={isLoadingMore} accessibilityLabel="Retry loading older transactions" />
         )}
     </>
   );
@@ -357,7 +355,7 @@ export default function Transactions() {
           maxLength={SEARCH_QUERY_MAX_LEN}
         />
 
-        <TransactionFilterChips filters={filters} onChange={setFilters} accounts={accountSummaries({ transactions }, filters.account ? [filters.account] : [])} />
+        <TransactionFilterChips filters={filters} onChange={setFilters} accounts={filterAccounts} />
 
         {showMatchSummary && (
           <Text testID="transactions-search-summary" style={[styles.searchStatusText, styles.searchSummary]}>{matchSummary}</Text>
@@ -514,7 +512,6 @@ const styles = StyleSheet.create({
   searchStatus: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', marginTop: 18, paddingVertical: 8 },
   searchStatusText: { fontFamily: FONT.body, fontSize: 13, color: C.textDim, textAlign: 'center', marginTop: 12 },
   searchSummary: { color: C.textMid, fontWeight: '600' },
-  loadingMore: { marginVertical: 18 },
   searchRetry: { fontFamily: FONT.body, fontSize: 13, fontWeight: '600', color: C.accentSoft, marginTop: 12 },
 
   // WHIT-517 / WHIT-846: filled accent — the tab's one main button.

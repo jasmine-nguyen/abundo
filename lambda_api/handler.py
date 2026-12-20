@@ -1464,14 +1464,6 @@ def get_filing_suggestions(
 _SEARCH_TABS = ("all", "uncategorized")
 
 
-def _is_iso_date(value: str) -> bool:
-    """Whether `value` is exactly a YYYY-MM-DD calendar date."""
-    try:
-        return date.fromisoformat(value).isoformat() == value
-    except ValueError:
-        return False
-
-
 def get_transactions_search(
     event: dict, transaction_repo: TransactionRepository, category_repo: CategoryRepository
 ) -> dict:
@@ -1495,7 +1487,7 @@ def get_transactions_search(
         return _json_response(400, {"error": "invalid account"})
     date_from = params.get("from") or None
     date_to = params.get("to") or None
-    if not all(_is_iso_date(value) for value in (date_from, date_to) if value is not None):
+    if not all(valid_iso_date(value) for value in (date_from, date_to) if value is not None):
         return _json_response(400, {"error": "from and to must be YYYY-MM-DD dates"})
     if date_from and date_to and date_from > date_to:
         return _json_response(400, {"error": "from must not be after to"})

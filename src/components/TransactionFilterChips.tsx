@@ -8,7 +8,7 @@ import { dateToUtcDayMs, utcDayMsToISO, MS_PER_DAY } from '../dateutil';
 import { useIsAuthed, usePayCycleQuery } from '../queries';
 import type { PayCycle, TransactionFilters } from '../api';
 
-type Option = { label: string; apply: (filters: TransactionFilters) => TransactionFilters; active: boolean };
+type Option = { label: string; patch: Partial<TransactionFilters>; active: boolean };
 
 type DateRange = { from: string | null; to: string | null };
 
@@ -39,16 +39,16 @@ export function TransactionFilterChips({ filters, onChange, accounts }: {
   const { data: payCycle } = usePayCycleQuery(useIsAuthed());
 
   const accountOptions: Option[] = [
-    { label: 'All accounts', apply: (f) => ({ ...f, account: null }), active: !filters.account },
+    { label: 'All accounts', patch: { account: null }, active: !filters.account },
     ...accounts.map((account) => ({
       label: account.name,
-      apply: (f: TransactionFilters) => ({ ...f, account: account.id }),
+      patch: { account: account.id },
       active: filters.account === account.id,
     })),
   ];
   const dateOptions: Option[] = datePresets(payCycle).map(({ label, range }) => ({
     label,
-    apply: (f) => ({ ...f, ...range }),
+    patch: range,
     active: filters.from === range.from && filters.to === range.to,
   }));
 
@@ -68,7 +68,7 @@ export function TransactionFilterChips({ filters, onChange, accounts }: {
           {options.map((option) => (
             <Pressable
               key={option.label}
-              onPress={() => { onChange(option.apply(filters)); setOpen(null); }}
+              onPress={() => { onChange({ ...filters, ...option.patch }); setOpen(null); }}
               accessibilityRole="button"
               accessibilityState={{ selected: option.active }}
               style={({ pressed }) => [styles.option, pressed && PRESSED]}

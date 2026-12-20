@@ -167,17 +167,6 @@ def test_get_keys_by_id_returns_none_when_missing(repo):
 
 
 # --------------------------------------------------------------------------- #
-# update_transaction_category                                                 #
-# --------------------------------------------------------------------------- #
-
-def test_update_category_sets_value_and_returns_true(repo):
-    key = ("ACCOUNT#acct", "TXN#t1")
-    repo._table.store = {key: {"pk": key[0], "sk": key[1], "category": "OLD"}}
-    assert repo.update_transaction_category(key[0], key[1], "GROCERIES") is True
-    assert repo._table.store[key]["category"] == "GROCERIES"
-
-
-# --------------------------------------------------------------------------- #
 # update_transaction_category_if_unchanged (WHIT-508)                          #
 # --------------------------------------------------------------------------- #
 # The apply-rules pass reads all of history, decides, then writes up to 15s later. These lock the
@@ -644,16 +633,6 @@ def test_notes_only_edit_keeps_the_rule_stamp(repo):
     assert row["notes"] == "lunch"
 
 
-def test_hand_file_batch_removes_the_rule_stamp(repo):
-    # The batch hand-file path (update_transaction_category) clears the stamp too.
-    key = ("ACCOUNT#acct", "TXN#t1")
-    repo._table.store = {key: {"pk": key[0], "sk": key[1], "category": "AUTO", "filed_by_rule": "rule-1"}}
-    assert repo.update_transaction_category(key[0], key[1], "GROCERIES") is True
-    row = repo._table.store[key]
-    assert row["category"] == "GROCERIES"
-    assert "filed_by_rule" not in row
-
-
 def test_on_demand_rule_file_stamps_the_rule_id(repo):
     # update_transaction_category_if_unchanged writes the stamp when given a rule id.
     key = ("ACCOUNT#acct", "TXN#t1")
@@ -847,8 +826,6 @@ _GONE_PK, _GONE_SK = "ACCOUNT#acc", "TXN#gone"
     pytest.param(lambda r: r.delete_if_still_pending(_GONE_PK, _GONE_SK), id="delete_if_still_pending"),
     pytest.param(lambda r: r.carry_onto_pending(_GONE_PK, _GONE_SK, {"category": "groceries"}),
                  id="carry_onto_pending"),
-    pytest.param(lambda r: r.update_transaction_category(_GONE_PK, _GONE_SK, "groceries"),
-                 id="update_transaction_category"),
     pytest.param(lambda r: r.clear_rule_fill(_GONE_PK, _GONE_SK, "rule-1"), id="clear_rule_fill"),
     pytest.param(lambda r: r.refile_rule_fill(_GONE_PK, _GONE_SK, "groceries", "rule-1", "rule-2"),
                  id="refile_rule_fill"),
@@ -873,7 +850,7 @@ def _seed_transfer(repo, account_id="acct", **extra):
 
 def test_hand_file_batch_inner_write_makes_a_raw_transfer_count(repo):
     key = _seed_transfer(repo, filed_by_rule="rule-1")
-    assert repo.update_transaction_category(*key, "groceries") is True
+    assert repo.update_transaction_fields(*key, category="groceries") is True
     row = repo._table.store[key]
     assert row["counts_to_budget"] is True
     assert "filed_by_rule" not in row
@@ -936,11 +913,10 @@ def test_rule_refile_stamp_mismatch_leaves_counts_to_budget_alone(repo):
 
 
 @pytest.mark.parametrize("write", [
-    lambda repo, key: repo.update_transaction_category(*key, "groceries"),
     lambda repo, key: repo.update_transaction_fields(*key, category="groceries"),
     lambda repo, key: repo.update_transaction_category_if_unchanged(*key, "groceries", "TRANSFER_OUT"),
     lambda repo, key: repo.refile_rule_fill(*key, "groceries", "old-id", "new-id"),
-], ids=["batch-inner", "single", "sweep", "rule-refile"])
+], ids=["hand-file", "sweep", "rule-refile"])
 @pytest.mark.parametrize("seeded", [True, False], ids=["seeded-true", "seeded-false"])
 def test_every_category_write_keeps_the_home_loan_out_of_budgets(repo, shared, write, seeded):
     # [A2] The flag is recomputed from the account, not just switched on by any filing.
