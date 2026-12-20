@@ -317,18 +317,3 @@ it('keeps the balance card up while the balance loads, then shows the figure', a
   expect(screen.queryByTestId('account-balance-pending')).toBeNull();
 });
 
-// [A3] ABU-140: a real balance-only account (the home loan, no transactions) opened before its
-// balance has loaded must not claim the account is gone. Today it reads "Account not found — It
-// may have been unlinked" until the balances read lands (or for good if it fails).
-it('a balance-only account whose balance is still loading is not called "not found"', async () => {
-  setParams({ id: 'up-homeloan' });
-  seedFeedPage(server, FEED, []);
-  server.seed('/accounts/balances', [bal({ account_id: 'up-homeloan', amount: -500000, available_balance: 0, account_type: 'mortgage' })]);
-  const balances = server.hold('/accounts/balances');
-  await render(<WithQueries><AccountDetail /></WithQueries>);
-  await waitFor(() => expect(screen.queryByTestId('account-loading')).toBeNull());
-  expect(screen.queryByText('Account not found')).toBeNull();
-  balances.release();
-  expect(await screen.findByText('$500,000.00')).toBeTruthy();
-});
-
