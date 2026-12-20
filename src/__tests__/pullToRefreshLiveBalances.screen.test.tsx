@@ -164,8 +164,8 @@ describe('pull-to-refresh LIVE balances on the rendered screen (WHIT-363 / WHIT-
     server.once('POST', REFRESH, { body: LIVE });
 
     await renderScreen();
-    // Card up (feed resolved); balances GET still pending → the pending dash.
-    expect(await screen.findByText('—')).toBeTruthy();
+    // Card up (feed resolved); balances GET still pending → the "Updating…" placeholder.
+    expect(await screen.findByText('Updating…')).toBeTruthy();
 
     await pull();                                                  // live POST seeds -250, cancels the GET
     expect(await screen.findByText('$250.00')).toBeTruthy();

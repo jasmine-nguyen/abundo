@@ -83,14 +83,29 @@ it('hides the available line for a loan (you owe, but there is no credit to draw
 // wired to the REAL account screen's data: a cold load hides the empty message, a pending list
 // plus a failed taxonomy stacks both spinner and error, and a refetch failure over cached rows
 // keeps the LIST. [A-acct-cache] below supersedes the old "cache-first" test (dropped WHIT-459).
-it('while loading with nothing cached, shows the spinner and NOT the empty "No transactions" message', async () => {
+it('while loading with nothing cached, shows the spinner and NOT the "Account not found" message', async () => {
   const held = server.hold(FEED);
   await render(<WithQueries><AccountDetail /></WithQueries>);
   await waitFor(() => expect(server.sent('GET', FIRST_PAGE)).toHaveLength(1));
   expect(screen.getByTestId('account-loading')).toBeTruthy();
-  expect(screen.queryByText('No transactions')).toBeNull();
+  expect(screen.queryByText('Account not found')).toBeNull();
   held.release();
   await settle();
+});
+
+// [A3] ABU-140: a balance-only account (the home loan) is unknown until the balances read
+// settles, so a slow read must not call it "not found". Fail-on-revert: drop the
+// balancesLoaded gate → "Account not found" shows while the read is held.
+it('a balance-only account whose balance is still loading is not called "not found"', async () => {
+  seedFeedPage(server, FEED, []);
+  server.seed('/accounts/balances', [bal({ amount: -596642.43, available_balance: 0, account_type: 'mortgage' })]);
+  const held = server.hold('/accounts/balances');
+  await render(<WithQueries><AccountDetail /></WithQueries>);
+  expect(await screen.findByText('Balance updating…')).toBeTruthy();
+  expect(screen.queryByText('Account not found')).toBeNull();
+  held.release();
+  expect(await screen.findByText('$596,642.43')).toBeTruthy();
+  expect(screen.queryByText('Account not found')).toBeNull();
 });
 
 it('a background refetch failure over cached rows keeps the transaction list rendered', async () => {
@@ -199,7 +214,7 @@ it.each([
   const list = coldLoad ? server.hold(FEED) : null;
   await render(<WithQueries><AccountDetail /></WithQueries>);
   await waitFor(() => expect(server.sent('GET', FIRST_PAGE)).toHaveLength(1));
-  if (!coldLoad) await waitFor(() => expect(screen.getByText('No transactions')).toBeTruthy());
+  if (!coldLoad) await waitFor(() => expect(screen.getByText('Account not found')).toBeTruthy());
   const liveRefresh = server.hold('/accounts/balances/refresh');
   await act(() => { pullControl().props.onRefresh(); });
   await waitFor(() => expect(server.sent('POST', '/accounts/balances/refresh')).toHaveLength(1));
@@ -275,5 +290,30 @@ it('scrolling the list draws the title bar edge, and scrolling back to the top r
   server.seed('/accounts/balances', [bal()]);
   await renderWithQueries(<AccountDetail />);
   await expectScrollEdge(virtualLists()[0]);
+});
+
+// [A1] ABU-140: an id no transaction or balance carries says "Account not found", and its Back
+// action leaves the page. Fail-on-revert: drop the Back press or its router.back() → red.
+it('an unknown account shows "Account not found" and Back leaves the page', async () => {
+  setParams({ id: 'gone' });
+  seedFeedPage(server, FEED, []);
+  server.seed('/accounts/balances', [bal()]);
+  await renderWithQueries(<AccountDetail />);
+  expect(screen.getByText('Account not found')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('account-not-found-back'));
+  expect(routerSpies.back).toHaveBeenCalledTimes(1);
+});
+
+// [A2] ABU-140: with the balance still loading, the card stays up with no figure, then fills in.
+// Fail-on-revert: drop the pending card → no `account-balance-pending` while held.
+it('keeps the balance card up while the balance loads, then shows the figure', async () => {
+  server.seed('/accounts/balances', [bal({ amount: -100, available_balance: 0 })]);
+  const balances = server.hold('/accounts/balances');
+  await render(<WithQueries><AccountDetail /></WithQueries>);
+  await waitFor(() => expect(screen.getByTestId('account-balance-pending')).toBeTruthy());
+  expect(screen.queryByTestId('account-balance')).toBeNull();
+  balances.release();
+  expect(await screen.findByText('$100.00')).toBeTruthy();
+  expect(screen.queryByTestId('account-balance-pending')).toBeNull();
 });
 

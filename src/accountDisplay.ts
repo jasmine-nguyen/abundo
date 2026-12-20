@@ -3,6 +3,7 @@ import type { AccountBalance } from './api';
 import type { AccountSummary } from './context';
 import { dateLabel } from './context';
 import { isHomeLoanAccount } from './homeLoanAccount';
+import { roundCents } from './numutil';
 import { C, fmt, fmtBalance, ACCOUNT_ACCENTS } from './theme';
 
 export type AccountKind = 'card' | 'everyday' | 'loan' | 'unknown';
@@ -44,6 +45,17 @@ export function availableCredit(bal?: AccountBalance): number | null {
 export function balanceDisplay(amount: number): { text: string; color: string; owed: boolean } {
   if (amount < 0) return { text: fmtBalance(Math.abs(amount)), color: C.textBright, owed: true };
   return { text: fmtBalance(amount), color: C.good, owed: false };
+}
+
+// Net worth from the loaded balances: cards and loans come in negative, so they land in owed.
+export function netWorth(balances: Iterable<AccountBalance>): { assets: number; owed: number; net: number } {
+  let assets = 0;
+  let owed = 0;
+  for (const bal of balances) {
+    if (bal.amount >= 0) assets += bal.amount;
+    else owed -= bal.amount;
+  }
+  return { assets: roundCents(assets), owed: roundCents(owed), net: roundCents(assets - owed) };
 }
 
 export function accountSubtitle({ summary, bal, loanLine }: { summary: AccountSummary; bal?: AccountBalance; loanLine: string | null }): string {
