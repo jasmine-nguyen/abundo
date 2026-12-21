@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 import pytest
+from _deadletter_fakes import _failed_keys, _failed_rows
 from _transaction_range_fakes import _EndlessTransactionRepo
 
 
@@ -65,9 +66,7 @@ def test_insert_transactions_with_one_row_twice_stores_the_last_copy(repo):
 
 def test_save_failed_transactions_stores_raw_json_under_failed_partition(repo):
     repo.save_failed_transactions([{"id": "a", "amount": "-1"}])
-    failed = [(k, v) for k, v in repo._table.store.items() if k[0] == "FAILED"]
-    assert len(failed) == 1
-    (_, item) = failed[0]
+    (item,) = _failed_rows(repo)
     assert json.loads(item["raw"]) == {"id": "a", "amount": "-1"}
 
 
@@ -85,8 +84,7 @@ def test_save_failed_transactions_survive_same_microsecond(repo, shared, monkeyp
 
     repo.save_failed_transactions([{"id": "a"}, {"id": "b"}])
 
-    failed = [k for k in repo._table.store if k[0] == "FAILED"]
-    assert len(failed) == 2
+    assert len(_failed_keys(repo)) == 2
 
 
 # --------------------------------------------------------------------------- #
@@ -506,7 +504,7 @@ def test_save_failed_transactions_stamps_failed_at_without_expiry(repo, shared, 
 
     repo.save_failed_transactions([{"id": "a"}])
 
-    (_, item), = [(k, v) for k, v in repo._table.store.items() if k[0] == "FAILED"]
+    (item,) = _failed_rows(repo)
     assert item["failed_at"] == frozen.isoformat()
     assert "expires_at" not in item
 

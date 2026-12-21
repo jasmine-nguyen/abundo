@@ -7,8 +7,9 @@ its own copy — the copies were already byte-identical (and the txn-rows reader
 to drift, differing only by name), so if the fake table's key scheme ever changed that
 was three edits and a missed one fails confusingly (WHIT-494).
 
-Consumers: tests/lambda/test_reprocess.py, tests/lambda/test_westpac_recovery_qa.py and
-tests/lambda/test_reconcile.py and tests/lambda/test_handler.py.
+Consumers: tests/lambda/test_reprocess.py, tests/lambda/test_westpac_recovery_qa.py,
+tests/lambda/test_reconcile.py, tests/lambda/test_handler.py and
+tests/shared/test_repository_transaction.py.
 
 Resolved by pytest.ini's `pythonpath = tests/shared`, the same way the API suites import
 `_feed_fakes`. This module is dependency-light (no imports), so it pulls no shared/-layer
