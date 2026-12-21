@@ -38,7 +38,7 @@ function Probe() {
 
 const barProps = tabBarProps();
 
-it('the tab bar renders the round Ask button above itself, and tapping it opens the chat', async () => {
+it('the tab bar renders the round Ask button, and tapping it opens the chat', async () => {
   await renderWithQueries(<ChatProvider><TabBar {...barProps} /><Probe /></ChatProvider>);
 
   const button = screen.getByLabelText('Ask about your spending');

@@ -176,7 +176,7 @@ def test_every_page_of_recent_ids_is_read(wired):
     assert "t_new" in watch_repo.get_watch(WESTPAC)["seen_dates"]
 
 
-def test_home_loan_and_unpolled_accounts_are_skipped(wired):
+def test_home_loan_is_skipped(wired):
     handler, wire, pushes = wired
     transaction_repo, watch_repo = wire()
 

@@ -209,7 +209,7 @@ describe('Goals celebrations that stick (WHIT-747 / WHIT-811)', () => {
     await refresh();
 
     expect(screen.queryByTestId('checkpoint-celebration')).toBeNull();
-    expect(typeof (await saved()).g1).toBe('object');
+    expect((await saved()).g1).toEqual(holidaySaved(true, true, false));
   });
 
   it('mortgage milestones are tracked by id: delete a cleared one, cross the next → it celebrates', async () => {

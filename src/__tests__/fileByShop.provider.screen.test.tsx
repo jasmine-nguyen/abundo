@@ -5,7 +5,7 @@
 //   - the inline rule reaches the wire (value = the group's rulePattern, categoryId = the pick), or
 //     nothing is minted and nothing filed;
 //   - a 409 clash (an existing rule already files this shop elsewhere) is kept DISTINCT from any
-//     other failure — {clash: ApiError} vs {clash: null} — and on a clash NOTHING is written and
+//     other failure — {status: 'clash', error} vs {status: 'failed'} — and on a clash NOTHING is written and
 //     NOTHING is refreshed (the server minted nothing);
 //   - any OTHER failure still refreshes the caches (the write may have partly landed), like
 //     applyRulesToHistory;
@@ -67,7 +67,7 @@ it('sends the inline rule (value = the group pattern, category = the pick) with 
   });
 });
 
-it('patches the filed row and returns { ok, report } on success', async () => {
+it('patches the filed row and returns { status: "filed", report } on success', async () => {
   seedTransactionsCache(queryClient, [txn(), txn({ transaction_id: 'untouched' })]);
   server.seed(APPLY_RULES, report({ filed: [{ id: 't1', category: 'groceries' }] }));
 
@@ -97,9 +97,9 @@ it('invalidates the shop list and the rules list after a successful file', async
 
 // The clash: an existing rule already files this shop elsewhere. It must be DISTINCT from a generic
 // failure (so the sheet shows its clash copy) AND write/refresh nothing (the server minted nothing).
-// Fail-on-revert: collapse the 409 to a bare null and `clash` goes null; refresh on a clash and the
+// Fail-on-revert: collapse the 409 into a generic failure and the status is no longer 'clash'; refresh on a clash and the
 // invalidate spy fires.
-it('returns { clash } and refreshes nothing on a 409 clash', async () => {
+it('returns { status: "clash" } and refreshes nothing on a 409 clash', async () => {
   seedTransactionsCache(queryClient, [txn()]);
   server.fail(APPLY_RULES, 409);
 
@@ -115,9 +115,9 @@ it('returns { clash } and refreshes nothing on a 409 clash', async () => {
 });
 
 // Any OTHER failure is an UNKNOWN outcome (row-by-row writes, a late abort), so it still refreshes —
-// but clash stays null so the sheet does NOT show the clash copy. Fail-on-revert: drop the refresh
+// but the status is 'failed', not 'clash', so the sheet does NOT show the clash copy. Fail-on-revert: drop the refresh
 // from the catch and the invalidate spy never fires.
-it('returns { clash: null } and still refreshes on a non-clash failure', async () => {
+it('returns { status: "failed" } and still refreshes on a non-clash failure', async () => {
   seedTransactionsCache(queryClient, [txn()]);
   server.fail(APPLY_RULES, 502);
 
@@ -196,7 +196,7 @@ it('[A30] applyRulesToHistory calls the api with dryRun false and NO inline rule
 
 // [A32] "Apply my rules" does NOT distinguish a 409 clash — it returns a plain failure and still
 // refreshes (unknown outcome). Fail-on-revert: grow a clash branch and the equality reddens.
-it('[A32] a 409 from applyRulesToHistory returns bare null and still refreshes', async () => {
+it('[A32] a 409 from applyRulesToHistory returns { status: "failed" } and still refreshes', async () => {
   seedTransactionsCache(queryClient, []);
   server.fail(APPLY_RULES, 409);
   const result = await mount();

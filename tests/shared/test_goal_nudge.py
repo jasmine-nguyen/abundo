@@ -171,7 +171,7 @@ class TestCopyHelpers:
         assert shared.goal_nudge._month_of("") == "your target date"
 
 
-    def test_format_pace_rounds_half_up_like_the_client(self, shared):
+    def test_format_whole_dollars_rounds_half_up_like_the_client(self, shared):
         # WHIT-236 F1: an exact half-dollar must round HALF-UP (Decimal('120.50') -> '121'),
         # matching the client's Math.round — NOT Decimal's default banker's rounding, which
         # would give '120' and disagree with the app's Goal screen by $1.

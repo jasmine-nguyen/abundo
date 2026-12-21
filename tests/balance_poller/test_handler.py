@@ -258,7 +258,7 @@ class _FakeNotifyRepo:
     ],
     ids=["zero", "negative", "missing"],
 )
-def test_poll_account_balances_negative_prior_keeps_signed_value(handler, monkeypatch, prior, account_id, expected_old):
+def test_poll_account_balances_old_is_the_signed_prior_or_none(handler, monkeypatch, prior, account_id, expected_old):
     accounts = _FakeAccountRepo(prior=prior)
     monkeypatch.setattr(handler, "AccountBalanceRepository", lambda: accounts)
     monkeypatch.setattr(handler, "fetch_balance", lambda bid, aid, key, **_: _PAYLOADS_BY_AID[aid])
@@ -292,6 +292,10 @@ def test_poll_account_balances_partial_fetch_failure_survivors_keep_batched_old(
     assert "up-homeloan" not in by_account  # the failed account is skipped from deltas
     assert by_account["up-spending"]["old"] == Decimal("90000")     # survivor keeps its own old
     assert by_account["westpac-altitude-qantas-black"]["old"] == Decimal("-200")
+    # One batched read of every account's prior, taken before any fetch could fail.
+    assert accounts.list_balance_calls == [
+        ["anz-rewards-black-visa", "up-homeloan", "up-spending", "westpac-altitude-qantas-black"]
+    ]
 
 
 def test_batched_delta_drives_a_real_goal_checkpoint_crossing_end_to_end(handler, monkeypatch):

@@ -51,7 +51,7 @@ it('persistPayCycle writes [payCycle] optimistically AND invalidates payCycle/bu
 
   await act(async () => { result.current.setPayCycleLength(30); });
 
-  expect(queryClient.getQueryData<{ length: number }>(['payCycle'])?.length).toBe(30);
+  expect(queryClient.getQueryData(['payCycle'])).toEqual({ length: 30, last_pay_date: '2024-01-03' });
   // WHIT-341: refetch ['payCycle'] for the server's fresh days_left, alongside budgets/breakdown.
   const keys = invalidatedKeys(invalidate);
   expect(keys).toEqual(expect.arrayContaining(['payCycle', 'budgets', 'breakdown']));

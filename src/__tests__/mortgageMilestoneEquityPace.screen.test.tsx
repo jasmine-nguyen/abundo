@@ -9,7 +9,6 @@ import { resetAuth } from './support/authMock';
 import { seedGoal } from './support/goalsScreen';
 import { resetRouter } from './support/routerMock';
 import { SAVED_MILESTONES } from './support/milestonePlan';
-import { screenJson } from './support/pull';
 import { pinToday } from './support/clock';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
@@ -41,8 +40,12 @@ it.each([
 
   expect(screen.getByText('Next: under $200,000 → unlocks $416,000 equity')).toBeTruthy();
   expect(screen.getByText('$75,000 to go')).toBeTruthy();
-  // $275k is a quarter of the way from Start ($300k) to Midway ($200k): that segment fills 25%.
-  expect(screenJson()).toContain('"width":"25%"');
+  // $275k is a quarter of the way from Start ($300k) to Midway ($200k): Start's segment is full,
+  // Midway's fills 25%, and Payoff's is still empty.
+  const segmentFill = (step: number) => within(screen.getByTestId(`milestone-segment-${step}`)).getByRole('progressbar');
+  expect(segmentFill(0)).toHaveAccessibilityValue({ now: 100 });
+  expect(segmentFill(1)).toHaveAccessibilityValue({ now: 25 });
+  expect(segmentFill(2)).toHaveAccessibilityValue({ now: 0 });
   // $26,196.21/month for 3 months at 5.74% lands on $200,000 → × 12 ÷ 26 fortnightly paydays.
   expect(await screen.findByTestId('milestone-pace')).toHaveTextContent('$12,091 per payday to hit Jan 2027');
 

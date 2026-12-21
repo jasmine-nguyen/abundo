@@ -154,7 +154,7 @@ def test_empty_history_returns_empty_page_and_null_cursor(handler):
     assert json.loads(resp["body"]) == {"transactions": [], "nextCursor": None, "bankSyncedAt": {}}
 
 
-def test_last_page_returns_null_cursor_and_a_follow_up_is_empty(handler):
+def test_exact_fit_page_returns_null_cursor(handler):
     rows = {SPENDING: [_row(SPENDING, "2026-07-02", "s2"), _row(SPENDING, "2026-07-01", "s1")]}
     table, repo, _ = real_repos(rows)
     # limit=2 fits both rows exactly; nothing remains, so nextCursor is null.

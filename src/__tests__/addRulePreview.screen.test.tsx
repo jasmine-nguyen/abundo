@@ -11,7 +11,7 @@
 //   - a shop bigger than the write cap shows "up to N", not the full count;
 //   - a 409 clash surfaced by the preview shows the clash card and no file button.
 import { it, expect, jest, beforeEach } from '@jest/globals';
-import { screen, fireEvent, act } from '@testing-library/react-native';
+import { screen, fireEvent, act, within } from '@testing-library/react-native';
 import type { AppContext, FilingResult } from '../context';
 import { APPLY_RULES_MAX_WRITES } from '../context';
 import { ApiError } from '../apiError';
@@ -61,6 +61,7 @@ it('previews on mount and shows the matched count with sample descriptions', asy
   expect(fns.previewFiling).toHaveBeenCalledWith({ kind: 'newRule', pattern: 'COLES', categoryId: 'groceries', budgetExcluded: true });
   expect(screen.getByTestId('add-rule-confirm-file')).toBeTruthy();
   expect(screen.getByText('Add rule + file 12 charges')).toBeTruthy();
+  expect(within(screen.getByTestId('add-rule-confirm-samples')).getByText(/COLES 1234 RICHMOND/)).toBeTruthy();
 });
 
 // The load-bearing action: "Add rule + file N" must mint-and-file via fileNewRule with the captured

@@ -289,9 +289,12 @@ describe('WHIT-161 auth gate — biometric lock', () => {
     expect(screen.getByText('Abundo is locked')).toBeTruthy();
     // Still locked → app stays mounted under the cover, hidden from screen readers (WHIT-266).
     expect(screen.getByTestId('child', { includeHiddenElements: true })).toBeTruthy();
+    // The retry still works: a second press prompts Face ID again.
+    await fireEvent.press(screen.getByText('Unlock with Face ID'));
+    expect(mockUnlock).toHaveBeenCalledTimes(2);
   });
 
-  it('Sign out and use password signs out (→ anon, gate redirects to login)', async () => {
+  it('Sign out and use password signs the user out', async () => {
     await renderGate();
     await fireEvent.press(screen.getByText('Sign out and use password'));
     expect(mockSignOut).toHaveBeenCalledTimes(1);

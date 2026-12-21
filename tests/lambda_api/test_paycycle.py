@@ -75,7 +75,7 @@ def test_set_paycycle_last_pay_date_of_melbourne_tomorrow_400(handler, melbourne
     {"length": True, "last_pay_date": "2024-06-05"},     # bool is an int subclass
     {"length": 14, "last_pay_date": "05/06/2024"},       # malformed date
 ])
-def test_set_paycycle_bad_length_400(handler, cycle):
+def test_set_paycycle_invalid_body_400(handler, cycle):
     table, repo = paycycle_repo()
     body = json.dumps(cycle)
 
