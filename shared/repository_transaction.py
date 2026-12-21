@@ -101,8 +101,9 @@ class TransactionRepository(RepositoryBase):
 
         self._batch_put(items, "batch_write")
 
-    def save_failed_transactions(self, failed_transactions: list[dict]) -> None:
-        """Inserts failed transactions using DynamoDB Batch Write."""
+    def save_failed_transactions(self, failed_transactions: list[dict], delivery_type=None) -> None:
+        """Inserts failed transactions using DynamoDB Batch Write, marked with the delivery's
+        type when it has one (ABU-51)."""
         if not failed_transactions:
             return
 
@@ -117,6 +118,8 @@ class TransactionRepository(RepositoryBase):
                 # reprocess lambda clears them; the dead-letter alarm flags them (ABU-32).
                 "failed_at": now.isoformat(),
             }
+            if delivery_type is not None:
+                item["delivery_type"] = str(delivery_type)
             items.append(item)
         self._batch_put(items, "save_failed_transactions")
 

@@ -31,6 +31,15 @@ BANKSYNC_WEBHOOK_SECRET_PATH = "/abundo/banksync-webhook-secret"
 SUMMARY_LOG_FIELDS = ("type", "status", "error", "message", "timestamp")
 SUMMARY_FIELD_MAX_CHARS = 200
 
+# shortcut: guessed delivery-type names (no BankSync spec in the repo); an unknown name keeps
+# the dead-letter alarm, so a wrong guess only falls back to today's behaviour (ABU-51).
+NON_TRANSACTION_DELIVERY_NAMES = ("balance", "loan")
+
+
+def is_non_transaction_delivery(payload: dict) -> bool:
+    delivery_type = str(payload.get("type") or "").lower()
+    return any(name in delivery_type for name in NON_TRANSACTION_DELIVERY_NAMES)
+
 
 def get_webhook_signing_secret() -> str:
     return get_api_key(BANKSYNC_WEBHOOK_SECRET_PATH)
@@ -61,7 +70,10 @@ def lambda_handler(event, context) -> dict:
     # Lambda START/END). Log every verified delivery's event id + row count so the
     # hourly webhook fan-out — and which deliveries are duplicates vs carry rows — is
     # visible in the logs.
-    logger.info("webhook %s: %d rows", payload["id"], len(payload.get("data", [])))
+    logger.info(
+        "webhook %s (type=%s): %d rows",
+        payload["id"], payload.get("type"), len(payload.get("data", [])),
+    )
     if not payload.get("data"):
         log_summary_delivery(payload)
 
@@ -119,8 +131,14 @@ def process_transaction(payload: dict, repo: TransactionRepository) -> None:
         except (UnknownAccountError, KeyError):
             unmapped_transactions.append(row)
 
-    repo.save_failed_transactions(unmapped_transactions)
-    if unmapped_transactions:
+    repo.save_failed_transactions(unmapped_transactions, delivery_type=payload.get("type"))
+    if unmapped_transactions and is_non_transaction_delivery(payload):
+        # Balance/loan rows aren't transactions: keep them in FAILED but don't fire the alarm.
+        logger.warning(
+            "WEBHOOK_NON_TRANSACTION_ROWS_FAILED webhook %s type=%s: %d rows saved to the FAILED pile",
+            payload["id"], payload.get("type"), len(unmapped_transactions),
+        )
+    elif unmapped_transactions:
         logger.warning(
             "TRANSACTIONS_DEAD_LETTERED webhook %s: %d rows saved to the FAILED pile",
             payload["id"], len(unmapped_transactions),

@@ -152,7 +152,7 @@ def test_a_failed_dead_letter_save_logs_no_alarm_line_and_500s(lam, monkeypatch,
     caplog.set_level(logging.INFO)
     repo = _ingest_repo(lam, monkeypatch)
 
-    def _save_fails(rows):
+    def _save_fails(rows, delivery_type=None):
         raise RuntimeError("dynamo down")
 
     monkeypatch.setattr(repo, "save_failed_transactions", _save_fails)
@@ -162,6 +162,88 @@ def test_a_failed_dead_letter_save_logs_no_alarm_line_and_500s(lam, monkeypatch,
 
     messages = [record.getMessage() for record in caplog.records]
     assert matching(messages, filter_pattern("dead_lettered_transactions")) == [], messages
+
+
+# --- ABU-51: balance / loan deliveries don't raise the dead-letter alarm ------
+
+
+def _failed_rows(repo):
+    return [item for key, item in repo._table.store.items() if key[0] == "FAILED"]
+
+
+def _alarm_lines(caplog):
+    messages = [record.getMessage() for record in caplog.records]
+    return matching(messages, filter_pattern("dead_lettered_transactions"))
+
+
+def test_a_balance_delivery_keeps_its_rows_without_raising_the_alarm(lam, monkeypatch, caplog):
+    # ABU-51: a balance row can't be read as a transaction. It is kept in FAILED, marked with the
+    # delivery type, but must not fire the dead-letter alarm and bury real failures.
+    caplog.set_level(logging.INFO)
+    repo = _ingest_repo(lam, monkeypatch)
+    balance_row = {"accountId": "3zVQJ8Btz_IRmqp78VrQnQ", "balance": "10.00"}
+    handler = _wire(lam, monkeypatch, repo, {"id": "evt_balance", "type": "balance.updated", "data": [balance_row]})
+
+    assert handler.lambda_handler({}, None) == {"statusCode": 200, "body": "ok"}
+
+    assert _alarm_lines(caplog) == []
+    failed = _failed_rows(repo)
+    assert len(failed) == 1
+    assert failed[0].get("delivery_type") == "balance.updated"
+    assert json.loads(failed[0]["raw"]) == balance_row
+    messages = [record.getMessage() for record in caplog.records]
+    assert len([m for m in messages if "WEBHOOK_NON_TRANSACTION_ROWS_FAILED" in m]) == 1, messages
+    assert repo.has_event("evt_balance") is True
+
+
+def test_a_loan_delivery_stores_its_transactions_and_keeps_broken_rows_quietly(lam, monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    repo = _ingest_repo(lam, monkeypatch)
+    handler = _wire(lam, monkeypatch, repo, {"id": "evt_loan", "type": "loan.updated", "data": [
+        _delivery_row("t1", "3zVQJ8Btz_IRmqp78VrQnQ"), _row_missing_amount("t2"),
+    ]})
+
+    assert handler.lambda_handler({}, None) == {"statusCode": 200, "body": "ok"}
+
+    assert ("ACCOUNT#up-spending", "TXN#t1") in repo._table.store
+    assert _alarm_lines(caplog) == []
+    failed = _failed_rows(repo)
+    assert len(failed) == 1
+    assert failed[0].get("delivery_type") == "loan.updated"
+
+
+def test_a_transaction_delivery_still_alarms_and_its_row_is_recoverable(lam, monkeypatch, caplog):
+    # A type that names no balance or loan kind keeps today's alarm, and reprocess recovers the
+    # row once its account is mapped: nothing is lost.
+    from _rule_ingest_fakes import reprocess_failed
+    caplog.set_level(logging.INFO)
+    _pin_today(lam, monkeypatch)
+    repo = _ingest_repo(lam, monkeypatch)
+    handler = _wire(lam, monkeypatch, repo, {"id": "evt_sync", "type": "sync.data", "data": [
+        _delivery_row("t1", "new-bank-account"),
+    ]})
+
+    assert handler.lambda_handler({}, None) == {"statusCode": 200, "body": "ok"}
+    assert len(_failed_rows(repo)) == 1
+    assert len(_alarm_lines(caplog)) == 1
+
+    monkeypatch.setitem(lam.banksync.ACCOUNT_ID_MAP, "new-bank-account", "up-spending")
+    assert reprocess_failed(lam.reprocess, repo)["reprocessed"] == 1
+    assert ("ACCOUNT#up-spending", "TXN#t1") in repo._table.store
+    assert _failed_rows(repo) == []
+
+
+@pytest.mark.parametrize("delivery_type", [123, {}, None], ids=["number", "object", "none"])
+def test_an_odd_delivery_type_keeps_the_alarm(lam, monkeypatch, caplog, delivery_type):
+    caplog.set_level(logging.INFO)
+    repo = _ingest_repo(lam, monkeypatch)
+    handler = _wire(lam, monkeypatch, repo, {"id": "evt_odd", "type": delivery_type, "data": [
+        _delivery_row("t1", "not-a-real-account"),
+    ]})
+
+    assert handler.lambda_handler({}, None) == {"statusCode": 200, "body": "ok"}
+    assert len(_failed_rows(repo)) == 1
+    assert len(_alarm_lines(caplog)) == 1
 
 
 def test_a_delivery_of_only_dropped_rows_still_records_bank_sync(lam, monkeypatch):

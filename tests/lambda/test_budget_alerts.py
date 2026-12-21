@@ -265,7 +265,7 @@ def test_two_categories_in_one_write_get_one_combined_push(alerts, monkeypatch):
 
 
 class _WriteRecordingRepo:
-    def save_failed_transactions(self, rows):
+    def save_failed_transactions(self, rows, delivery_type=None):
         pass
 
     def get_match_pools(self, txns):
