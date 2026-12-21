@@ -4,7 +4,9 @@ Cognito auto-provisions a user for ANY Google/Apple account that completes the
 Hosted UI flow — `admin_create_user_config.allow_admin_create_user_only` blocks
 username/password self-signup but NOT federation. This trigger runs at account
 creation and REJECTS any email that isn't on the allowlist, so the pool stays
-single-user once the JWT authorizer (WHIT-97) guards the API routes.
+single-user once the JWT authorizer (WHIT-97) guards the API routes. Once signed
+in, every user has full access to all data: the API doesn't tell users apart
+(ABU-53, per-user data is ABU-9/ABU-26). Only allowlist the owner's own logins.
 
 Contract (Cognito Pre-Sign-Up):
 - Allow  = return the event unchanged.

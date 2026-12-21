@@ -12,8 +12,11 @@ variable "project_name" {
 
 # Emails permitted to sign in (WHIT-162). The Cognito Pre-Sign-Up trigger rejects
 # any federated (Google/Apple) account whose email isn't in this list at account
-# creation — the single-user gate. Supplied to the Lambda via the ALLOWED_EMAILS
-# env var. Add a backup address here + re-apply if your login method ever changes.
+# creation. Supplied to the Lambda via the ALLOWED_EMAILS env var.
+# WARNING (ABU-53): this list is the ONLY identity check. The API never checks who is
+# calling (no route reads the login token's claims), so ANY address added here gets
+# full read/write access to ALL data. Only add your own logins (e.g. a backup address
+# if your login method changes). Per-user data is ABU-9 / ABU-26.
 variable "allowed_login_emails" {
   description = "Emails allowed to sign in via Cognito (single-user allowlist)"
   type        = list(string)
