@@ -839,6 +839,27 @@ def test_read_window_reads_every_account_at_the_same_time_and_merges_in_account_
     ]
 
 
+def test_read_window_raises_when_one_account_fails_instead_of_returning_the_rest(shared):
+    # [A1] the other accounts' reads succeed, but one account's failure must reach the
+    # caller: a partial window would show budgets and totals short by that account.
+    import constants
+
+    accounts = list(constants.ACCOUNT_ID_MAP.values())
+    failing = accounts[-1]
+
+    class _Throttled(Exception):
+        pass
+
+    class _OneAccountFailsRepo:
+        def get_transactions_by_date_range(self, account_id, start_date, end_date, limit=20, cursor=None):
+            if account_id == failing:
+                raise _Throttled(account_id)
+            return [{"account_id": account_id}], None
+
+    with pytest.raises(_Throttled, match=failing):
+        shared.repository.read_window(_OneAccountFailsRepo(), "2026-01-01", "2026-01-31")
+
+
 _GONE_PK, _GONE_SK = "ACCOUNT#acc", "TXN#gone"
 
 
