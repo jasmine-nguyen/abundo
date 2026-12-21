@@ -304,13 +304,10 @@ def test_assemble_input_has_spend_budgets_prior_and_no_loan_data(handler):
     assert "loan" not in blob and "balance" not in blob and "mortgage" not in blob
 
 
-def test_assemble_input_monthly_prior_cycle_steps_from_the_stored_payday(handler, monkeypatch):
+@pytest.mark.usefixtures("pinned_today")
+def test_assemble_input_monthly_prior_cycle_steps_from_the_stored_payday(handler):
     # [A6] (ABU-44) Payday the 31st, today 2026-10-10: this cycle starts on the clamped Sep 30, so
     # the prior cycle is [Aug 31, Sep 29] — stepped from the stored payday, not from Sep 30 (Aug 30).
-    import spend
-    from datetime import date
-    monkeypatch.setattr(spend, "melbourne_today", lambda: date(2026, 10, 10))
-
     model_input, _ = handler.assemble_insight_input(
         FakeCategoryRepo(), _FakeBudgetRepo(), _WindowKeyedTransactionRepo({}),
         _FakePayCycleRepo(length=30, last_pay_date="2026-01-31"))
