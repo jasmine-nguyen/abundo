@@ -55,11 +55,18 @@ def read_date_range_pages(
 
 
 def read_window(repo: Any, start: Optional[str], end: Optional[str]) -> list[dict[str, Any]]:
-    """Every row in [start, end] across all the mapped accounts."""
-    rows: list[dict[str, Any]] = []
-    for account_id in ACCOUNT_ID_MAP.values():
-        rows.extend(read_date_range_pages(repo, account_id, start, end))
-    return rows
+    """Every row in [start, end] across all the mapped accounts, read concurrently and
+    merged in account order."""
+    warm_table = getattr(repo, "_get_table", None)
+    if warm_table:
+        warm_table()  # create the shared table handle before the threads use it
+    account_ids = list(ACCOUNT_ID_MAP.values())
+    pool = ThreadPoolExecutor(max_workers=len(account_ids))
+    try:
+        pages = list(pool.map(lambda account_id: read_date_range_pages(repo, account_id, start, end), account_ids))
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+    return [row for account_rows in pages for row in account_rows]
 
 
 def _build_pk(account_id: str) -> str:

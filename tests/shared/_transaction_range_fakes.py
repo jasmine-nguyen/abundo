@@ -5,39 +5,57 @@ pytest path via ``pythonpath = tests/shared`` (pytest.ini).
 """
 
 import copy
+import threading
 
 
-class _DateFilteringTransactionRepo:
+class _OneAccountRepo:
+    """Account-blind stand-ins serve their rows to one account only, so read_window's
+    concurrent per-account reads don't multiply or split them. The first account to ask
+    owns the rows; the claim is locked, so parallel reads can't both win it."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._owner = None
+        self.calls = []
+
+    def _owns(self, account_id):
+        with self._lock:
+            if self._owner is None:
+                self._owner = account_id
+            return account_id == self._owner
+
+
+class _DateFilteringTransactionRepo(_OneAccountRepo):
     """Inclusive date filter like DynamoDB `between`, served once (then empty), as copies."""
 
     def __init__(self, transactions):
+        super().__init__()
         self._transactions = list(transactions)
         self._served = False
-        self.calls = []
 
     def get_transactions_by_date_range(self, account_id, start_date, end_date, limit=20, cursor=None):
         self.calls.append((account_id, start_date, end_date, limit, cursor))
-        if self._served:
+        if not self._owns(account_id) or self._served:
             return [], None
         self._served = True
         return [dict(t) for t in self._transactions if start_date <= t["date"] <= end_date], None
 
 
-class _QueuedTransactionRepo:
-    """Ignores the arguments and serves queued (items, cursor) pages, then ([], None).
+class _QueuedTransactionRepo(_OneAccountRepo):
+    """Ignores the other arguments and serves queued (items, cursor) pages, then ([], None).
 
     ``pages=`` items are served as given, not copied.
     """
 
     def __init__(self, transactions=None, pages=None):
+        super().__init__()
         if pages is None:
             pages = [(list(transactions or []), None)]
         self._pages = list(pages)
-        self.calls = []
 
     def get_transactions_by_date_range(self, account_id, start_date, end_date, limit=20, cursor=None):
         self.calls.append((account_id, start_date, end_date, limit, cursor))
-        if not self._pages:
+        if not self._owns(account_id) or not self._pages:
             return [], None
         return self._pages.pop(0)
 
@@ -56,20 +74,16 @@ class _AccountTransactionRepo:
         return page, None
 
 
-class _WindowKeyedTransactionRepo:
-    """Serves copies of the (start, end) window's rows to the FIRST account asked only,
-    so read_window's account loop doesn't multiply them."""
+class _WindowKeyedTransactionRepo(_OneAccountRepo):
+    """Serves copies of the (start, end) window's rows to one account only."""
 
     def __init__(self, by_window):
+        super().__init__()
         self._by_window = by_window
-        self._first_account = None
-        self.calls = []
 
     def get_transactions_by_date_range(self, account_id, start_date, end_date, limit=20, cursor=None):
         self.calls.append((account_id, start_date, end_date, limit, cursor))
-        if self._first_account is None:
-            self._first_account = account_id
-        if account_id != self._first_account:
+        if not self._owns(account_id):
             return [], None
         return [dict(t) for t in self._by_window.get((start_date, end_date), [])], None
 

@@ -818,6 +818,27 @@ def test_read_window_merges_every_mapped_account_within_the_range(repo, shared):
     assert by_account == {"up-spending": 120, "anz-rewards-black-visa": 2}
 
 
+def test_read_window_reads_every_account_at_the_same_time_and_merges_in_account_order(shared):
+    # ABU-56: each account's read waits until every account's read has started. Read one
+    # after another, the first read's barrier times out and the window read fails.
+    import constants
+
+    accounts = list(constants.ACCOUNT_ID_MAP.values())
+    barrier = threading.Barrier(len(accounts), timeout=2)
+
+    class _OverlapRequiredRepo:
+        def get_transactions_by_date_range(self, account_id, start_date, end_date, limit=20, cursor=None):
+            barrier.wait()
+            return [{"account_id": account_id, "transaction_id": f"{account_id}-1"},
+                    {"account_id": account_id, "transaction_id": f"{account_id}-2"}], None
+
+    rows = shared.repository.read_window(_OverlapRequiredRepo(), "2026-01-01", "2026-01-31")
+
+    assert [r["transaction_id"] for r in rows] == [
+        f"{account}-{n}" for account in accounts for n in (1, 2)
+    ]
+
+
 _GONE_PK, _GONE_SK = "ACCOUNT#acc", "TXN#gone"
 
 
