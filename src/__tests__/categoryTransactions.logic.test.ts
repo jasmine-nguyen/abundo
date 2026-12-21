@@ -137,7 +137,7 @@ describe('categoryTransactions', () => {
   });
 });
 
-describe('categoryBreakdown drillId', () => {
+describe('categoryTransactions — Income bucket', () => {
 
   // WHIT-366: income is stored POSITIVE (server sign=+1), spend is negated. An Income-bucket
   // drill must sum +amount so it totals to its earnings — not clamp to $0 like a spend drill would.
