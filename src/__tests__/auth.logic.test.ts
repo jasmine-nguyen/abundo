@@ -14,6 +14,7 @@ import {
   invalidGrantError,
   loadAuth,
   nowSec,
+  revokeTokenCalls,
   setCognitoEnv,
   stubFetch,
 } from './support/authModule';
@@ -283,10 +284,6 @@ describe('signOut', () => {
 // ABU-40: signing out must cancel the refresh token at Cognito too, on the surface that minted it,
 // so a copy of it (lost phone, restored backup) can't keep minting id tokens for ~30 days.
 describe('signOut revokes the refresh token at Cognito (ABU-40)', () => {
-  const isRevokeCall = ([, init]: [string, RequestInit?]) =>
-    (init?.headers as Record<string, string> | undefined)?.['x-amz-target'] ===
-    'AWSCognitoIdentityProviderService.RevokeToken';
-
   it("revokes a Hosted UI (OAuth) session's refresh token at /oauth2/revoke", async () => {
     mockStore.set(REFRESH_KEY, 'OAUTH_REFRESH');
     mockRefresh.mockResolvedValue({ idToken: 'ID', accessToken: 'a', issuedAt: nowSec(), expiresIn: 3600 });
@@ -301,10 +298,15 @@ describe('signOut revokes the refresh token at Cognito (ABU-40)', () => {
     );
   });
 
-  it("revokes a native password (SRP) session's refresh token with Cognito RevokeToken", async () => {
+  // [A2] With no Hosted UI, signOut returns before the browser logout: the revoke must still go out.
+  it.each([
+    ['with the Hosted UI configured', true],
+    ['with no Hosted UI (no browser logout)', false],
+  ])("revokes a native password (SRP) session's refresh token with Cognito RevokeToken %s", async (_label, hostedUi) => {
+    clearCognitoEnv();
     mockStore.set(REFRESH_KEY, 'SRP_REFRESH');
     mockStore.set(METHOD_KEY, SRP_METHOD);
-    setCognitoEnv({ hostedUi: true, userPool: true });
+    setCognitoEnv({ hostedUi, userPool: true });
     const fetch = stubFetch(async () => ({
       ok: true,
       status: 200,
@@ -315,7 +317,7 @@ describe('signOut revokes the refresh token at Cognito (ABU-40)', () => {
 
     await auth.signOut();
 
-    const revokes = fetch.mock.calls.filter(isRevokeCall);
+    const revokes = revokeTokenCalls(fetch);
     expect(revokes).toHaveLength(1);
     expect(revokes[0][0]).toBe('https://cognito-idp.ap-southeast-2.amazonaws.com/');
     expect(JSON.parse(String(revokes[0][1]?.body))).toEqual({ Token: 'SRP_REFRESH', ClientId: 'client123' });

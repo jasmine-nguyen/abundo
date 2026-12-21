@@ -110,6 +110,15 @@ export function resetAuthSpies(
   for (const spies of others) for (const spy of Object.values(spies)) spy.mockReset();
 }
 
+/** The Cognito RevokeToken requests a stubFetch spy received (the native-password sign-out revoke). */
+export function revokeTokenCalls(fetch: { mock: { calls: [string, RequestInit?][] } }) {
+  return fetch.mock.calls.filter(
+    ([, init]) =>
+      (init?.headers as Record<string, string> | undefined)?.['x-amz-target'] ===
+      'AWSCognitoIdentityProviderService.RevokeToken',
+  );
+}
+
 /** The calls a keychain spy received for one key. */
 export function callsFor<A extends [string, ...unknown[]]>(spy: { mock: { calls: A[] } }, key: string): A[] {
   return spy.mock.calls.filter((c) => c[0] === key);

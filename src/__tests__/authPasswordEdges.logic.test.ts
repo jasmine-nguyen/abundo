@@ -17,6 +17,7 @@ import {
   loadAuth,
   nowSec,
   resetAuthSpies,
+  revokeTokenCalls,
   setCognitoEnv,
   stubFetch,
 } from './support/authModule';
@@ -167,6 +168,31 @@ describe('provenance is robust to a method-key read failure (QA #2 fix)', () => 
     await expect(auth.getAuthToken()).resolves.toBe('ID_NEW');
     expect(mockFetch).toHaveBeenCalled();
     expect(mockRefreshAsync).not.toHaveBeenCalled();
+  });
+});
+
+// ABU-40: sign-out cancels the SRP refresh token with RevokeToken even when the keychain misbehaves.
+describe('sign-out revoke on a keychain failure', () => {
+  it.each([
+    // [A3] The in-memory mint surface wins, so the SRP token isn't sent to /oauth2/revoke.
+    ['the method-key read throws', () =>
+      mockGetItem.mockImplementation((k) =>
+        k === METHOD_KEY ? Promise.reject(new Error('keychain read failed')) : Promise.resolve(null),
+      )],
+    // [A4] The revoke starts before the keychain clear, so a failed delete can't skip it.
+    ['the keychain delete throws', () => mockDeleteItem.mockRejectedValue(new Error('keychain delete failed'))],
+  ])('revokes the SRP refresh token when %s', async (_label, breakKeychain) => {
+    mockAuthenticateUser.mockImplementation((_d, c) => c.onSuccess!(fakeSession('ID', 'AC', freshClaims(), 'REFRESHTOK')));
+    const auth = loadAuth();
+    await auth.signInWithPassword('me@x.com', 'pw');
+    breakKeychain();
+
+    await expect(auth.signOut()).resolves.toBeUndefined();
+
+    const revokes = revokeTokenCalls(mockFetch);
+    expect(revokes).toHaveLength(1);
+    expect(JSON.parse(String(revokes[0][1]?.body))).toEqual({ Token: 'REFRESHTOK', ClientId: 'client123' });
+    expect(auth.getStatus()).toBe('anon');
   });
 });
 
