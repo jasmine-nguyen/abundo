@@ -30,7 +30,7 @@ from decimal import Decimal
 
 import pytest
 
-from _deadletter_fakes import _txn_store
+from _deadletter_fakes import _failed_keys, _failed_rows, _txn_store
 from _dynamo_fakes import FakeTable
 from _terraform import filter_pattern, matching
 from standardwebhooks.webhooks import Webhook as _RealWebhook
@@ -121,6 +121,11 @@ def _row_missing_amount(transaction_id):
     return row
 
 
+def _alarm_lines(caplog):
+    messages = [record.getMessage() for record in caplog.records]
+    return matching(messages, filter_pattern("dead_lettered_transactions"))
+
+
 @pytest.mark.parametrize("rows, dead_lettered", [
     ([_delivery_row("t1", "not-a-real-account")], 1),
     ([_delivery_row("t1", "3zVQJ8Btz_IRmqp78VrQnQ")], 0),  # up-spending
@@ -139,11 +144,10 @@ def test_dead_lettered_rows_log_a_line_the_dead_letter_alarm_matches(lam, monkey
 
     assert handler.lambda_handler({}, None) == {"statusCode": 200, "body": "ok"}
 
-    messages = [record.getMessage() for record in caplog.records]
-    marked = matching(messages, filter_pattern("dead_lettered_transactions"))
-    assert len(marked) == min(dead_lettered, 1), messages
+    marked = _alarm_lines(caplog)
+    assert len(marked) == min(dead_lettered, 1), marked
     assert all(f": {dead_lettered} rows" in message for message in marked), marked
-    assert len([key for key in repo._table.store if key[0] == "FAILED"]) == dead_lettered
+    assert len(_failed_keys(repo)) == dead_lettered
 
 
 def test_a_failed_dead_letter_save_logs_no_alarm_line_and_500s(lam, monkeypatch, caplog):
@@ -160,36 +164,28 @@ def test_a_failed_dead_letter_save_logs_no_alarm_line_and_500s(lam, monkeypatch,
 
     assert handler.lambda_handler({}, None)["statusCode"] == 500
 
-    messages = [record.getMessage() for record in caplog.records]
-    assert matching(messages, filter_pattern("dead_lettered_transactions")) == [], messages
+    assert _alarm_lines(caplog) == []
 
 
 # --- ABU-51: balance / loan deliveries don't raise the dead-letter alarm ------
 
 
-def _failed_rows(repo):
-    return [item for key, item in repo._table.store.items() if key[0] == "FAILED"]
-
-
-def _alarm_lines(caplog):
-    messages = [record.getMessage() for record in caplog.records]
-    return matching(messages, filter_pattern("dead_lettered_transactions"))
-
-
-def test_a_balance_delivery_keeps_its_rows_without_raising_the_alarm(lam, monkeypatch, caplog):
+# [A1] the kind is matched whatever its case.
+@pytest.mark.parametrize("delivery_type", ["balance.updated", "Account.BALANCE"])
+def test_a_balance_delivery_keeps_its_rows_without_raising_the_alarm(lam, monkeypatch, caplog, delivery_type):
     # ABU-51: a balance row can't be read as a transaction. It is kept in FAILED, marked with the
     # delivery type, but must not fire the dead-letter alarm and bury real failures.
     caplog.set_level(logging.INFO)
     repo = _ingest_repo(lam, monkeypatch)
     balance_row = {"accountId": "3zVQJ8Btz_IRmqp78VrQnQ", "balance": "10.00"}
-    handler = _wire(lam, monkeypatch, repo, {"id": "evt_balance", "type": "balance.updated", "data": [balance_row]})
+    handler = _wire(lam, monkeypatch, repo, {"id": "evt_balance", "type": delivery_type, "data": [balance_row]})
 
     assert handler.lambda_handler({}, None) == {"statusCode": 200, "body": "ok"}
 
     assert _alarm_lines(caplog) == []
     failed = _failed_rows(repo)
     assert len(failed) == 1
-    assert failed[0].get("delivery_type") == "balance.updated"
+    assert failed[0].get("delivery_type") == delivery_type
     assert json.loads(failed[0]["raw"]) == balance_row
     messages = [record.getMessage() for record in caplog.records]
     assert len([m for m in messages if "WEBHOOK_NON_TRANSACTION_ROWS_FAILED" in m]) == 1, messages
@@ -224,13 +220,13 @@ def test_a_transaction_delivery_still_alarms_and_its_row_is_recoverable(lam, mon
     ]})
 
     assert handler.lambda_handler({}, None) == {"statusCode": 200, "body": "ok"}
-    assert len(_failed_rows(repo)) == 1
+    assert len(_failed_keys(repo)) == 1
     assert len(_alarm_lines(caplog)) == 1
 
     monkeypatch.setitem(lam.banksync.ACCOUNT_ID_MAP, "new-bank-account", "up-spending")
     assert reprocess_failed(lam.reprocess, repo)["reprocessed"] == 1
     assert ("ACCOUNT#up-spending", "TXN#t1") in repo._table.store
-    assert _failed_rows(repo) == []
+    assert _failed_keys(repo) == []
 
 
 @pytest.mark.parametrize("delivery_type", [123, {}, None], ids=["number", "object", "none"])
@@ -242,7 +238,7 @@ def test_an_odd_delivery_type_keeps_the_alarm(lam, monkeypatch, caplog, delivery
     ]})
 
     assert handler.lambda_handler({}, None) == {"statusCode": 200, "body": "ok"}
-    assert len(_failed_rows(repo)) == 1
+    assert len(_failed_keys(repo)) == 1
     assert len(_alarm_lines(caplog)) == 1
 
 
