@@ -137,6 +137,9 @@ def test_delete_item_only_ever_targets_rule_or_transaction_rows():
     for module_name, call in delete_calls:
         pk = _delete_pk_literal(call)
         if module_name == "repository_transaction.py":
+            assert pk is None, (
+                "transaction deletes must take pk from the id lookup, never a hard-coded partition"
+            )
             continue
         assert pk == "RULE", (
             f"{module_name} calls delete_item with pk={pk!r}, which is not a rule row; the "

@@ -3,10 +3,9 @@
 // observer reflects it. Here the real useGoalScreenData observes the singleton queryClient
 // (the same client saveLoanFacts writes into) while the real AppProvider drives saveLoanFacts.
 // What this LOCKS: the optimistic setQueryData(['loanFacts'], next) propagates the saved
-// facts to the mounted composite observer — reverting that setQueryData leaves the observer
-// stale → red (verified). It does NOT lock the follow-up invalidate: the fake server's
-// loan facts read also returns the saved facts, so the observer stays on FACTS whether or not the
-// invalidate-refetch runs (that just avoids a timing-dependent flap back to the server value).
+// facts to the mounted composite observer BEFORE the server answers. The loan facts path is held,
+// so neither the save nor a refetch can deliver FACTS — reverting that setQueryData leaves the
+// observer on EMPTY → red.
 import { it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import { renderHook, act, waitFor } from '@testing-library/react-native';
 import { useAppContext } from '../context';
@@ -32,13 +31,19 @@ it('a saveLoanFacts propagates to a mounted Goal composite observer (read-your-w
   // Composite starts on the unset facts (equity unknowable).
   await waitFor(() => expect(result.current.goal.loanFacts).toEqual(EMPTY));
 
-  // The fake server stores the saved facts, so the follow-up invalidate-refetch (if it runs)
-  // reconciles to the same FACTS rather than flapping the observer back to EMPTY — the
-  // assertion below is on the optimistic setQueryData propagation.
-  await act(async () => { await result.current.ctx.saveLoanFacts(FACTS); });
-  expect(server.sent('PUT', '/loanfacts').map((request) => request.body)).toEqual([FACTS]);
+  // Hold the loan facts path: the save and any refetch wait, so only the optimistic write can
+  // show the saved facts.
+  const held = server.hold('/loanfacts');
+  let saved!: Promise<boolean>;
+  await act(async () => { saved = result.current.ctx.saveLoanFacts(FACTS); });
 
   // The mounted Goal composite sees the saved facts without a manual reload.
   await waitFor(() => expect(result.current.goal.loanFacts).toEqual(FACTS));
   expect(result.current.goal.loanFacts.homeValue).toBe(770000); // equity inputs now consistent
+
+  held.release();
+  await act(async () => { expect(await saved).toBe(true); });
+  expect(server.sent('PUT', '/loanfacts').map((request) => request.body)).toEqual([FACTS]);
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  expect(result.current.goal.loanFacts).toEqual(FACTS);
 });

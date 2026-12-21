@@ -25,18 +25,29 @@ function seedBlock(src: string): string {
 }
 
 /**
- * {category id -> the colorSlot the server seeds it with}, parsed out of the Python.
+ * {category id -> one field's raw value}, parsed out of the Python seed rows.
  * Throws rather than returning a partial map: a silently-empty result would make every
  * assertion built on it vacuous, which is the exact failure mode this file exists to stop.
  */
+function scanSeedRows(field: string, valuePattern: string): Record<string, string> {
+  const values: Record<string, string> = {};
+  const row = new RegExp(String.raw`^\s*"([a-z]+)":\s*\{[^}]*"${field}":\s*${valuePattern}`, 'gm');
+  for (const [, id, value] of seedBlock(SEED_SOURCE_TEXT).matchAll(row)) {
+    values[id] = value;
+  }
+  if (Object.keys(values).length === 0) {
+    throw new Error(`parsed 0 seed ${field} values from ${SEED_SOURCE} — the seed format changed`);
+  }
+  return values;
+}
+
+/** {category id -> the colorSlot the server seeds it with}. */
 export function readServerSeedSlots(): Record<string, number> {
-  const slots: Record<string, number> = {};
-  const row = /^\s*"([a-z]+)":\s*\{[^}]*"colorSlot":\s*(-?\d+)\s*\}/gm;
-  for (const [, id, slot] of seedBlock(SEED_SOURCE_TEXT).matchAll(row)) {
-    slots[id] = Number(slot);
-  }
-  if (Object.keys(slots).length === 0) {
-    throw new Error(`parsed 0 seed slots from ${SEED_SOURCE} — the seed format changed`);
-  }
-  return slots;
+  const slots = scanSeedRows('colorSlot', String.raw`(-?\d+)\s*\}`);
+  return Object.fromEntries(Object.entries(slots).map(([id, slot]) => [id, Number(slot)]));
+}
+
+/** {category id -> the icon key the server seeds it with}. */
+export function readServerSeedIcons(): Record<string, string> {
+  return scanSeedRows('icon', '"([^"]*)"');
 }

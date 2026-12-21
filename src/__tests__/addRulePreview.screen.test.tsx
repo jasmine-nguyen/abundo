@@ -274,6 +274,7 @@ it('[A6] add-rule confirm for a category missing on the server draws nothing and
   await mountConfirm('COLES', 'deleted-cat');
 
   expect(fns.previewFiling).not.toHaveBeenCalled();
-  expect(screen.queryByTestId('add-rule-confirm-file-all')).toBeNull();
-  expect(screen.queryByTestId('add-rule-confirm-apply')).toBeNull();
+  for (const testID of ['add-rule-confirm-file', 'add-rule-confirm-rule-only', 'add-rule-confirm-busy']) {
+    expect(screen.queryByTestId(testID)).toBeNull();
+  }
 });

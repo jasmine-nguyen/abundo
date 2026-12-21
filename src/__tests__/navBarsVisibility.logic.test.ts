@@ -14,9 +14,9 @@ describe('nextNavBarsState', () => {
   });
 
   it('always shows at/near the top, even mid downward gesture', () => {
-    // y within the top zone wins over a downward delta (prevY below it).
-    expect(nextNavBarsState('hidden', { y: TOP_ZONE, prevY: TOP_ZONE + 100 })).toBe('shown');
-    expect(nextNavBarsState('hidden', { y: 0, prevY: 40 })).toBe('shown');
+    // y within the top zone wins over a downward delta (y moved down from prevY).
+    expect(nextNavBarsState('hidden', { y: TOP_ZONE, prevY: 0 })).toBe('shown');
+    expect(nextNavBarsState('hidden', { y: 0, prevY: -40 })).toBe('shown');
   });
 
   it('ignores sub-threshold jitter (keeps the previous state)', () => {
