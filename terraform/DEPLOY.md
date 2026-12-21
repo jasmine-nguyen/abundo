@@ -96,30 +96,28 @@ backend block, not Variables (`TF_LOCK_TABLE` is intentionally not needed).
 ### 3. ⚠️ Store your deploy-time inputs as GitHub **Secrets** — DO THIS BEFORE PR2
 
 When you `terraform apply` on your Mac you pass some values as `TF_VAR_*` env
-vars. Several resources are **count-gated on those values** with no protection —
-so an apply that doesn't have them **deletes** the resource. CI must hold the same
-values or it will wipe your login on the first deploy.
+vars. The alert email subscription is **count-gated on its value**, so an apply
+that doesn't have it **deletes** the subscription. CI must hold the same value.
 
 | Secret | Drives | Empty in CI → |
 | --- | --- | --- |
-| `TF_VAR_google_client_id` | Google sign-in (`cognito.tf`) | **deletes your Google login** |
-| `TF_VAR_google_client_secret` | Google sign-in | broken Google login |
 | `TF_VAR_alert_email` | CloudWatch alert email (`monitoring.tf`) | **deletes the alert email subscription** — set only if you currently deploy with it |
-| `TF_VAR_apple_*` (×4) | Apple sign-in (`cognito.tf`) | today Apple is **off**, so nothing to delete — set these only if/when you turn Apple sign-in on |
 
-Set them as **repository** secrets (so BOTH the PR preview job and the deploy job
-can read them — environment-scoped secrets never reach a PR job):
+Set it as a **repository** secret (so BOTH the PR preview job and the deploy job
+can read it — environment-scoped secrets never reach a PR job):
 
 ```bash
-gh secret set TF_VAR_google_client_id     --repo jasmine-nguyen/abundo
-gh secret set TF_VAR_google_client_secret --repo jasmine-nguyen/abundo
 # only if you deploy with an alert email today:
-gh secret set TF_VAR_alert_email          --repo jasmine-nguyen/abundo
+gh secret set TF_VAR_alert_email --repo jasmine-nguyen/abundo
 ```
 
 **Your AWS parameter-store secrets are NOT in this list.** The BankSync /
 Anthropic / Expo / Up values in SSM are no longer managed by Terraform (ABU-93),
 so CI never touches them. Set them by hand in the console or CLI.
+
+**Nor are the Google / Apple sign-in secrets (ABU-95).** They live only in Cognito:
+Terraform no longer manages the sign-in providers, so set or change them by hand in
+the Cognito console (User pool → Sign-in). See "Sign-in secrets out of state" below.
 
 > If you're unsure which `TF_VAR_*` you actually set, run
 > `env | grep TF_VAR_` on your Mac in the shell you deploy from.
@@ -207,8 +205,8 @@ aws s3 ls "s3://$(cd bootstrap && terraform output -raw state_bucket_name)/abund
 which changes their triggers; they rebuild byte-identical bundles, so it's benign.
 What must be true: **zero destroys**, and **zero changes to real AWS resources**
 (`aws_lambda_function.*`, `aws_cognito_*`, `aws_sns_*`, …). A destroy — especially of
-`aws_cognito_identity_provider.google` or `aws_sns_topic_subscription.alerts_email` —
-means a `TF_VAR_*` from step 3 is missing locally; stop and fix it.
+`aws_sns_topic_subscription.alerts_email` — means a `TF_VAR_*` from step 3 is missing
+locally; stop and fix it.
 
 Then push the branch.
 
@@ -220,9 +218,8 @@ secrets; the **preview plan comment** the workflow posts after your migrate +
 push is the one that used CI's:
 
 - Expected: the three `null_resource.prepare_*` replaced (benign, as above), and
-  **zero destroys** of `aws_cognito_identity_provider.google` /
-  `aws_sns_topic_subscription.alerts_email`, and no real-resource changes you didn't
-  intend.
+  **zero destroys** of `aws_sns_topic_subscription.alerts_email`, and no
+  real-resource changes you didn't intend.
 - If a repository secret from step 3 is missing, that resource plans a destroy — and
   because it carries `prevent_destroy`, the **plan step goes red** (a hard check
   failure), not just a line in the comment. Fix the secret, push again.
@@ -254,7 +251,8 @@ You never run `terraform apply` from your Mac again — you press the button ins
 ## Security note (accepted for a single-user private repo)
 
 A preview (`plan`) on a PR **from this repo** runs with the real `TF_VAR_*` secrets
-so the preview is accurate. That's bounded: it needs repo write access, the plan role
+so the preview is accurate. Since ABU-95 that's only the alert email: the preview gets
+no sign-in secrets and its login can't read them from Cognito. That's bounded: it needs repo write access, the plan role
 is read-only, and the secrets are `sensitive` so they're masked in plan output/logs.
 PRs from **forks** are skipped entirely (they get no token or secrets). Accepted for a
 one-owner private repo; revisit if collaborators are ever added.
@@ -275,6 +273,38 @@ Terraform (`removed` blocks), so their values stop landing in state. Roll out in
 
 Doing step 2 first breaks PR previews until step 1 runs (the plan would try to read the
 SSM values and get denied).
+
+### Sign-in secrets out of state (ABU-95) — rollout order
+
+AWS returns the Google client secret every time Terraform reads the Google sign-in
+provider, so Terraform no longer manages the Google or Apple providers (`removed`
+blocks in `cognito.tf`). They're managed by hand in the Cognito console (User pool →
+Sign-in). When editing Google there, keep the attribute mapping for both `email` and
+`email_verified`, or the Pre-Sign-Up check rejects your login. Apple is off; to turn it
+on, create it in the console with an `email_verified` mapping and add
+`"SignInWithApple"` to the app client's `supported_identity_providers` in `cognito.tf`.
+
+Roll out in this order:
+
+1. Read the PR preview. The Google provider shows as "will no longer be managed", with
+   **0 to destroy** and no change to `aws_cognito_user_pool_client.app`.
+2. Merge, then **Run workflow** (apply).
+3. On your Mac: `cd terraform/bootstrap && terraform apply`. Expect one in-place update
+   to `plan_deny_data_reads`.
+4. Sign in with Google on the app.
+5. Delete the old repo secrets:
+   ```bash
+   for name in google_client_id google_client_secret apple_services_id apple_team_id apple_key_id apple_private_key; do
+     gh secret delete "TF_VAR_$name" --repo jasmine-nguyen/abundo
+   done
+   ```
+6. Rotate the Google secret (old state versions keep the current one for up to 90 days):
+   in the Google Cloud console, make a new client secret for the OAuth client; paste it
+   into Cognito → Sign-in → Google → client secret; delete the old secret in Google;
+   then sign in with Google again.
+
+Doing step 3 before step 2 breaks PR previews until step 2 runs (the plan would try to
+read the Google provider and get denied).
 
 ### Main-only deploy login (ABU-96) — rollout order
 

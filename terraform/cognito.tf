@@ -1,7 +1,8 @@
 # Cognito single-user login (WHIT-97) — card 1 of the auth epic.
 #
 # This adds the identity infrastructure only: a user pool, a public PKCE app
-# client, a Hosted UI domain, and (optionally) Google/Apple federated IdPs. The
+# client and a Hosted UI domain. The Google sign-in provider is set up by hand
+# in the Cognito console (ABU-95, see below). The
 # API Gateway JWT authorizer that consumes this pool lives in apigateway.tf and
 # now guards every app route (cutover done in WHIT-162; the legacy shared-secret
 # authorizer was removed in WHIT-173).
@@ -9,9 +10,7 @@
 # SINGLE-USER GATE — IMPORTANT: `allow_admin_create_user_only` below only blocks
 # self-service username/password signup. Federated login (Google/Apple) still
 # auto-provisions a Cognito user for ANY account that completes the Hosted UI
-# flow. That is harmless while no route uses the JWT authorizer, but WHIT-162
-# MUST NOT cut routes over to JWT until a Pre-Sign-Up allowlist Lambda rejects
-# non-allowlisted emails. Tracked as a hard blocker on WHIT-162.
+# flow. The Pre-Sign-Up allowlist Lambda (WHIT-162) rejects non-allowlisted emails.
 
 locals {
   # Single source of truth for the pool's OIDC issuer. The JWT authorizer
@@ -52,92 +51,29 @@ resource "aws_cognito_user_pool" "pool" {
 }
 
 # --- Federated identity providers -------------------------------------------
-# Both are count-gated on their credential variable: with the default empty
-# value the IdP is skipped entirely, so `terraform apply` succeeds before you
-# have the external credentials. Supply them via TF_VAR_* env vars (NOT a
-# committed *.tfvars — see terraform/.gitignore) and re-apply to light them up.
+# ABU-95: Google sign-in is managed by hand in the Cognito console (User pool →
+# Sign-in → Google), not by Terraform. AWS returns the Google client_secret every
+# time Terraform reads the provider, so managing it here put the secret in state.
+# The removed blocks make Terraform forget the providers without deleting them.
+#
+# When editing Google in the console, keep the attribute mapping for both `email`
+# and `email_verified`: the Pre-Sign-Up verified-email gate
+# (lambda_presignup/handler.py) rejects the login without it.
+#
+# Apple is off. To turn it on, create it in the console with an `email_verified`
+# mapping and add "SignInWithApple" to the app client's provider list below.
 
-resource "aws_cognito_identity_provider" "google" {
-  count         = var.google_client_id != "" ? 1 : 0
-  user_pool_id  = aws_cognito_user_pool.pool.id
-  provider_name = "Google"
-  provider_type = "Google"
-
-  provider_details = {
-    client_id        = var.google_client_id
-    client_secret    = var.google_client_secret
-    authorize_scopes = "openid email profile"
-  }
-
-  # email_verified is mapped (WHIT-173) so the Pre-Sign-Up trigger can require a
-  # verified email for federated sign-ups. Google asserts it (boolean true) on its
-  # OIDC claims. Without this mapping the attribute is absent at Pre-Sign-Up and the
-  # verified-email gate would reject the real user — so this line and the handler
-  # check must land together.
-  attribute_mapping = {
-    email          = "email"
-    email_verified = "email_verified"
-  }
-
-  # The count-gate keys off google_client_id alone; Google also needs the
-  # secret. Fail at plan with a clear message instead of an opaque AWS 400
-  # mid-apply if only the id was supplied.
+removed {
+  from = aws_cognito_identity_provider.google
   lifecycle {
-    # Refuse to destroy the login if google_client_id ever arrives empty (e.g. a
-    # deploy — CI or local — without TF_VAR_google_client_id): count would drop to
-    # 0 and Terraform would delete this IdP, locking out the only sign-in. This
-    # turns that into a loud apply error instead of silent data loss. To
-    # intentionally remove Google sign-in, delete this line first.
-    prevent_destroy = true
-
-    precondition {
-      condition     = var.google_client_secret != ""
-      error_message = "google_client_id is set but google_client_secret is empty — Google sign-in needs both."
-    }
-    ignore_changes = [
-      provider_details["attributes_url"],
-      provider_details["attributes_url_add_attributes"],
-      provider_details["authorize_url"],
-      provider_details["oidc_issuer"],
-      provider_details["token_request_method"],
-      provider_details["token_url"],
-      attribute_mapping["username"],
-    ]
+    destroy = false
   }
 }
-resource "aws_cognito_identity_provider" "apple" {
-  count         = var.apple_services_id != "" ? 1 : 0
-  user_pool_id  = aws_cognito_user_pool.pool.id
-  provider_name = "SignInWithApple"
-  provider_type = "SignInWithApple"
 
-  provider_details = {
-    client_id        = var.apple_services_id
-    team_id          = var.apple_team_id
-    key_id           = var.apple_key_id
-    private_key      = var.apple_private_key
-    authorize_scopes = "email name"
-  }
-
-  # NOTE (WHIT-173): Apple is NOT configured today (count-gated on apple_services_id,
-  # which is empty), so email_verified is deliberately NOT mapped here — the scope was
-  # Google-only. If Apple sign-in is ever turned on, add `email_verified =
-  # "email_verified"` below, or the Pre-Sign-Up verified-email gate
-  # (lambda_presignup/handler.py) will reject every Apple login (the attribute would be
-  # absent). Verify Apple's value arrives as the string "true" — the handler check is
-  # already tolerant of both "true" and boolean True.
-  attribute_mapping = {
-    email = "email"
-  }
-
-  # The count-gate keys off apple_services_id alone; Apple also needs team_id,
-  # key_id and the .p8 private key. Fail at plan with a clear message instead of
-  # an opaque AWS 400 mid-apply if the set is incomplete.
+removed {
+  from = aws_cognito_identity_provider.apple
   lifecycle {
-    precondition {
-      condition     = var.apple_team_id != "" && var.apple_key_id != "" && var.apple_private_key != ""
-      error_message = "apple_services_id is set but apple_team_id, apple_key_id or apple_private_key is empty — Apple sign-in needs all four."
-    }
+    destroy = false
   }
 }
 
@@ -169,21 +105,9 @@ resource "aws_cognito_user_pool_client" "app" {
   callback_urls = var.auth_callback_urls
   logout_urls   = var.auth_logout_urls
 
-  # Only advertise IdPs that were actually created (COGNITO always; Google/Apple
-  # only when their credentials were supplied). Keeps the client valid whether
-  # or not the federated IdPs exist yet.
-  supported_identity_providers = concat(
-    ["COGNITO"],
-    var.google_client_id != "" ? ["Google"] : [],
-    var.apple_services_id != "" ? ["SignInWithApple"] : [],
-  )
-
-  # The client lists Google/Apple in supported_identity_providers, so it must be
-  # created after those IdPs exist. depends_on on a count=0 resource is a no-op.
-  depends_on = [
-    aws_cognito_identity_provider.google,
-    aws_cognito_identity_provider.apple,
-  ]
+  # Google is created by hand in the console (ABU-95). Dropping it here removes
+  # the Google sign-in button's backend.
+  supported_identity_providers = ["COGNITO", "Google"]
 }
 
 # --- Hosted UI domain --------------------------------------------------------
