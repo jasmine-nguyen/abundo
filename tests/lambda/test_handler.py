@@ -497,6 +497,30 @@ def test_a_validly_signed_delivery_logs_no_rejection(lam, monkeypatch, caplog):
     assert _SECRET_UNAVAILABLE not in caplog.text
 
 
+def test_banksync_retry_after_a_failed_secret_read_is_processed(lam, monkeypatch):
+    # [A1] The 500 only helps if BankSync's retry can succeed: a failed SSM read must not stick
+    # in the warm container, so the retry re-reads SSM and stores the delivery.
+    handler = _use_real_verifier(lam, monkeypatch)
+    lam.api_key._cache.pop(handler.BANKSYNC_WEBHOOK_SECRET_PATH)
+    repo = _real_repo(lam)
+    monkeypatch.setattr(handler, "TransactionRepository", lambda: repo)
+    monkeypatch.setattr(handler, "process_transaction", lambda payload, repo: None)
+    ssm_reads = iter([ValueError("Error fetching parameter: AccessDenied"), _SECRET])
+
+    def get_param(path):
+        result = next(ssm_reads)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(lam.api_key, "get_param", get_param)
+    event = _signed_event(_DELIVERY_BODY, base64_body=False, mixed_case_headers=False)
+
+    assert handler.lambda_handler(event, None)["statusCode"] == 500
+    assert handler.lambda_handler(event, None) == {"statusCode": 200, "body": "ok"}
+    assert repo.has_event("evt_1") is True
+
+
 # --- data-loss regressions (see Board bug card) -----------------------------
 
 
