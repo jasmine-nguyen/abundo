@@ -1,6 +1,6 @@
 // WHIT-9: the "days until next payday" clock. Runs under TZ=Australia/Melbourne
 // (see the test script) so the daylight-saving-immunity is genuinely exercised.
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect, jest } from '@jest/globals';
 import { cycleClock, cycleClockView, cycleName, cycleRange, dayOfCycle, nextPayday } from '../payCycle';
 import { isoToUtcDayMs, dateToUtcDayMs, utcDayMsToISO, MS_PER_DAY } from '../dateutil';
 
@@ -101,9 +101,13 @@ describe('cycleClockView', () => {
   });
 
   it('falls back to the client cycleClock when days_left is absent (older server / cold cache)', () => {
-    // No days_left → same result the raw cycleClock gives for "today". cycleLen always = length.
-    const payCycle = { length: 14, last_pay_date: '2026-06-06' };
-    expect(cycleClockView(payCycle)).toEqual({ cycleLen: 14, daysLeft: cycleClock(payCycle).daysLeft });
+    // No days_left → the client clock for today (10 Jun, so 10 days to the 20 Jun payday).
+    jest.useFakeTimers({ now: new Date(2026, 5, 10, 12) });
+    try {
+      expect(cycleClockView({ length: 14, last_pay_date: '2026-06-06' })).toEqual({ cycleLen: 14, daysLeft: 10 });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('prefers the server cycle_days for the cycle length (ABU-44)', () => {

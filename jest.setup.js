@@ -121,3 +121,7 @@ jest.mock('./src/hooks/useWideLayout', () =>
 // Silence the act(...) / animation warnings that RN emits in the test renderer and
 // add nothing to signal.
 jest.spyOn(console, 'warn').mockImplementation(() => {});
+// Re-install per test: a suite's restoreAllMocks must not turn warnings back on for later tests.
+beforeEach(() => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+});

@@ -192,13 +192,15 @@ describe('Goals celebrations that stick (WHIT-747 / WHIT-811)', () => {
     seedHub([HOLIDAY, BIKE], { 'up-spending': 4000, 'up-bike': 400 });
     await renderWithQueries(<Goals />);
 
+    jest.useFakeTimers(); // so the banner's 2.4s timer runs on a clock the test moves
     seedHub([HOLIDAY, BIKE], { 'up-spending': 6000, 'up-bike': 1000 });
     await refresh();
 
-    expect(await screen.findByTestId('checkpoint-celebration-label')).toHaveTextContent(/^Holiday · /);
+    expect(screen.getByTestId('checkpoint-celebration-label')).toHaveTextContent(/^Holiday · /);
     // The banner stays 2.4s, then the queued one shows.
-    expect(await screen.findByText(/Bike · goal reached/)).toBeTruthy();
-  }, 10000);
+    await act(() => { jest.advanceTimersByTime(2400); });
+    expect(screen.getByText(/Bike · goal reached/)).toBeTruthy();
+  });
 
   it('an old count-style saved copy switches over silently (all currently reached counts as seen)', async () => {
     await savedFromEarlierLaunch({ g1: 1 });

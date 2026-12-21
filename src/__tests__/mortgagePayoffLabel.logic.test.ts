@@ -107,25 +107,21 @@ describe('goalView.paidPctLabel — WHIT-391 dollar-floor edges', () => {
   });
 
   // THE question Jasmine asked: is there ANY balance where the block is shown (paidDownReady) yet the
-  // rendered headline still reads 0? Dense sweep across the whole floored band AND several loan sizes,
-  // at 25c granularity through the danger zone. paidDownReady === (label >= 1) must hold everywhere.
+  // rendered headline still reads 0? Sweep the band on several loan sizes: $1 steps in bulk, 25c steps
+  // within $5 of each edge (the 50c floor seam and the 0.5% natural-1 seam). paidDownReady === (label >= 1).
   it('[F6] exhaustive: across every loan size + a dense band sweep, paidDownReady ⇔ paidPctLabel ≥ 1', () => {
     const originals = [200000, 500000, 750000, 1000000];
     let readyRows = 0;
     for (const original of originals) {
-      // fine sweep through the sub-1% danger zone, plus a few larger paydowns
-      for (let paidOff = 0; paidOff <= original * 0.02; paidOff += 0.25) {
+      const paidOffs: number[] = [];
+      for (let paidOff = 0; paidOff <= original * 0.02; paidOff += 1) paidOffs.push(paidOff);
+      for (const edge of [0.5, original * 0.005]) {
+        for (let paidOff = Math.max(0, edge - 5); paidOff <= edge + 5; paidOff += 0.25) paidOffs.push(paidOff);
+      }
+      for (const paidOff of paidOffs) {
         const v = at(original - paidOff, original);
-        if (v.paidDownReady) {
-          readyRows += 1;
-          expect(v.paidPctLabel).toBeGreaterThanOrEqual(1);   // never a "$X paid / 0% gone"
-        } else {
-          // not ready → nothing renders; the label may be 0, but must never be a fabricated ≥1 alone
-          if (v.paidPctLabel >= 1) {
-            // only acceptable when the raw pct itself already rounds to ≥1 (never via the dollar floor)
-            expect(Math.round(v.paidPct)).toBeGreaterThanOrEqual(1);
-          }
-        }
+        expect(v.paidDownReady).toBe(v.paidPctLabel >= 1);   // never a "$X paid / 0% gone"
+        if (v.paidDownReady) readyRows += 1;
       }
     }
     expect(readyRows).toBeGreaterThan(100);   // the sweep actually exercised the ready branch

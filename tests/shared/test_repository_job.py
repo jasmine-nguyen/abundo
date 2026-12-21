@@ -7,16 +7,19 @@ attribute is a NUMERIC epoch, not an isoformat string (a string would never expi
 """
 
 
-def test_expires_at_is_a_numeric_epoch_not_an_iso_string(job_repo):
+def test_expires_at_is_a_numeric_epoch_not_an_iso_string(job_repo, monkeypatch):
     # FAIL-ON-REVERT for the TTL: DynamoDB only expires a NUMERIC epoch-seconds attribute. If
     # expires_at were written as an isoformat string (like created_at/updated_at), the row would
-    # never expire and finished jobs would accumulate forever. Assert it is an int far in the
-    # future (about a day out), not a string.
-    from repository_job import JOB_TTL_SECONDS
-    import time
+    # never expire and finished jobs would accumulate forever. Assert it is the int epoch SECONDS
+    # (not milliseconds) of the TTL after a frozen now.
+    from datetime import datetime, timezone
+    import repository_job
+    from _frozen_clock import frozen_datetime
+    now = datetime(2026, 6, 29, 12, 0, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(repository_job, "datetime", frozen_datetime(now))
     item = job_repo.create_job("job1")
     assert isinstance(item["expires_at"], int)
-    assert item["expires_at"] >= int(time.time()) + JOB_TTL_SECONDS - 5
+    assert item["expires_at"] == 1782734400 + repository_job.JOB_TTL_SECONDS
 
 
 def test_get_job_returns_the_row_and_none_for_a_miss(job_repo):

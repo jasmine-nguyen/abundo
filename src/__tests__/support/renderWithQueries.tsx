@@ -4,7 +4,7 @@
 // (Not a *.test file, so the jest testMatch never runs it as a suite.)
 import React from 'react';
 import { beforeEach, afterEach, expect, jest } from '@jest/globals';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, waitFor } from '@testing-library/react-native';
 import { queryClient } from '../../queryClient';
 
@@ -52,8 +52,8 @@ export async function refreshInAct(refresh: () => unknown) {
 }
 
 /** Wait until no query is fetching, then flush the redraw their results queued. */
-export async function settle() {
-  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+export async function settle(client: QueryClient = queryClient) {
+  await waitFor(() => expect(client.isFetching()).toBe(0));
   await refreshInAct(() => undefined);
 }
 

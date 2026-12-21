@@ -3,7 +3,7 @@
 // record via saveGoal (a whole-record PUT upsert) with the new balance + as-of. Rendered via
 // <Overlays /> with the store's `sheet` set to goalbalance (same style as PayCycleSheet's test).
 // The goals come from the fake server via support/openOverlays (WHIT-671).
-import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import { screen, fireEvent, act, waitFor } from '@testing-library/react-native';
 import type { AppContext } from '../context';
 import type { GoalRecord } from '../api';
@@ -19,9 +19,11 @@ import { useTestQueryClient } from './support/renderWithQueries';
 import { openOverlays, overlaysTree } from './support/openOverlays';
 import { renderedPickerProps } from './support/mockDatePicker';
 import { startTaps } from './support/tap';
+import { pinToday } from './support/clock';
 
 const server = installFakeServer();
 useTestQueryClient();
+afterEach(() => { jest.useRealTimers(); });
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -143,8 +145,9 @@ it('picking a date backdates manual_as_of to the chosen ISO date', async () => {
 
 // [A2] An as-of date is never in the future: the sheet must cap the shared picker at today.
 it('caps the as-of picker at today', async () => {
+  pinToday(new Date(2026, 8, 18, 12));
   await openSheet();
-  expect((renderedPickerProps().maximumDate as Date).toDateString()).toBe(new Date().toDateString());
+  expect((renderedPickerProps().maximumDate as Date).toDateString()).toBe('Fri Sep 18 2026');
 });
 
 // ===== WHIT-235 adversarial gaps (folded from goalBalanceSheetGaps) — the per-goal re-seed on

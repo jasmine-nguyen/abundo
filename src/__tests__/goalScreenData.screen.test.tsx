@@ -9,6 +9,7 @@ import React from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react-native';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { makeClient, wrapper } from './support/queryClient';
+import { settle } from './support/renderWithQueries';
 import { installFakeServer } from './support/fakeServer';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
@@ -86,12 +87,15 @@ it('WHIT-121: a cached EMPTY repayment survives a failed refetch — no false er
   server.seed('/homeloan', HOME_LOAN_2);
   server.once('GET', '/repayment', { body: EMPTY });
   server.fail('/repayment', 500);
-  const { result } = await renderHook(() => useGoalScreenData(), { wrapper: wrapper(makeClient()) });
+  const client = makeClient();
+  const { result } = await renderHook(() => useGoalScreenData(), { wrapper: wrapper(client) });
   await waitFor(() => expect(result.current.homeLoan.balance).toBe(596642.43));
   expect(result.current.repaymentError).toBe(false); // first load: an empty SUCCESS, not an error
 
   await act(async () => { result.current.refetch(); });
   await waitFor(() => expect(result.current.homeLoan.balance).toBe(480000)); // round 2 applied
+  await waitFor(() => expect(server.sent('GET', '/repayment')).toHaveLength(2));
+  await settle(client); // the repayment refetch has failed, not just been sent
   // The repayment refetch FAILED, but its cached empty value is retained → firstLoadError
   // stays false, so the card renders the honest empty state rather than a false error.
   expect(result.current.repaymentError).toBe(false);

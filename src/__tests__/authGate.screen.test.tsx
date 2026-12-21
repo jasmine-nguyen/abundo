@@ -604,8 +604,6 @@ describe('WHIT-265 auth gate — dynamic transitions', () => {
     });
   });
   afterEach(() => {
-    // Restore ONLY this suite's spy — restoreAllMocks would also undo jest.setup.js's
-    // global console silencer for the rest of the file.
     appStateSpy.mockRestore();
   });
 

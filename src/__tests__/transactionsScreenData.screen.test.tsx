@@ -11,7 +11,8 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import React from 'react';
 import { render, renderHook, screen, fireEvent, act, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { makeClient, wrapper, pause } from './support/queryClient';
+import { makeClient, wrapper } from './support/queryClient';
+import { settle } from './support/renderWithQueries';
 import type { Transaction } from '../types';
 import { installFakeServer, seedFeedPage } from './support/fakeServer';
 
@@ -321,9 +322,10 @@ describe('the Transactions list on the real query layer (WHIT-190a)', () => {
 
   it('a sustained feed failure sends a bounded number of requests, and Retry recovers (WHIT-668)', async () => {
     server.fail(FEED, 503);
-    await renderTransactions(makeClient());
+    const client = makeClient();
+    await renderTransactions(client);
     expect(await screen.findByTestId('transactions-error')).toBeTruthy();
-    await pause(200);
+    await settle(client);
     expect(feedReads()).toHaveLength(1);
 
     server.once('GET', FEED, { body: { transactions: TXNS, nextCursor: null } }); // ahead of the failure

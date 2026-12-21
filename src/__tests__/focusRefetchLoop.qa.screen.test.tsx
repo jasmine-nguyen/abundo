@@ -7,7 +7,8 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import React, { useEffect } from 'react';
 import { render, renderHook, act, waitFor } from '@testing-library/react-native';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { makeClient, wrapper, pause } from './support/queryClient';
+import { makeClient, wrapper } from './support/queryClient';
+import { settle } from './support/renderWithQueries';
 import { installFakeServer } from './support/fakeServer';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
@@ -58,9 +59,10 @@ beforeEach(() => {
 describe('a lasting failure on every focus-wired composite sends a bounded number of requests', () => {
   it.each(COMPOSITES)('%s: each read is asked for once, then it stops (WHIT-668) [A1]', async (_name, useData) => {
     READ_PATHS.forEach((path) => server.fail(path, 503));
-    await render(React.createElement(QueryClientProvider, { client: makeClient() }, React.createElement(FocusedScreen, { useData })));
+    const client = makeClient();
+    await render(React.createElement(QueryClientProvider, { client }, React.createElement(FocusedScreen, { useData })));
     await waitFor(() => expect(latestIsError).toBe(true));
-    await pause(200);
+    await settle(client);
     const paths = reads().map((r) => r.path.split('?')[0]);
     expect(paths.length).toBeGreaterThan(0);
     expect(paths).toEqual([...new Set(paths)]); // no read was re-asked on a redraw
@@ -69,12 +71,13 @@ describe('a lasting failure on every focus-wired composite sends a bounded numbe
 
 describe('a refetchStale captured early still reads the latest query state', () => {
   it('composite: a first-render refetchStale skips reads that have since loaded fresh [A4]', async () => {
-    const { result } = await renderHook(() => useBudgetsScreenData(), { wrapper: wrapper(makeClient({ staleTime: Infinity })) });
+    const client = makeClient({ staleTime: Infinity });
+    const { result } = await renderHook(() => useBudgetsScreenData(), { wrapper: wrapper(client) });
     const early = result.current.refetchStale; // captured while every read was still pending (stale)
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     const before = reads().length;
     await act(async () => { early(); });
-    await pause(20);
+    await settle(client);
     expect(reads()).toHaveLength(before);
   });
 
@@ -106,12 +109,13 @@ describe('a refetchStale captured early still reads the latest query state', () 
 describe('after a lasting failure, a real focus / Retry still asks again', () => {
   it('a focus (refetchStale) re-asks the errored read exactly once [A8]', async () => {
     server.fail('/breakdown', 503);
-    const { result } = await renderHook(() => useInsightsScreenData(0), { wrapper: wrapper(makeClient()) });
+    const client = makeClient();
+    const { result } = await renderHook(() => useInsightsScreenData(0), { wrapper: wrapper(client) });
     await waitFor(() => expect(result.current.isError).toBe(true));
-    await pause(100);
+    await settle(client);
     expect(server.sentUnder('GET', '/breakdown')).toHaveLength(1);
     await act(async () => { result.current.refetchStale(); });
-    await pause(100);
+    await settle(client);
     expect(server.sentUnder('GET', '/breakdown')).toHaveLength(2);
     expect(server.sent('GET', '/categories')).toHaveLength(1); // fresh reads stay untouched
   });

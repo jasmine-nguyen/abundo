@@ -151,7 +151,7 @@ describe('WHIT-714 top card totals', () => {
     const heldBudgets = server.hold('/budgets');
     await renderBudgets();
     await waitFor(() => expect(server.sent('GET', '/categories')).toHaveLength(1));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await refreshInAct(() => undefined); // let the categories reply redraw
     expect(screen.getByTestId('budgets-loading')).toBeTruthy();
     expect(screen.queryByText(/days? left/)).toBeNull();
     heldPayCycle.release();

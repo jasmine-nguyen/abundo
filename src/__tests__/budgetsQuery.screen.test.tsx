@@ -5,7 +5,8 @@
 // real QueryClientProvider so the actual query behaviour runs.
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import { screen, fireEvent, act, waitFor, renderHook, within } from '@testing-library/react-native';
-import { makeClient, wrapper, pause } from './support/queryClient';
+import { makeClient, wrapper } from './support/queryClient';
+import { settle } from './support/renderWithQueries';
 import { BUDGETS, seedBudgets, renderBudgets, renderLoadedBudgets, heroTotals } from './support/budgetsScreen';
 import { routerSpies, resetRouter } from './support/routerMock';
 import { installFakeServer } from './support/fakeServer';
@@ -37,6 +38,7 @@ beforeEach(() => {
   seedBudgets(server);
   resetRouter();
 });
+afterEach(() => { jest.useRealTimers(); });
 
 it('renders budget rows from the queries, fetched in parallel with the pay cycle', async () => {
   await renderLoadedBudgets();
@@ -73,9 +75,10 @@ it('a sustained failure shows the inline error, and Retry recovers', async () =>
 
 it('a sustained failure sends a bounded number of requests (WHIT-668)', async () => {
   server.fail('/budgets', 503);
-  await renderBudgets(makeClient());
+  const client = makeClient();
+  await renderBudgets(client);
   expect(await screen.findByTestId('budgets-error')).toBeTruthy();
-  await pause(200);
+  await settle(client);
   expect(budgetReads()).toHaveLength(1);
 });
 
@@ -105,15 +108,11 @@ it('the header "+" button navigates to the picker (WHIT-711)', async () => {
 // polling works) so the ambient `new Date()` inside nextPayday is deterministic.
 it('through the hook: a known last_pay_date renders a known "Next payday …"', async () => {
   pinToday(new Date('2026-09-18T10:00:00+10:00')); // 18 Sep 2026, Melbourne local day
-  try {
-    // last_pay_date 3 Sep, 14-day cycle, today 18 Sep → cycle started 17 Sep → next payday 1 Oct.
-    // Also proves the no-leading-zero format ("1 Oct") survives a real render.
-    server.seed('/paycycle', { length: 14, last_pay_date: '2026-09-03' });
-    await renderBudgets();
-    await waitFor(() => expect(heroTotals().payday).toBe('1 Oct'));
-  } finally {
-    jest.useRealTimers();
-  }
+  // last_pay_date 3 Sep, 14-day cycle, today 18 Sep → cycle started 17 Sep → next payday 1 Oct.
+  // Also proves the no-leading-zero format ("1 Oct") survives a real render.
+  server.seed('/paycycle', { length: 14, last_pay_date: '2026-09-03' });
+  await renderBudgets();
+  await waitFor(() => expect(heroTotals().payday).toBe('1 Oct'));
 });
 
 it('categories read fails → inline error (rows cannot render without their category)', async () => {
@@ -138,7 +137,6 @@ it('WHIT-713: a failed focus refresh over showing budgets shows the quiet stale 
   await waitFor(() => expect(budgetReads()).toHaveLength(2));
   await waitFor(() => expect(within(screen.getByTestId('screen-header')).getByTestId('budgets-stale')).toHaveTextContent("Couldn't refresh · showing 9:40am"));
   expect(screen.getByText('Cafes & Coffee')).toBeTruthy();
-  jest.useRealTimers();
 });
 
 it('authed→locked keeps cached rows and fires no new fetch (no doomed 401 retry)', async () => {

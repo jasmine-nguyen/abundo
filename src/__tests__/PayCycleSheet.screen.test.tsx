@@ -4,7 +4,7 @@
 // (event, date) extraction that fixed the picker crash. Seeded from the QA
 // "Automatable (UI)" pay-cycle scenarios. Runs on iOS (RN preset default), which
 // renders the inline compact picker.
-import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import { screen, fireEvent, act, waitFor } from '@testing-library/react-native';
 import type { AppContext } from '../context';
 import { C } from '../theme';
@@ -22,9 +22,11 @@ import { payCycleKey } from '../queryKeys';
 import { openOverlays } from './support/openOverlays';
 import { renderedPickerProps } from './support/mockDatePicker';
 import { startTaps } from './support/tap';
+import { pinToday } from './support/clock';
 
 const server = installFakeServer();
 useTestQueryClient();
+afterEach(() => { jest.useRealTimers(); });
 
 const fns = {
   setPayCycleLength: jest.fn(),
@@ -77,8 +79,9 @@ it('picking a date calls setPayday with the ISO date (via the onChange event,dat
 
 // [A1] A payday is never in the future: the sheet must cap the shared picker at today.
 it('caps the payday picker at today', async () => {
+  pinToday(new Date(2026, 8, 18, 12));
   await openPayCycle(14);
-  expect((renderedPickerProps().maximumDate as Date).toDateString()).toBe(new Date().toDateString());
+  expect((renderedPickerProps().maximumDate as Date).toDateString()).toBe('Fri Sep 18 2026');
 });
 
 // ABU-47: before the first read resolves the sheet must not draw the default cycle as if it
