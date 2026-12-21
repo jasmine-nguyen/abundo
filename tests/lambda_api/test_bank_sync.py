@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from _api_event import api_event
-from _balance_fakes import balance_repo
+from _balance_fakes import balance_repo, stored_marker
 from _http_fakes import FakeResponse, http_error
 
 SYNC_EVENT = api_event("POST", "/transactions/sync")
@@ -283,5 +283,5 @@ def test_the_bank_sync_cooldown_is_separate_from_the_balance_refresh_throttle(ha
     resp = _pull(handler, monkeypatch, clock, urlopen, make_repo=lambda: repo)
 
     assert json.loads(resp["body"]) == {"status": "done"}
-    assert repo.get_last_refresh_at() == int(clock.start) - 1
-    assert repo.get_last_bank_sync_at() == int(clock.start)
+    assert stored_marker(repo) == int(clock.start) - 1
+    assert stored_marker(repo, "BANKSYNC") == int(clock.start)

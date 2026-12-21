@@ -163,12 +163,18 @@ def _milestone_repo(shared):
     return _repo(shared)
 
 
-def test_milestone_marks_accumulate_and_are_idempotent(shared):
+@pytest.mark.parametrize("claim, read", [
+    ("claim_milestones_fired", "fired_milestones"),
+    ("claim_goal_checkpoints_fired", "fired_goal_checkpoints"),
+])
+def test_a_marker_claim_lands_only_when_none_of_its_markers_is_held(shared, claim, read):
+    # ABU-89: all-or-nothing, so two senders on one crossing can't both own the push.
     r = _milestone_repo(shared)
-    r.mark_milestone_fired("0")
-    r.mark_milestone_fired("1")
-    r.mark_milestone_fired("0")  # re-mark harmless
-    assert r.fired_milestones() == {"0", "1"}
+    claim, read = getattr(r, claim), getattr(r, read)
+    assert claim({"a", "b"}) is True
+    assert claim({"c"}) is True
+    assert claim({"b", "d"}) is False   # overlaps a held marker → refused, adds nothing
+    assert read() == {"a", "b", "c"}
 
 
 def test_milestone_mark_writes_no_ttl(shared):
@@ -177,7 +183,7 @@ def test_milestone_mark_writes_no_ttl(shared):
     # shared-tenant default keeps the historical sk="FIRED" so WHIT-369 doesn't orphan existing
     # markers (which would re-fire on a non-monotonic balance).
     r = _milestone_repo(shared)
-    r.mark_milestone_fired("0")
+    r.claim_milestones_fired({"0"})
     _assert_no_ttl_written(r._table)
     stored = r._table.store[("NOTIFY#MILESTONE", "FIRED")]
     assert "expires_at" not in stored
@@ -188,7 +194,7 @@ def test_milestone_fired_state_is_scoped_by_owner(shared):
     # to the shared default, and lands under sk=<scope>. Today only the shared tenant is used;
     # this proves the seam is a per-owner key, so multi-user is a one-line poller change.
     r = _milestone_repo(shared)
-    r.mark_milestone_fired("id:m1:bal:480000.00", scope="user-1")
+    r.claim_milestones_fired({"id:m1:bal:480000.00"}, scope="user-1")
     assert r.fired_milestones(scope="user-1") == {"id:m1:bal:480000.00"}
     assert r.fired_milestones(scope="user-2") == set()
     assert r.fired_milestones() == set()  # shared default untouched
@@ -199,9 +205,9 @@ def test_milestone_fired_state_is_scoped_by_owner(shared):
 
 def test_remove_milestone_markers_drops_given_keys(shared):
     r = _milestone_repo(shared)
-    r.mark_milestone_fired("bal:300000.00")
-    r.mark_milestone_fired("bal:280000.00")
-    r.mark_milestone_fired("0")
+    r.claim_milestones_fired({"bal:300000.00"})
+    r.claim_milestones_fired({"bal:280000.00"})
+    r.claim_milestones_fired({"0"})
     r.remove_milestone_markers({"bal:300000.00"})
     assert r.fired_milestones() == {"bal:280000.00", "0"}
 
@@ -221,8 +227,8 @@ def test_remove_milestone_markers_writes_no_ttl(shared):
     # The reconcile delete must preserve the no-TTL, once-ever contract: no #e/:exp on the
     # update, and the stored item never grows a TTL attribute.
     r = _milestone_repo(shared)
-    r.mark_milestone_fired("bal:300000.00")
-    r.mark_milestone_fired("bal:280000.00")
+    r.claim_milestones_fired({"bal:300000.00"})
+    r.claim_milestones_fired({"bal:280000.00"})
     r.remove_milestone_markers({"bal:300000.00"})
     _assert_no_ttl_written(r._table)
     stored = r._table.store[("NOTIFY#MILESTONE", "FIRED")]
@@ -264,18 +270,10 @@ def _goalcheckpoint_repo(shared):
     return _repo(shared)
 
 
-def test_goal_checkpoint_marks_accumulate_and_are_idempotent(shared):
-    r = _goalcheckpoint_repo(shared)
-    r.mark_goal_checkpoint_fired("g:g1:cp:a:bal:1000.00")
-    r.mark_goal_checkpoint_fired("g:g1:cp:b:bal:2000.00")
-    r.mark_goal_checkpoint_fired("g:g1:cp:a:bal:1000.00")  # re-mark harmless
-    assert r.fired_goal_checkpoints() == {"g:g1:cp:a:bal:1000.00", "g:g1:cp:b:bal:2000.00"}
-
-
 def test_goal_checkpoint_mark_writes_no_ttl(shared):
     # A crossing is once-ever (the balance isn't monotonic), so the marker must never expire.
     r = _goalcheckpoint_repo(shared)
-    r.mark_goal_checkpoint_fired("g:g1:cp:a:bal:1000.00")
+    r.claim_goal_checkpoints_fired({"g:g1:cp:a:bal:1000.00"})
     _assert_no_ttl_written(r._table)
     stored = r._table.store[("NOTIFY#GOALCHECKPOINT", "FIRED")]
     assert "expires_at" not in stored
@@ -284,8 +282,8 @@ def test_goal_checkpoint_mark_writes_no_ttl(shared):
 def test_goal_checkpoint_markers_are_a_separate_item_from_milestones(shared):
     # The goal-checkpoint set must NOT collide with the mortgage milestone set.
     r = _goalcheckpoint_repo(shared)
-    r.mark_goal_checkpoint_fired("g:g1:cp:a:bal:1000.00")
-    r.mark_milestone_fired("0")
+    r.claim_goal_checkpoints_fired({"g:g1:cp:a:bal:1000.00"})
+    r.claim_milestones_fired({"0"})
     assert ("NOTIFY#GOALCHECKPOINT", "FIRED") in r._table.store
     assert ("NOTIFY#MILESTONE", "FIRED") in r._table.store
     assert r.fired_goal_checkpoints() == {"g:g1:cp:a:bal:1000.00"}

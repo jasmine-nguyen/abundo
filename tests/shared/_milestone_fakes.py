@@ -94,14 +94,14 @@ class FakeLoanFactsRepo:
 
 def notify_repo(fired=None, scope=None):
     """The REAL NotifyRepository over its own FakeTable (WHIT-625), with ``fired`` already
-    celebrated for ``scope`` through the real ``mark_milestone_fired``. The table's write log is
+    celebrated for ``scope`` through the real ``claim_milestones_fired``. The table's write log is
     cleared after that setup, so the views below see only what the code under test did."""
     from repository_notify import NotifyRepository
 
     repo = NotifyRepository()
     repo._table = FakeTable()
-    for marker in fired or ():
-        repo.mark_milestone_fired(marker, scope)
+    if fired:
+        repo.claim_milestones_fired(set(fired), scope)
     repo._table.update_calls.clear()
     repo._table.update_keys.clear()
     return repo
@@ -109,14 +109,14 @@ def notify_repo(fired=None, scope=None):
 
 def goal_checkpoint_repo(fired=()):
     """The REAL NotifyRepository over its own FakeTable, with ``fired`` goal-checkpoint markers
-    already set through the real ``mark_goal_checkpoint_fired``. The write log is cleared after
+    already set through the real ``claim_goal_checkpoints_fired``. The write log is cleared after
     that setup, like ``notify_repo``."""
     from repository_notify import NotifyRepository
 
     repo = NotifyRepository()
     repo._table = FakeTable()
-    for marker in fired:
-        repo.mark_goal_checkpoint_fired(marker)
+    if fired:
+        repo.claim_goal_checkpoints_fired(set(fired))
     repo._table.update_calls.clear()
     repo._table.update_keys.clear()
     return repo

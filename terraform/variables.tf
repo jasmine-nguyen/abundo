@@ -30,13 +30,14 @@ variable "sync_schedule_expression" {
   default     = "rate(1 hour)"
 }
 
-# Cadence for the home-loan balance poll (WHIT-8). Daily is plenty — a mortgage
-# balance changes at most once a day (a repayment or interest posting). Accepts
-# any EventBridge Scheduler expression.
+# Cadence for the home-loan balance poll (WHIT-8): daily at 8:00 Melbourne time (scheduler.tf
+# sets the timezone). Daily is plenty — a mortgage balance changes at most once a day. It runs
+# before the 9:00 goal nudge, which reads the polled balances. A fixed cron, not rate(1 day),
+# which counts from creation time (ABU-89).
 variable "balance_poll_schedule_expression" {
   description = "EventBridge Scheduler expression controlling how often the home-loan balance is polled"
   type        = string
-  default     = "rate(1 day)"
+  default     = "cron(0 8 * * ? *)"
 }
 
 # Cadence for the Expo push-receipts sweep (WHIT-139). Every 30 min: Expo retains
@@ -49,19 +50,21 @@ variable "push_receipts_schedule_expression" {
   default     = "rate(30 minutes)"
 }
 
-# Cadence for the stale-pending age-out sweep (WHIT-79). Daily is plenty — a pending
-# only becomes reapable once it's older than PENDING_AGE_OUT_DAYS (30), so nothing is gained by sweeping more
-# often. Accepts any EventBridge Scheduler expression.
+# Cadence for the stale-pending age-out sweep (WHIT-79): daily at 3:00 Melbourne time (scheduler.tf
+# sets the timezone). Daily is plenty — a pending only becomes reapable once it's older than
+# PENDING_AGE_OUT_DAYS (30), so nothing is gained by sweeping more often.
 variable "age_out_schedule_expression" {
   description = "EventBridge Scheduler expression controlling how often stale pending transactions are aged out"
   type        = string
-  default     = "rate(1 day)"
+  default     = "cron(0 3 * * ? *)"
 }
 
+# Cadence for the behind-pace goal nudge: daily at 9:00 Melbourne time (scheduler.tf sets the
+# timezone), after the 8:00 balance poll whose balances it reads.
 variable "goal_nudge_schedule_expression" {
   description = "EventBridge Scheduler expression controlling how often the behind-pace goal nudge sweep runs (WHIT-236)"
   type        = string
-  default     = "rate(1 day)"
+  default     = "cron(0 9 * * ? *)"
 }
 
 # Email subscribed to the shared CloudWatch alerts SNS topic (WHIT-79). The topic + alarms

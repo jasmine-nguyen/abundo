@@ -242,8 +242,9 @@ class _FakeNotifyRepo:
     def fired_goal_checkpoints(self, scope=None):
         return set()
 
-    def mark_goal_checkpoint_fired(self, marker, scope=None):
-        self.marked.append(marker)
+    def claim_goal_checkpoints_fired(self, markers, scope=None):
+        self.marked.extend(sorted(markers))
+        return True
 
 
 @pytest.mark.parametrize(

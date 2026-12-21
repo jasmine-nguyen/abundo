@@ -114,12 +114,7 @@ def test_ssm_token_failure_skips_the_sweep(handler, monkeypatch):
 
 
 def test_top_level_sweep_exception_is_swallowed(handler, monkeypatch):
-    class _BoomRepo:
-        def list_pending(self):
-            raise RuntimeError("dynamo down")
-
-    monkeypatch.setattr(handler, "PushReceiptRepository", lambda: _BoomRepo())
-    monkeypatch.setattr(handler, "get_access_token", lambda: "token")
+    _sweep_raises(handler, monkeypatch)
 
     out = handler.lambda_handler({}, None)
 
@@ -145,3 +140,32 @@ def test_mixed_outcomes_counts_are_order_independent(handler, monkeypatch):
     assert out == {"pending": 4, "ok": 1, "pruned": 1, "failed": 1}
     assert device_repo.removed == ["t-dead"]                 # only the DNR token
     assert sorted(receipt_repo.deleted) == ["dnr1", "err1", "ok1"]  # wait1 left pending
+
+
+def _token_read_fails(handler, monkeypatch):
+    monkeypatch.setattr(handler, "PushReceiptRepository", lambda: _FakeReceiptRepo([("r1", "t1")]))
+    monkeypatch.setattr(handler, "get_access_token", lambda: (_ for _ in ()).throw(RuntimeError("ssm down")))
+
+
+def _sweep_raises(handler, monkeypatch):
+    class _BoomRepo:
+        def list_pending(self):
+            raise RuntimeError("dynamo down")
+
+    monkeypatch.setattr(handler, "PushReceiptRepository", lambda: _BoomRepo())
+    monkeypatch.setattr(handler, "get_access_token", lambda: "token")
+
+
+@pytest.mark.parametrize("break_sweep", [_token_read_fails, _sweep_raises], ids=["token-read", "sweep-raises"])
+def test_a_sweep_that_cannot_run_logs_one_searchable_error_label(handler, monkeypatch, caplog, break_sweep):
+    # ABU-89: a skipped or crashed sweep must be findable in the logs by one label, so it can't
+    # read as "all delivered".
+    break_sweep(handler, monkeypatch)
+
+    with caplog.at_level(logging.ERROR):
+        out = handler.lambda_handler({}, None)
+
+    assert out == _ZERO
+    labelled = [r for r in caplog.records
+                if r.levelno == logging.ERROR and "PUSH_RECEIPT_SWEEP_FAILED" in r.getMessage()]
+    assert len(labelled) == 1

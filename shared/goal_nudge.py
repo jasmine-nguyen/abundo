@@ -24,7 +24,7 @@ from typing import Optional
 
 from goal_pace import goal_pace
 from push import send_push
-from spend import melbourne_today
+from spend import current_cycle_window, melbourne_today
 
 logger = logging.getLogger(__name__)
 
@@ -126,20 +126,21 @@ def notify_behind_goals(
     cycle = paycycle_repo.get_paycycle()
     length = cycle["length"]
     last_pay_date = cycle["last_pay_date"]
+    cycle_start, _ = current_cycle_window(last_pay_date, length, today)
 
     synced_account_ids = [g["account_id"] for g in goals.values() if g.get("account_id")]
     balances = {}
     if synced_account_ids:
         balances = {b["account_id"]: b["amount"] for b in balance_repo.list_balances(synced_account_ids)}
 
-    fired = notify_repo.fired_markers(last_pay_date, length)
+    fired = notify_repo.fired_markers(cycle_start, length)
 
     def send_and_mark(title: str, body: str, marker: str) -> int:
         """Send one push; mark the (goal, cycle) marker ONLY when it reached Expo (ok > 0) so an
         outage leaves it unmarked for the next sweep to retry. Returns 1 if sent, else 0."""
         if send_push(title, body, tokens, data={"type": "goal"})["ok"] <= 0:  # deep-link a tap to the goals screen (WHIT-322)
             return 0
-        notify_repo.mark_fired(last_pay_date, length, marker)
+        notify_repo.mark_fired(cycle_start, length, marker)
         fired.add(marker)
         return 1
 

@@ -8,6 +8,8 @@ items carry NO `account_id`/`date` attributes — so they can never leak into th
 
 from decimal import Decimal
 
+import pytest
+
 
 # --- AccountBalanceRepository (WHIT-212) -------------------------------------
 
@@ -58,19 +60,22 @@ def test_account_balance_keyed_under_own_partition_no_gsi_attrs(account_balance_
 # --- refresh throttle marker (on-demand live refresh) ------------------------
 
 
-def test_set_then_get_last_refresh_round_trips_an_int(account_balance_repo):
-    assert account_balance_repo.get_last_refresh_at() is None   # before any write
-    account_balance_repo.set_last_refresh_at(1723372800)
-    got = account_balance_repo.get_last_refresh_at()
-    assert got == 1723372800
-    assert isinstance(got, int)
+@pytest.mark.parametrize("claim", ["claim_refresh", "claim_bank_sync"])
+def test_a_marker_claim_lands_once_per_window(account_balance_repo, claim):
+    # ABU-89: one conditional put, so two callers in the same window can't both call the bank.
+    claim = getattr(account_balance_repo, claim)
+    assert claim(1000, 60) is True      # never claimed
+    assert claim(1000, 60) is False     # a concurrent caller
+    assert claim(1059, 60) is False     # still within the window
+    assert claim(1060, 60) is True      # window passed → re-arms
+    assert claim(1060, 60) is False
 
 
 def test_refresh_marker_never_leaks_into_list_balances_or_gsi(account_balance_repo):
     # The marker shares the ACCTBAL# partition prefix but must never be mistaken for a
     # balance row: list_balances only ever gets the account ids, and the marker carries no
     # account_id/date so it stays off the date-index GSI.
-    account_balance_repo.set_last_refresh_at(1723372800)
+    account_balance_repo.claim_refresh(1723372800, 60)
     account_balance_repo.upsert_balance("up-spending", Decimal("96270.59"), None, "AUD", "d", "checking")
     rows = account_balance_repo.list_balances(["up-spending", "up-homeloan", "anz-rewards-black-visa"])
     assert [r["account_id"] for r in rows] == ["up-spending"]

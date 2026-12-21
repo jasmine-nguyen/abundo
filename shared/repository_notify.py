@@ -9,9 +9,8 @@ next delivery retries (WHIT-577). `cycle_start` is the
 CURRENT cycle's start (the rolled-forward payday from current_cycle_window), so each new
 cycle gets a fresh pk → an empty set → re-arms automatically. (The key was previously the
 raw stored last_pay_date, which never rolled forward once the user's saved payday went
-stale, so a threshold stayed suppressed for the whole 60-day TTL — budget_alerts now passes
-the cycle start. NOTE: goal_nudge still passes the raw last_pay_date and has the same latent
-gap — tracked as follow-up.)
+stale, so a threshold stayed suppressed for the whole 60-day TTL — budget_alerts and
+goal_nudge now pass the cycle start.)
 
 Repayment pushes (WHIT-15): one shared item at pk="NOTIFY#REPAYMENT", sk="FIRED",
 whose `fired` attribute is a String Set of already-notified repayment transaction ids.
@@ -120,19 +119,36 @@ class NotifyRepository(RepositoryBase):
         key = {"pk": _pk(last_pay_date, length), "sk": "FIRED"}
         self._update_set(key, "ADD", {marker}, action="mark budget-alert fired", ttl=True)
 
+    def _claim_members(self, key: dict, members: set, *, action: str, ttl: bool) -> bool:
+        """ADD every one of `members` to the `fired` set ONLY if none of them is there yet, in one
+        conditional write. True if this caller claimed them all (and so owns the send), False if
+        another caller already held any of them; then nothing is added. With `ttl`, also refresh
+        the item's `expires_at`. The first claim creates the item."""
+        expression = "ADD #f :m"
+        names = {"#f": "fired"}
+        values = {":m": members}
+        conditions = []
+        for i, member in enumerate(sorted(members)):
+            conditions.append(f"NOT contains(#f, :v{i})")
+            values[f":v{i}"] = member
+        if ttl:
+            expression += " SET #e = :exp"
+            names["#e"] = "expires_at"
+            values[":exp"] = int(time.time()) + NOTIFY_TTL_SECONDS
+        return conditional_write(action, lambda: self._get_table().update_item(
+            Key=key,
+            UpdateExpression=expression,
+            ConditionExpression=f"attribute_not_exists(#f) OR ({' AND '.join(conditions)})",
+            ExpressionAttributeNames=names,
+            ExpressionAttributeValues=values,
+        ))
+
     def claim_fired(self, last_pay_date: str, length: int, marker: str) -> bool:
         """Add "<marker>" to this cycle's set ONLY if it isn't there yet, and refresh the TTL.
         True if this caller claimed it (and so owns the send), False if another delivery
-        already had (WHIT-577). The first claim creates the item."""
+        already had (WHIT-577)."""
         key = {"pk": _pk(last_pay_date, length), "sk": "FIRED"}
-        return conditional_write("claim budget-alert marker", lambda: self._get_table().update_item(
-            Key=key,
-            UpdateExpression="ADD #f :m SET #e = :exp",
-            ConditionExpression="attribute_not_exists(#f) OR NOT contains(#f, :v)",
-            ExpressionAttributeNames={"#f": "fired", "#e": "expires_at"},
-            ExpressionAttributeValues={
-                ":m": {marker}, ":v": marker, ":exp": int(time.time()) + NOTIFY_TTL_SECONDS},
-        ))
+        return self._claim_members(key, {marker}, action="claim budget-alert marker", ttl=True)
 
     def release_fired(self, last_pay_date: str, length: int, marker: str) -> None:
         """Drop a claimed "<marker>" whose push never landed, so the next delivery can retry
@@ -199,12 +215,15 @@ class NotifyRepository(RepositoryBase):
         owner; None is the shared tenant."""
         return self._read_set(_milestone_key(scope), "read milestone-notify markers")
 
-    def mark_milestone_fired(self, key: str, scope: Optional[str] = None) -> None:
-        """Record that the milestone with dedup marker `key` has been celebrated for `scope`.
-        Deliberately NO TTL (unlike the per-cycle/per-repayment markers above): the paydown is
-        monotonic, so a milestone is a once-ever event that must never expire and re-fire.
-        `scope` selects the owner; None is the shared tenant."""
-        self._update_set(_milestone_key(scope), "ADD", {key}, action="mark milestone celebrated")
+    def claim_milestones_fired(self, keys: set, scope: Optional[str] = None) -> bool:
+        """Claim every milestone dedup marker in `keys` for `scope` in one all-or-nothing write
+        (ABU-89): True if none was celebrated yet and this caller now owns the push, False if a
+        concurrent caller already claimed any of them. Deliberately NO TTL (unlike the
+        per-cycle/per-repayment markers above): the paydown is monotonic, so a milestone is a
+        once-ever event that must never expire and re-fire. `scope` selects the owner; None is
+        the shared tenant."""
+        return self._claim_members(_milestone_key(scope), set(keys), action="claim milestone celebrated",
+                                   ttl=False)
 
     def fired_goal_checkpoints(self, scope: Optional[str] = None) -> set:
         """The set of already-celebrated goal-checkpoint markers for `scope` (WHIT-479). A marker
@@ -212,19 +231,21 @@ class NotifyRepository(RepositoryBase):
         `scope` selects the owner; None is the shared tenant."""
         return self._read_set(_goalcheckpoint_key(scope), "read goal-checkpoint markers")
 
-    def mark_goal_checkpoint_fired(self, key: str, scope: Optional[str] = None) -> None:
-        """Record that the goal checkpoint with dedup marker `key` has been celebrated for `scope`
-        (WHIT-479). Deliberately NO TTL: a checkpoint crossing is a once-ever event that must never
-        expire and re-fire (the balance isn't monotonic, so it could be re-crossed). `scope`
-        selects the owner; None is the shared tenant."""
-        self._update_set(_goalcheckpoint_key(scope), "ADD", {key}, action="mark goal checkpoint celebrated")
+    def claim_goal_checkpoints_fired(self, keys: set, scope: Optional[str] = None) -> bool:
+        """Claim every goal-checkpoint dedup marker in `keys` for `scope` in one all-or-nothing
+        write (ABU-89): True if this caller now owns the push, False if a concurrent caller already
+        claimed any of them. Deliberately NO TTL: a checkpoint crossing is a once-ever event that
+        must never expire and re-fire (the balance isn't monotonic, so it could be re-crossed).
+        `scope` selects the owner; None is the shared tenant."""
+        return self._claim_members(_goalcheckpoint_key(scope), set(keys),
+                                   action="claim goal checkpoint celebrated", ttl=False)
 
     def remove_milestone_markers(self, keys: set, scope: Optional[str] = None) -> None:
         """Drop dead milestone markers from the String Set (WHIT-385): a re-targeted or deleted
         custom milestone's old marker must be removed so the set can't grow forever. DELETE
         removes the given members; deleting the LAST member drops the `fired` attribute entirely,
         so fired_milestones() then reads back set(). No TTL is written (same once-ever contract as
-        mark_milestone_fired). Guards on empty — DynamoDB rejects an empty String Set, so a no-op
+        claim_milestones_fired). Guards on empty — DynamoDB rejects an empty String Set, so a no-op
         call must not touch the table. `scope` selects the owner; None is the shared tenant."""
         if not keys:
             return

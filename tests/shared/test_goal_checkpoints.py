@@ -277,3 +277,28 @@ def test_check_goal_checkpoints_isolates_a_single_goal_failure(gc, monkeypatch):
     )
 
     assert fired == ["ok"]
+
+
+def test_two_overlapping_senders_on_one_crossing_send_one_push(gc, monkeypatch):
+    # ABU-89: the daily poll and a pull-to-refresh see the same multi-rung crossing at once.
+    # The second caller runs while the first is mid-send, so both read the fired set before
+    # the first has marked anything. Only one push may go out.
+    notify = goal_checkpoint_repo()
+    goal = _goal("grow", [_cp("cp1", "A", 2000), _cp("cp2", "B", 4000)])
+    pushes = []
+
+    def second_caller():
+        return gc.notify_goal_checkpoint_crossing(
+            Decimal("1000"), Decimal("5000"), goal=goal, goal_id="g1", synced=True,
+            device_repo=FakeDeviceRepo(), notify_repo=notify,
+        )
+
+    def send_push(title, body, tokens, data=None):
+        pushes.append(title)
+        if len(pushes) == 1:
+            second_caller()
+        return {"ok": len(tokens)}
+
+    monkeypatch.setattr(gc, "send_push", send_push)
+    second_caller()
+    assert pushes == ["\U0001f389 Checkpoint reached — $4k!"]
