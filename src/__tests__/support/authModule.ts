@@ -88,12 +88,13 @@ export function keychainSpies() {
   };
 }
 
-/** The Hosted UI's sign-in prompt, code exchange and token refresh, for authSessionMock. */
+/** The Hosted UI's sign-in prompt, code exchange, token refresh and revoke, for authSessionMock. */
 export function hostedUiSpies() {
   return {
     promptAsync: jest.fn<() => Promise<unknown>>(),
     exchange: jest.fn<(...a: unknown[]) => Promise<unknown>>(),
     refresh: jest.fn<(...a: unknown[]) => Promise<unknown>>(),
+    revoke: jest.fn<(...a: unknown[]) => Promise<unknown>>(),
   };
 }
 
@@ -131,6 +132,7 @@ type AuthSessionFakes = {
   promptAsync?: () => Promise<unknown>;
   exchange?: (...a: unknown[]) => unknown;
   refresh?: (...a: unknown[]) => unknown;
+  revoke?: (...a: unknown[]) => unknown;
   onAuthRequest?: (cfg: unknown) => void;
   overrides?: Record<string, unknown>;
 };
@@ -139,6 +141,7 @@ export function authSessionMock({
   promptAsync,
   exchange = jest.fn(),
   refresh = jest.fn(),
+  revoke = jest.fn(async () => true),
   onAuthRequest,
   overrides,
 }: AuthSessionFakes = {}) {
@@ -154,6 +157,7 @@ export function authSessionMock({
     },
     exchangeCodeAsync: exchange,
     refreshAsync: refresh,
+    revokeAsync: revoke,
     ...overrides,
   };
 }

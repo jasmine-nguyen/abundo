@@ -692,28 +692,58 @@ async function refreshViaOAuth(refreshToken: string): Promise<RefreshResult> {
   }
 }
 
+// POST one cognito-idp API call (region from the pool id; public client, so no SECRET_HASH).
+// ClientId is added to the body. Undefined when the pool or client isn't configured.
+async function cognitoIdp(target: string, body: object): Promise<Response | undefined> {
+  const clientId = appClientId();
+  const poolId = userPoolId();
+  if (!clientId || !poolId) return undefined;
+  const region = poolId.split("_")[0];
+  return fetch(`https://cognito-idp.${region}.amazonaws.com/`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/x-amz-json-1.1",
+      "x-amz-target": `AWSCognitoIdentityProviderService.${target}`,
+    },
+    body: JSON.stringify({ ...body, ClientId: clientId }),
+  });
+}
+
+// Best-effort: cancel the refresh token at Cognito, on the surface that minted it (same split
+// as refreshTokens). Time-limited, never throws, response ignored. ABU-40.
+function revokeRefreshToken(refreshToken: string, method: string | null): Promise<void> {
+  const revoke = async (): Promise<void> => {
+    if (method === "srp") {
+      await cognitoIdp("RevokeToken", { Token: refreshToken });
+      return;
+    }
+    const domain = hostedUiDomain();
+    const clientId = appClientId();
+    if (!domain || !clientId) return;
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const AuthSession = require("expo-auth-session");
+    await AuthSession.revokeAsync(
+      { token: refreshToken, clientId },
+      { revocationEndpoint: discovery(domain).revocationEndpoint },
+    );
+  };
+  return withBodyTimeout(revoke(), REFRESH_BODY_TIMEOUT_MS).then(
+    () => {},
+    () => {},
+  );
+}
+
 // SRP (native email/password) refresh: InitiateAuth REFRESH_TOKEN_AUTH against the
 // cognito-idp endpoint (region derived from the pool id). Public client → no
 // SECRET_HASH. Always returns an id token on success (unlike the OAuth grant for an
 // SRP-minted token). WHIT-178.
 async function refreshViaInitiateAuth(refreshToken: string): Promise<RefreshResult> {
-  const clientId = appClientId();
-  const poolId = userPoolId();
-  if (!clientId || !poolId) return { kind: "rejected" };
-  const region = poolId.split("_")[0];
   try {
-    const res = await fetch(`https://cognito-idp.${region}.amazonaws.com/`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/x-amz-json-1.1",
-        "x-amz-target": "AWSCognitoIdentityProviderService.InitiateAuth",
-      },
-      body: JSON.stringify({
-        AuthFlow: "REFRESH_TOKEN_AUTH",
-        ClientId: clientId,
-        AuthParameters: { REFRESH_TOKEN: refreshToken },
-      }),
+    const res = await cognitoIdp("InitiateAuth", {
+      AuthFlow: "REFRESH_TOKEN_AUTH",
+      AuthParameters: { REFRESH_TOKEN: refreshToken },
     });
+    if (!res) return { kind: "rejected" };
     if (!res.ok) {
       if (res.status !== 400) return { kind: "network" };
       const body = (await res.json().catch(() => ({}))) as { __type?: string };
@@ -834,13 +864,21 @@ export async function restoreSession(): Promise<boolean> {
  * Sign out: drop the stored refresh token + in-memory session, and best-effort
  * clear the Hosted UI cookie via the Cognito logout endpoint (logout_uri is the
  * `acme://signout` callback registered in terraform — a different path from the
- * login redirect). Never throws.
+ * login redirect). Also best-effort revokes the in-memory refresh token at Cognito so a
+ * copied token stops working (ABU-40). With no token in memory (signed out from the lock
+ * screen) the revoke is skipped rather than reading the guarded keychain. Never throws.
  */
 export async function signOut(): Promise<void> {
+  // Read the token and mint surface before clearSession() nulls them.
+  const refreshToken = session?.refreshToken;
+  const memoryMethod = sessionAuthMethod;
   // Drop the local session FIRST, so a keychain or browser failure below can never
   // leave the user "signed in" in memory with a live token.
   clearSession();
+  let revoke: Promise<void> = Promise.resolve();
   try {
+    const method = memoryMethod ?? (await getAuthMethod());
+    if (refreshToken) revoke = revokeRefreshToken(refreshToken, method);
     await clearStoredSession();
     const domain = hostedUiDomain();
     const clientId = appClientId();
@@ -854,6 +892,8 @@ export async function signOut(): Promise<void> {
     );
   } catch {
     // Best-effort — the local session is already cleared above.
+  } finally {
+    await revoke;
   }
 }
 

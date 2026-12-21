@@ -21,6 +21,7 @@ import {
 const mockPromptAsync = jest.fn<() => Promise<unknown>>();
 const mockExchange = jest.fn<(...a: unknown[]) => Promise<unknown>>();
 const mockRefresh = jest.fn<(...a: unknown[]) => Promise<unknown>>();
+const mockRevoke = jest.fn<(...a: unknown[]) => Promise<unknown>>();
 const mockMakeRedirect = jest.fn(() => 'acme://oauthredirect');
 const mockAuthRequest = class {
   codeVerifier = 'test-verifier';
@@ -32,6 +33,7 @@ jest.mock('expo-auth-session', () =>
   require('./support/authModule').authSessionMock({
     exchange: mockExchange,
     refresh: mockRefresh,
+    revoke: mockRevoke,
     overrides: {
       makeRedirectUri: (...a: unknown[]) => mockMakeRedirect(...(a as [])),
       AuthRequest: mockAuthRequest,
@@ -55,6 +57,7 @@ beforeEach(() => {
   mockPromptAsync.mockReset();
   mockExchange.mockReset();
   mockRefresh.mockReset();
+  mockRevoke.mockReset().mockResolvedValue(true);
   mockOpenAuthSession.mockClear();
   setCognitoEnv({ hostedUi: true });
 });
@@ -274,6 +277,81 @@ describe('signOut', () => {
     await auth.signOut(); // never throws (best-effort logout)
 
     expect(queryClient.getQueryData(['homeLoan'])).toBeUndefined();
+  });
+});
+
+// ABU-40: signing out must cancel the refresh token at Cognito too, on the surface that minted it,
+// so a copy of it (lost phone, restored backup) can't keep minting id tokens for ~30 days.
+describe('signOut revokes the refresh token at Cognito (ABU-40)', () => {
+  const isRevokeCall = ([, init]: [string, RequestInit?]) =>
+    (init?.headers as Record<string, string> | undefined)?.['x-amz-target'] ===
+    'AWSCognitoIdentityProviderService.RevokeToken';
+
+  it("revokes a Hosted UI (OAuth) session's refresh token at /oauth2/revoke", async () => {
+    mockStore.set(REFRESH_KEY, 'OAUTH_REFRESH');
+    mockRefresh.mockResolvedValue({ idToken: 'ID', accessToken: 'a', issuedAt: nowSec(), expiresIn: 3600 });
+    const auth = loadAuth();
+    await expect(auth.restoreSession()).resolves.toBe(true);
+
+    await auth.signOut();
+
+    expect(mockRevoke).toHaveBeenCalledWith(
+      { token: 'OAUTH_REFRESH', clientId: 'client123' },
+      { revocationEndpoint: `${HOSTED_UI_DOMAIN}/oauth2/revoke` },
+    );
+  });
+
+  it("revokes a native password (SRP) session's refresh token with Cognito RevokeToken", async () => {
+    mockStore.set(REFRESH_KEY, 'SRP_REFRESH');
+    mockStore.set(METHOD_KEY, SRP_METHOD);
+    setCognitoEnv({ hostedUi: true, userPool: true });
+    const fetch = stubFetch(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ AuthenticationResult: { IdToken: 'ID', AccessToken: 'a', ExpiresIn: 3600 } }),
+    }));
+    const auth = loadAuth();
+    await expect(auth.restoreSession()).resolves.toBe(true);
+
+    await auth.signOut();
+
+    const revokes = fetch.mock.calls.filter(isRevokeCall);
+    expect(revokes).toHaveLength(1);
+    expect(revokes[0][0]).toBe('https://cognito-idp.ap-southeast-2.amazonaws.com/');
+    expect(JSON.parse(String(revokes[0][1]?.body))).toEqual({ Token: 'SRP_REFRESH', ClientId: 'client123' });
+  });
+
+  // A revoke that never answers must not hold up the browser logout or hang sign-out.
+  it('still clears the phone and opens the browser logout when the revoke never answers', async () => {
+    mockStore.set(REFRESH_KEY, 'OAUTH_REFRESH');
+    mockRefresh.mockResolvedValue({ idToken: 'ID', accessToken: 'a', issuedAt: nowSec(), expiresIn: 3600 });
+    mockRevoke.mockReturnValue(new Promise(() => {}));
+    const auth = loadAuth();
+    await expect(auth.restoreSession()).resolves.toBe(true);
+    jest.useFakeTimers();
+    try {
+      const signedOut = auth.signOut();
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(mockOpenAuthSession).toHaveBeenCalled();
+      expect(mockStore.has(REFRESH_KEY)).toBe(false);
+      expect(auth.getStatus()).toBe('anon');
+
+      await jest.advanceTimersByTimeAsync(15_000);
+      await expect(signedOut).resolves.toBeUndefined();
+    } finally {
+      jest.useRealTimers();
+    }
+  }, 3000);
+
+  it("skips the revoke when no refresh token is in memory (e.g. signed out from the lock screen)", async () => {
+    mockStore.set(REFRESH_KEY, 'STORED_REFRESH');
+    const auth = loadAuth();
+
+    await auth.signOut();
+
+    expect(mockRevoke).not.toHaveBeenCalled();
+    expect(mockStore.has(REFRESH_KEY)).toBe(false);
   });
 });
 
