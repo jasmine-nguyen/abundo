@@ -36,25 +36,39 @@ def get_webhook_signing_secret() -> str:
     return get_api_key(BANKSYNC_WEBHOOK_SECRET_PATH)
 
 
-def verify_and_parse(event) -> dict:
-    body_text = raw_body(event).decode("utf-8")
-    wh = Webhook(get_webhook_signing_secret())
+def get_verifier() -> Webhook:
+    return Webhook(get_webhook_signing_secret())
 
+
+def verify_and_parse(event, verifier: Webhook) -> dict:
+    body_text = raw_body(event).decode("utf-8")
     normalized_headers = {k.lower(): v for k, v in event.get("headers", {}).items()}
-    return wh.verify(body_text, normalized_headers)
+    return verifier.verify(body_text, normalized_headers)
 
 
 def lambda_handler(event, context) -> dict:
     """Lambda handler: verifies a BankSync webhook delivery and stores its rows.
 
     `event` is the API Gateway request: its signed body holds the transaction rows.
-    Returns 401 when the signature doesn't verify, 500 when processing fails (so BankSync
-    retries), else 200 (including an already-seen event).
+    Returns 401 when the signature doesn't verify, 500 when our signing secret can't be
+    loaded or processing fails (so BankSync retries), else 200 (including an already-seen event).
     """
     repo = TransactionRepository()
     try:
-        payload = verify_and_parse(event)
+        verifier = get_verifier()
     except Exception:
+        logger.exception(
+            "BANKSYNC_WEBHOOK_SECRET_UNAVAILABLE could not load the webhook signing secret (%s)",
+            BANKSYNC_WEBHOOK_SECRET_PATH,
+        )
+        return {"statusCode": 500, "body": "signing secret unavailable"}
+
+    # Every error the library raises here (bad signature, missing headers, malformed body)
+    # is the sender's fault, so all of them are a 401.
+    try:
+        payload = verify_and_parse(event, verifier)
+    except Exception as error:
+        logger.warning("BANKSYNC_WEBHOOK_REJECTED %s: %s", type(error).__name__, error)
         return {"statusCode": 401, "body": "invalid signature"}
 
     # Observability: the normal path was otherwise silent (CloudWatch showed only the

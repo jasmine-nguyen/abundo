@@ -47,9 +47,10 @@ def _real_repo(lam):
 
 
 def _wire(lam, monkeypatch, repo, payload):
-    """Point the handler at ``repo`` and make verify return ``payload``."""
+    """Point the handler at ``repo`` and make verify return ``payload`` (never reaching SSM)."""
     handler = lam.handler
-    monkeypatch.setattr(handler, "verify_and_parse", lambda event: payload)
+    monkeypatch.setattr(handler, "get_verifier", lambda: None)
+    monkeypatch.setattr(handler, "verify_and_parse", lambda event, verifier: payload)
     monkeypatch.setattr(handler, "TransactionRepository", lambda: repo)
     return handler
 
@@ -401,7 +402,7 @@ def test_verify_and_parse_accepts_a_validly_signed_body(lam, monkeypatch):
     data = json.dumps({"id": "evt_1", "data": [{"amount": -5.5}]})
     event = _signed_event(data, base64_body=False, mixed_case_headers=True)
 
-    assert handler.verify_and_parse(event) == {"id": "evt_1", "data": [{"amount": -5.5}]}
+    assert handler.verify_and_parse(event, handler.get_verifier()) == {"id": "evt_1", "data": [{"amount": -5.5}]}
 
 
 def test_verify_and_parse_decodes_a_base64_body(lam, monkeypatch):
@@ -409,36 +410,115 @@ def test_verify_and_parse_decodes_a_base64_body(lam, monkeypatch):
     data = json.dumps({"id": "evt_1", "data": []})
     event = _signed_event(data, base64_body=True, mixed_case_headers=False)
 
-    assert handler.verify_and_parse(event) == {"id": "evt_1", "data": []}
+    assert handler.verify_and_parse(event, handler.get_verifier()) == {"id": "evt_1", "data": []}
 
 
-def test_tampered_body_is_rejected_with_401(lam, monkeypatch):
-    handler = _use_real_verifier(lam, monkeypatch)
-    monkeypatch.setattr(handler, "TransactionRepository", lambda: _real_repo(lam))
-    data = json.dumps({"id": "evt_1", "data": []})
-    event = _signed_event(data, base64_body=False, mixed_case_headers=False)
-    event["body"] = data + " "  # mutate after signing → signature no longer matches
-
-    assert handler.lambda_handler(event, None)["statusCode"] == 401
+_DELIVERY_BODY = json.dumps({"id": "evt_1", "data": []})
+_REJECTED = "BANKSYNC_WEBHOOK_REJECTED"
+_SECRET_UNAVAILABLE = "BANKSYNC_WEBHOOK_SECRET_UNAVAILABLE"
 
 
-def test_unsigned_request_is_rejected_with_401(lam, monkeypatch):
-    handler = _use_real_verifier(lam, monkeypatch)
-    monkeypatch.setattr(handler, "TransactionRepository", lambda: _real_repo(lam))
-    event = {"body": json.dumps({"id": "evt_1"}), "headers": {}, "isBase64Encoded": False}
-
-    assert handler.lambda_handler(event, None)["statusCode"] == 401
+def _tampered_event():
+    event = _signed_event(_DELIVERY_BODY, base64_body=False, mixed_case_headers=False)
+    event["body"] = _DELIVERY_BODY + " "  # mutate after signing → signature no longer matches
+    return event
 
 
-def test_stale_timestamp_is_rejected_with_401(lam, monkeypatch):
-    handler = _use_real_verifier(lam, monkeypatch)
-    monkeypatch.setattr(handler, "TransactionRepository", lambda: _real_repo(lam))
-    data = json.dumps({"id": "evt_1", "data": []})
+def _unsigned_event():
+    return {"body": _DELIVERY_BODY, "headers": {}, "isBase64Encoded": False}
+
+
+def _stale_event():
     # Validly signed, but the timestamp is outside the ±5-minute replay window.
     stale = datetime.fromtimestamp(1_700_000_000, tz=timezone.utc)
-    event = _signed_event(data, base64_body=False, mixed_case_headers=False, ts=stale)
+    return _signed_event(_DELIVERY_BODY, base64_body=False, mixed_case_headers=False, ts=stale)
 
-    assert handler.lambda_handler(event, None)["statusCode"] == 401
+
+@pytest.mark.parametrize("make_event, reason", [
+    (_tampered_event, "No matching signature found"),
+    (_unsigned_event, "Missing required headers"),
+    (_stale_event, "Message timestamp too old"),
+], ids=["tampered", "unsigned", "stale"])
+def test_a_rejected_delivery_is_401_and_logs_why(lam, monkeypatch, caplog, make_event, reason):
+    # ABU-37: a rejection was silent, so a dead feed left no trail. It must log the marker and
+    # the reason, but never the body or our secret.
+    handler = _use_real_verifier(lam, monkeypatch)
+    monkeypatch.setattr(handler, "TransactionRepository", lambda: _real_repo(lam))
+    caplog.set_level(logging.INFO)
+
+    assert handler.lambda_handler(make_event(), None)["statusCode"] == 401
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any(_REJECTED in message and reason in message for message in warnings), caplog.text
+    assert _SECRET not in caplog.text
+    assert _DELIVERY_BODY not in caplog.text
+
+
+def _secret_read_fails(lam, monkeypatch):
+    def failing_read():
+        raise ValueError(f"Error fetching parameter {lam.handler.BANKSYNC_WEBHOOK_SECRET_PATH}")
+    monkeypatch.setattr(lam.handler, "get_webhook_signing_secret", failing_read)
+
+
+def _verifier_setup_fails(lam, monkeypatch):
+    def failing_webhook(secret):
+        raise RuntimeError("Secret can't be empty.")
+    monkeypatch.setattr(lam.handler, "Webhook", failing_webhook)
+
+
+@pytest.mark.parametrize("break_our_side", [_secret_read_fails, _verifier_setup_fails],
+                         ids=["secret_read", "verifier_setup"])
+def test_our_signing_setup_failing_is_500_and_logs_an_error(lam, monkeypatch, caplog, break_our_side):
+    # ABU-37: when OUR secret can't be loaded, BankSync must be told 500 (it retries), not
+    # 401 "your request was wrong" (it gives up), and the failure must be logged.
+    handler = _use_real_verifier(lam, monkeypatch)
+    repo = _real_repo(lam)
+    monkeypatch.setattr(handler, "TransactionRepository", lambda: repo)
+    break_our_side(lam, monkeypatch)
+    caplog.set_level(logging.INFO)
+    event = _signed_event(_DELIVERY_BODY, base64_body=False, mixed_case_headers=False)
+
+    assert handler.lambda_handler(event, None)["statusCode"] == 500
+
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert any(_SECRET_UNAVAILABLE in message for message in errors), caplog.text
+    assert repo.has_event("evt_1") is False
+
+
+def test_a_validly_signed_delivery_logs_no_rejection(lam, monkeypatch, caplog):
+    handler = _use_real_verifier(lam, monkeypatch)
+    monkeypatch.setattr(handler, "TransactionRepository", lambda: _real_repo(lam))
+    monkeypatch.setattr(handler, "process_transaction", lambda payload, repo: None)
+    caplog.set_level(logging.INFO)
+    event = _signed_event(_DELIVERY_BODY, base64_body=False, mixed_case_headers=False)
+
+    assert handler.lambda_handler(event, None) == {"statusCode": 200, "body": "ok"}
+    assert _REJECTED not in caplog.text
+    assert _SECRET_UNAVAILABLE not in caplog.text
+
+
+def test_banksync_retry_after_a_failed_secret_read_is_processed(lam, monkeypatch):
+    # [A1] The 500 only helps if BankSync's retry can succeed: a failed SSM read must not stick
+    # in the warm container, so the retry re-reads SSM and stores the delivery.
+    handler = _use_real_verifier(lam, monkeypatch)
+    lam.api_key._cache.pop(handler.BANKSYNC_WEBHOOK_SECRET_PATH)
+    repo = _real_repo(lam)
+    monkeypatch.setattr(handler, "TransactionRepository", lambda: repo)
+    monkeypatch.setattr(handler, "process_transaction", lambda payload, repo: None)
+    ssm_reads = iter([ValueError("Error fetching parameter: AccessDenied"), _SECRET])
+
+    def get_param(path):
+        result = next(ssm_reads)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(lam.api_key, "get_param", get_param)
+    event = _signed_event(_DELIVERY_BODY, base64_body=False, mixed_case_headers=False)
+
+    assert handler.lambda_handler(event, None)["statusCode"] == 500
+    assert handler.lambda_handler(event, None) == {"statusCode": 200, "body": "ok"}
+    assert repo.has_event("evt_1") is True
 
 
 # --- data-loss regressions (see Board bug card) -----------------------------
@@ -465,9 +545,7 @@ def test_client_error_during_insert_is_not_reported_as_ok(lam, monkeypatch):
         "accountName": "ANZ Rewards Black Visa", "category": "FOOD_AND_DRINK",
         "pending": False, "type": "PAYMENT", "pendingTransactionId": None,
     }
-    monkeypatch.setattr(handler, "verify_and_parse",
-                        lambda e: {"id": "evt_1", "data": [valid_row]})
-    monkeypatch.setattr(handler, "TransactionRepository", lambda: repo)
+    _wire(lam, monkeypatch, repo, {"id": "evt_1", "data": [valid_row]})
 
     resp = handler.lambda_handler({}, None)
     # A failed write must honestly return 500 (→ BankSync retries), not masquerade
@@ -534,8 +612,7 @@ def test_dedup_and_retry_through_real_repository(lam, repo, monkeypatch):
             raise RuntimeError("write failed")
 
     monkeypatch.setattr(handler, "process_transaction", flaky)
-    monkeypatch.setattr(handler, "TransactionRepository", lambda: repo)
-    monkeypatch.setattr(handler, "verify_and_parse", lambda e: {"id": "evt_1", "data": []})
+    _wire(lam, monkeypatch, repo, {"id": "evt_1", "data": []})
 
     r1 = handler.lambda_handler({}, None)  # write fails -> NOT marked
     assert r1["statusCode"] == 500
