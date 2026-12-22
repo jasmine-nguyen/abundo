@@ -27,8 +27,8 @@ def test_each_page_forwards_range_page_size_and_the_previous_cursor(shared):
 
 
 def test_read_window_reads_every_page_of_every_mapped_account(shared):
-    # [A5] a multi-page account in the middle of the map is fully read, and every mapped
-    # account is visited once, in map order.
+    # [A5] a multi-page account in the middle of the map is fully read, every mapped
+    # account is visited, and rows merge in map order (calls arrive in any order).
     import constants
 
     accounts = list(constants.ACCOUNT_ID_MAP.values())
@@ -39,5 +39,9 @@ def test_read_window_reads_every_page_of_every_mapped_account(shared):
     repo = _AccountPagesTransactionRepo(pages)
     rows = shared.repository.read_window(repo, "2026-01-01", "2026-01-31")
     assert len(rows) == len(accounts) + 1
-    assert [c[0] for c in repo.calls] == accounts[:2] + [multi] + accounts[2:]
+    assert [r["account_id"] for r in rows] == accounts[:2] + [multi] + accounts[2:]
+    assert sorted(c[0] for c in repo.calls) == sorted(accounts + [multi])
+    for account in accounts:
+        expected_cursors = [None, "next"] if account == multi else [None]
+        assert [c[4] for c in repo.calls if c[0] == account] == expected_cursors
     assert sorted(r["n"] for r in rows if r["account_id"] == multi) == [0, 1]
