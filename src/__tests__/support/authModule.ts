@@ -88,12 +88,13 @@ export function keychainSpies() {
   };
 }
 
-/** The Hosted UI's sign-in prompt, code exchange and token refresh, for authSessionMock. */
+/** The Hosted UI's sign-in prompt, code exchange, token refresh and revoke, for authSessionMock. */
 export function hostedUiSpies() {
   return {
     promptAsync: jest.fn<() => Promise<unknown>>(),
     exchange: jest.fn<(...a: unknown[]) => Promise<unknown>>(),
     refresh: jest.fn<(...a: unknown[]) => Promise<unknown>>(),
+    revoke: jest.fn<(...a: unknown[]) => Promise<unknown>>(),
   };
 }
 
@@ -107,6 +108,15 @@ export function resetAuthSpies(
   keychain.deleteItem.mockReset().mockResolvedValue(undefined);
   keychain.canUseBiometric.mockReset().mockReturnValue(false);
   for (const spies of others) for (const spy of Object.values(spies)) spy.mockReset();
+}
+
+/** The Cognito RevokeToken requests a stubFetch spy received (the native-password sign-out revoke). */
+export function revokeTokenCalls(fetch: { mock: { calls: [string, RequestInit?][] } }) {
+  return fetch.mock.calls.filter(
+    ([, init]) =>
+      (init?.headers as Record<string, string> | undefined)?.['x-amz-target'] ===
+      'AWSCognitoIdentityProviderService.RevokeToken',
+  );
 }
 
 /** The calls a keychain spy received for one key. */
@@ -131,6 +141,7 @@ type AuthSessionFakes = {
   promptAsync?: () => Promise<unknown>;
   exchange?: (...a: unknown[]) => unknown;
   refresh?: (...a: unknown[]) => unknown;
+  revoke?: (...a: unknown[]) => unknown;
   onAuthRequest?: (cfg: unknown) => void;
   overrides?: Record<string, unknown>;
 };
@@ -139,6 +150,7 @@ export function authSessionMock({
   promptAsync,
   exchange = jest.fn(),
   refresh = jest.fn(),
+  revoke = jest.fn(async () => true),
   onAuthRequest,
   overrides,
 }: AuthSessionFakes = {}) {
@@ -154,6 +166,7 @@ export function authSessionMock({
     },
     exchangeCodeAsync: exchange,
     refreshAsync: refresh,
+    revokeAsync: revoke,
     ...overrides,
   };
 }
