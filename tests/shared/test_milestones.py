@@ -317,6 +317,30 @@ def test_none_default_marks_into_the_same_historical_item_not_a_new_one(shared):
     r._table.store[("NOTIFY#MILESTONE", "FIRED")] = {
         "pk": "NOTIFY#MILESTONE", "sk": "FIRED", "fired": {"0"},
     }
-    r.mark_milestone_fired("id:m1:bal:480000.00")            # no scope → shared default
+    r.claim_milestones_fired({"id:m1:bal:480000.00"})        # no scope → shared default
     assert set(r._table.store.keys()) == {("NOTIFY#MILESTONE", "FIRED")}   # still ONE item
     assert r.fired_milestones() == {"0", "id:m1:bal:480000.00"}
+
+
+def test_two_overlapping_senders_on_one_crossing_send_one_push(shared, monkeypatch):
+    # ABU-89: the daily poll and a pull-to-refresh see the same multi-rung crossing at once.
+    # The second caller runs to the end right after the first has read the fired set, so both
+    # read it before anything is claimed. Only one push may go out.
+    notify = notify_repo()
+    pushes = []
+    read = notify.fired_milestones
+
+    def read_then_let_the_other_caller_run(scope=None):
+        fired = read(scope)
+        notify.fired_milestones = read
+        _notify(shared, old="600000", new="290000", notify=notify)
+        return fired
+
+    def send_push(title, body, tokens, **kw):
+        pushes.append(title)
+        return {"sent": len(tokens), "ok": len(tokens), "pruned": []}
+
+    monkeypatch.setattr(shared.milestones, "send_push", send_push)
+    notify.fired_milestones = read_then_let_the_other_caller_run
+    _notify(shared, old="600000", new="290000", notify=notify)
+    assert pushes == ["\U0001f389 Milestone reached — Halfway!"]

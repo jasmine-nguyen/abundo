@@ -229,10 +229,11 @@ def notify_milestone_crossing(old_balance, new_balance, *, loanfacts_repo, devic
 
     Measures against the user's saved plan; no readable plan means nothing to celebrate
     (WHIT-830). Fires the furthest-along newly-crossed milestone and
-    marks EVERY freshly-crossed one fired (so a lump-sum jump past several doesn't nag later) —
-    marking REGARDLESS of send outcome, because the stored prior balance means a crossing is
-    never re-detected, so "mark only on send" would lose the push forever on a transient
-    failure. Short-circuits before any I/O when nothing new was crossed, and before sending
+    claims EVERY freshly-crossed one (so a lump-sum jump past several doesn't nag later) in one
+    all-or-nothing write BEFORE sending, so a concurrent caller on the same crossing can't send
+    too (ABU-89). The claim stands REGARDLESS of send outcome, because the stored prior balance
+    means a crossing is never re-detected, so "mark only on send" would lose the push forever on
+    a transient failure. Short-circuits before any I/O when nothing new was crossed, and before sending
     when no device is registered — EXCEPT that a non-empty plan first reads the marker
     set to reconcile away dead markers (WHIT-385), so that path does one read (and a write only
     when there's a dead key) even on a no-crossing poll. Returns 1 if a push was sent, else 0.
@@ -299,6 +300,11 @@ def notify_milestone_crossing(old_balance, new_balance, *, loanfacts_repo, devic
     if not tokens:
         return 0
 
+    # Claim before sending (ABU-89): the daily poll and a refresh can see the same crossing at
+    # once, and only the caller whose claim lands sends.
+    if not notify_repo.claim_milestones_fired({m.key for m in fresh}, scope):
+        return 0
+
     furthest = fresh[0]  # sorted asc by target → lowest balance = furthest paid down
     send_push(
         _TITLE.format(label=furthest.label),
@@ -306,8 +312,6 @@ def notify_milestone_crossing(old_balance, new_balance, *, loanfacts_repo, devic
         tokens,
         data={"type": "milestone"},  # deep-link a tap to the milestone plan screen (WHIT-322)
     )
-    for milestone in fresh:  # mark regardless of send outcome (see docstring)
-        notify_repo.mark_milestone_fired(milestone.key, scope)
     return 1
 
 

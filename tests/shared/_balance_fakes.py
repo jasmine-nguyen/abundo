@@ -100,7 +100,7 @@ def balance_repo(rows=(), last=None, upsert_fails=False):
         repo.upsert_balance(row["account_id"], row["amount"], row["available_balance"],
                             row["currency"], row["as_of"], row["account_type"])
     if last is not None:
-        repo.set_last_refresh_at(last)
+        repo.claim_refresh(last, 0)
     repo._table.put_calls.clear()
     if upsert_fails:
         repo._table.fail("put_item")
@@ -150,8 +150,13 @@ def balance_writes(repo):
 
 
 def marker_writes(repo):
-    """The epoch of each refresh-marker write, in order."""
+    """The epoch of each refresh-marker write attempt, in order (a refused claim included)."""
     return [at for kind, at in balance_writes(repo) if kind == "set"]
+
+
+def stored_marker(repo, name="REFRESH"):
+    """The epoch the `name` throttle marker holds now (REFRESH or BANKSYNC)."""
+    return repo._table.store[(f"ACCTBAL#{name}", "MARKER")]["last_fetch_at"]
 
 
 def upserted(repo):

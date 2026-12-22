@@ -88,7 +88,9 @@ def notify_goal_checkpoint_crossing(
     old_signed, new_signed, *, goal, goal_id, synced, device_repo, notify_repo, scope=None
 ) -> int:
     """Send one push when a goal's balance crosses a checkpoint. Fires the furthest-along freshly
-    crossed checkpoint and marks EVERY freshly-crossed one — regardless of send outcome, because
+    crossed checkpoint and claims EVERY freshly-crossed one in one all-or-nothing write before sending,
+    so a concurrent caller on the same crossing can't send too (ABU-89). The claim stands
+    regardless of send outcome, because
     the stored prior balance means a crossing is never re-detected, so "mark only on send" would
     lose the push forever on a transient failure. Short-circuits before any I/O when nothing was
     crossed, and before sending when no device is registered. Returns 1 if a push was sent, else 0.
@@ -118,6 +120,11 @@ def notify_goal_checkpoint_crossing(
         # therefore forgone, not deferred; that's acceptable (the user wasn't going to receive it).
         return 0
 
+    # Claim before sending (ABU-89): the daily poll and a refresh can see the same crossing at
+    # once, and only the caller whose claim lands sends.
+    if not notify_repo.claim_goal_checkpoints_fired({_checkpoint_marker(goal_id, cp) for cp in fresh}, scope):
+        return 0
+
     # fresh[-1] is the furthest-along freshly-crossed rung — last in stored-ladder order. Safe ONLY
     # because the writer (_validate_goal_checkpoints in lambda_api) enforces a strictly increasing
     # ladder for grow / strictly decreasing for paydown, so stored order == monotonic in direction
@@ -131,8 +138,6 @@ def notify_goal_checkpoint_crossing(
         tokens,
         data={"type": "goalcheckpoint", "goalId": goal_id},  # deep-link a tap to the goals screen
     )
-    for checkpoint in fresh:  # mark regardless of send outcome (see docstring)
-        notify_repo.mark_goal_checkpoint_fired(_checkpoint_marker(goal_id, checkpoint), scope)
     return 1
 
 

@@ -18,6 +18,7 @@ from _dynamo_fakes import FakeTable
 from _milestone_fakes import FakeDeviceRepo
 
 CYCLE = {"length": 14, "last_pay_date": "2026-06-06"}
+CYCLE_START = "2026-07-04"  # the cycle TODAY falls in; the goal markers are keyed on it (ABU-89)
 TODAY = date(2026, 7, 11)
 
 

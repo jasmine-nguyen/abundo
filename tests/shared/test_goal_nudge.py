@@ -8,11 +8,12 @@ goal (a positive/abs balance would read as met and never fire — the critic's M
 Fortnightly cycle, paydays land …Jul4, Jul18, Aug1, Aug15; "today" = Sat 11 Jul 2026.
 """
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
 
-from _goal_nudge_fakes import CYCLE, TODAY, notify_repo, _grow, _manual, _run
+from _goal_nudge_fakes import CYCLE, CYCLE_START, TODAY, notify_repo, _grow, _manual, _run
 
 
 # --- is_behind (option A) ----------------------------------------------------
@@ -59,7 +60,7 @@ class TestNotifyBehindGoals:
         assert sent == 1
         # remaining 6000 over 1 payday -> $6,000/payday; target month July.
         assert rec.calls[0]["body"] == "Your Holiday fund needs $6,000/payday to hit July."
-        assert "GOAL#g1" in notify.fired_markers(CYCLE["last_pay_date"], CYCLE["length"])
+        assert "GOAL#g1" in notify.fired_markers(CYCLE_START, CYCLE["length"])
 
     def test_behind_push_carries_goal_deeplink_data(self, shared, monkeypatch):
         # WHIT-322: the push carries data={"type": "goal"} so a tap opens the goals screen.
@@ -84,21 +85,11 @@ class TestNotifyBehindGoals:
 
     def test_dedupe_same_cycle_does_not_resend(self, shared, monkeypatch):
         notify = notify_repo()
-        notify.mark_fired(CYCLE["last_pay_date"], CYCLE["length"], "GOAL#g1")
+        notify.mark_fired(CYCLE_START, CYCLE["length"], "GOAL#g1")
         sent, rec, *_ = _run(shared, monkeypatch, {"g1": _grow()},
                              balances={"up-spending": Decimal(4000)}, notify=notify)
         assert sent == 0
         assert rec.calls == []
-
-    def test_rearm_next_cycle_resends(self, shared, monkeypatch):
-        notify = notify_repo()
-        s1, *_ = _run(shared, monkeypatch, {"g1": _grow()},
-                      balances={"up-spending": Decimal(4000)}, notify=notify)
-        # A new pay cycle (different last_pay_date) -> new marker key -> re-arms.
-        new_cycle = {"length": 14, "last_pay_date": "2026-06-20"}
-        s2, *_ = _run(shared, monkeypatch, {"g1": _grow()},
-                      balances={"up-spending": Decimal(4000)}, notify=notify, cycle=new_cycle)
-        assert s1 == 1 and s2 == 1
 
     def test_mark_on_landing_send_fails_then_retries(self, shared, monkeypatch):
         notify = notify_repo()
@@ -106,7 +97,7 @@ class TestNotifyBehindGoals:
         s1, *_ = _run(shared, monkeypatch, {"g1": _grow()},
                       balances={"up-spending": Decimal(4000)}, notify=notify, send_ok=0)
         assert s1 == 0
-        assert notify.fired_markers(CYCLE["last_pay_date"], CYCLE["length"]) == set()
+        assert notify.fired_markers(CYCLE_START, CYCLE["length"]) == set()
         # Next sweep in the same cycle re-sends and lands.
         s2, *_ = _run(shared, monkeypatch, {"g1": _grow()},
                       balances={"up-spending": Decimal(4000)}, notify=notify, send_ok=1)
@@ -126,7 +117,7 @@ class TestStaleNudge:
         sent, rec, notify, *_ = _run(shared, monkeypatch, {"m1": _manual()})
         assert sent == 1
         assert rec.calls[0]["body"] == "Your Car savings balance is 71 days old — tap to update."
-        assert "GOAL#m1#stale" in notify.fired_markers(CYCLE["last_pay_date"], CYCLE["length"])
+        assert "GOAL#m1#stale" in notify.fired_markers(CYCLE_START, CYCLE["length"])
 
     def test_stale_push_carries_goal_deeplink_data(self, shared, monkeypatch):
         # WHIT-322 GAP — the STALE nudge is a second, conceptually-distinct send site that also
@@ -143,18 +134,18 @@ class TestStaleNudge:
         # (Fail-on-revert for the per-trigger marker split — a single shared guard would swallow
         # this.) target_date near so the goal is also behind, its behind marker pre-seeded.
         notify = notify_repo()
-        notify.mark_fired(CYCLE["last_pay_date"], CYCLE["length"], "GOAL#m1")
+        notify.mark_fired(CYCLE_START, CYCLE["length"], "GOAL#m1")
         goal = _manual(target_date="2026-07-18")  # behind AND stale
         sent, rec, notify, *_ = _run(shared, monkeypatch, {"m1": goal}, notify=notify)
         assert sent == 1
         assert rec.calls[0]["title"] == shared.goal_nudge._STALE_TITLE
-        markers = notify.fired_markers(CYCLE["last_pay_date"], CYCLE["length"])
+        markers = notify.fired_markers(CYCLE_START, CYCLE["length"])
         assert "GOAL#m1#stale" in markers
 
 
     def test_stale_dedupe_same_cycle(self, shared, monkeypatch):
         notify = notify_repo()
-        notify.mark_fired(CYCLE["last_pay_date"], CYCLE["length"], "GOAL#m1#stale")
+        notify.mark_fired(CYCLE_START, CYCLE["length"], "GOAL#m1#stale")
         sent, rec, *_ = _run(shared, monkeypatch, {"m1": _manual()}, notify=notify)
         assert sent == 0
         assert rec.calls == []
@@ -186,11 +177,11 @@ class TestNotifyMultiAndCollisions:
         # [A35] goal_nudge shares the per-cycle FIRED set with budget alerts. A budget
         # "groceries#80" marker present must NOT be mistaken for the goal's "GOAL#g1"
         # marker: the goal still fires, and both markers coexist afterwards.
-        notify = notify_repo(seed={(CYCLE["last_pay_date"], CYCLE["length"]): {"groceries#80"}})
+        notify = notify_repo(seed={(CYCLE_START, CYCLE["length"]): {"groceries#80"}})
         sent, rec, notify, *_ = _run(shared, monkeypatch, {"g1": _grow()},
                                  balances={"up-spending": Decimal(4000)}, notify=notify)
         assert sent == 1
-        assert notify.fired_markers(CYCLE["last_pay_date"], CYCLE["length"]) == {"groceries#80", "GOAL#g1"}
+        assert notify.fired_markers(CYCLE_START, CYCLE["length"]) == {"groceries#80", "GOAL#g1"}
 
 
 # --- folded from test_goal_nudge_gaps.py (WHIT-463) ---
@@ -210,7 +201,7 @@ class TestStaleNudgeGaps:
         assert sent == 2
         titles = {c["title"] for c in rec.calls}
         assert titles == {shared.goal_nudge._STALE_TITLE, shared.goal_nudge._TITLE}
-        assert notify.fired_markers(CYCLE["last_pay_date"], CYCLE["length"]) == {
+        assert notify.fired_markers(CYCLE_START, CYCLE["length"]) == {
             "GOAL#sm#stale", "GOAL#bg"}
 
 
@@ -219,10 +210,36 @@ class TestStaleNudgeGaps:
         # is already set this cycle, so only the BEHIND trigger may fire on the same goal. A single
         # shared guard (or a marker collapse) would swallow it.
         notify = notify_repo()
-        notify.mark_fired(CYCLE["last_pay_date"], CYCLE["length"], "GOAL#m1#stale")
+        notify.mark_fired(CYCLE_START, CYCLE["length"], "GOAL#m1#stale")
         goal = _manual(target_date="2026-07-18")  # behind AND stale
         sent, rec, notify, *_ = _run(shared, monkeypatch, {"m1": goal}, notify=notify)
         assert sent == 1
         assert rec.calls[0]["title"] == shared.goal_nudge._TITLE
-        assert notify.fired_markers(CYCLE["last_pay_date"], CYCLE["length"]) == {
+        assert notify.fired_markers(CYCLE_START, CYCLE["length"]) == {
             "GOAL#m1#stale", "GOAL#m1"}
+
+
+# --- ABU-89: markers keyed on the current pay cycle, not the stored payday ---
+
+class TestNudgeRepeatsNextCycle:
+    # The stored last_pay_date never moves forward, so the marker must be keyed on the cycle
+    # start that `today` falls in. CYCLE: paydays …Jul4, Jul18; TODAY (Jul 11) is in the Jul4 cycle.
+    NEXT_CYCLE_DAY = date(2026, 7, 18)
+
+    def test_behind_nudge_repeats_in_the_next_cycle_with_the_same_stored_payday(self, shared, monkeypatch):
+        notify = notify_repo()
+        goal = _grow(target_date="2026-07-25")
+        balances = {"up-spending": Decimal(4000)}
+        s1, *_ = _run(shared, monkeypatch, {"g1": goal}, balances=balances, notify=notify)
+        s_same, *_ = _run(shared, monkeypatch, {"g1": goal}, balances=balances, notify=notify,
+                          today=date(2026, 7, 12))
+        s_next, *_ = _run(shared, monkeypatch, {"g1": goal}, balances=balances, notify=notify,
+                          today=self.NEXT_CYCLE_DAY)
+        assert (s1, s_same, s_next) == (1, 0, 1)
+
+    def test_stale_nudge_repeats_in_the_next_cycle_with_the_same_stored_payday(self, shared, monkeypatch):
+        notify = notify_repo()
+        s1, *_ = _run(shared, monkeypatch, {"m1": _manual()}, notify=notify)
+        s_same, *_ = _run(shared, monkeypatch, {"m1": _manual()}, notify=notify, today=date(2026, 7, 12))
+        s_next, *_ = _run(shared, monkeypatch, {"m1": _manual()}, notify=notify, today=self.NEXT_CYCLE_DAY)
+        assert (s1, s_same, s_next) == (1, 0, 1)

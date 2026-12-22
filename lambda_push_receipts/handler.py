@@ -110,13 +110,13 @@ def lambda_handler(event, context):
     try:
         access_token = get_access_token()
     except Exception as e:
-        logger.error("push-receipt sweep skipped, could not read the Expo token: %s", e)
+        logger.error("PUSH_RECEIPT_SWEEP_FAILED skipped, could not read the Expo token: %s", e)
         return {"pending": 0, "ok": 0, "pruned": 0, "failed": 0}
 
     try:
         summary = _sweep(access_token)
     except Exception:
-        logger.exception("push-receipt sweep failed")
+        logger.exception("PUSH_RECEIPT_SWEEP_FAILED sweep raised")
         return {"pending": 0, "ok": 0, "pruned": 0, "failed": 0}
 
     logger.info(

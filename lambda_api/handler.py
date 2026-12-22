@@ -2838,9 +2838,9 @@ def refresh_account_balances(repo: AccountBalanceRepository) -> dict:
     Best-effort per account (matches the daily poller): one broken/re-linked account keeps its
     last-good row and never blocks the others. A 502 comes back only when EVERY account failed.
     """
-    now = int(time.time())
-    last = repo.get_last_refresh_at()
-    if last is not None and now - last < REFRESH_THROTTLE_SECONDS:
+    # Claim the throttle before any bank call (ABU-89), armed on any attempt so pull-spam during a
+    # bank hiccup still backs off. A concurrent refresh loses the claim and gets the stored rows.
+    if not repo.claim_refresh(int(time.time()), REFRESH_THROTTLE_SECONDS):
         return _json_response(200, get_account_balances(repo))
 
     api_key = get_api_key()
@@ -2853,9 +2853,6 @@ def refresh_account_balances(repo: AccountBalanceRepository) -> dict:
             except (BalanceError, OSError, ValueError) as e:
                 # Best-effort: log and skip this account; the others still refresh.
                 logger.warning("live balance refresh failed for one account: %s", e)
-
-    # Arm the throttle on any live attempt, so pull-spam during a bank hiccup still backs off.
-    repo.set_last_refresh_at(now)
 
     if not fresh:
         return _json_response(502, {"error": "could not refresh balances"})
@@ -2978,12 +2975,10 @@ def sync_bank_transactions(repo: AccountBalanceRepository) -> dict:
     """
     start = time.monotonic()
     deadline = start + BANK_SYNC_WAIT_SECONDS
-    now = int(time.time())
-    last = repo.get_last_bank_sync_at()
-    if last is not None and now - last < BANK_SYNC_COOLDOWN_SECONDS:
+    # Claim the cooldown on any attempt, before any bank call, so pulls during a bank hiccup still
+    # back off and two pulls at once trigger one sync (ABU-89).
+    if not repo.claim_bank_sync(int(time.time()), BANK_SYNC_COOLDOWN_SECONDS):
         return _json_response(200, {"status": "cooldown"})
-    # Arm the cooldown on any attempt, so pulls during a bank hiccup still back off.
-    repo.set_last_bank_sync_at(now)
 
     api_key = get_api_key()
     jobs, already_running, failed_triggers = _trigger_all_feeds(api_key)

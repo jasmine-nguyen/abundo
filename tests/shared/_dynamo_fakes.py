@@ -6,7 +6,7 @@ instead of matching whitelisted strings, so the REAL repositories run over it un
 - UpdateExpression: SET ``path = :v``, REMOVE ``path``, ADD ``path :v`` (number += / set |=),
   DELETE ``path :v`` (set -=; the attribute goes when empty). Paths are ``#a.#b.#c`` at any depth.
 - ConditionExpression: ``attribute_exists(path)``, ``attribute_not_exists(path)``,
-  ``path = :v``, ``path <> :v``, ``contains(path, :v)``, ``NOT``, ``AND``, ``OR``, parentheses.
+  ``path = :v``, ``path <> :v``, ``path <= :v``, ``contains(path, :v)``, ``NOT``, ``AND``, ``OR``, parentheses.
 - query: KeyConditionExpression / FilterExpression are the ``_Predicate``s the fake boto3
   ``Key``/``Attr`` build (see ``_boto_stubs``), newest-first ordering, Limit and cursors, and
   ``page_size`` for DynamoDB's 1MB page (cut before the filter runs).
@@ -210,7 +210,7 @@ def _check_set_type(operand, current):
         raise _client_error("ValidationException", "Type mismatch for attribute to update")
 
 
-_CONDITION_TOKEN = re.compile(r"\s*(<>|=|\(|\)|,|[#:]?[A-Za-z_][\w.#]*)")
+_CONDITION_TOKEN = re.compile(r"\s*(<>|<=|=|\(|\)|,|[#:]?[A-Za-z_][\w.#]*)")
 
 
 class _Condition:
@@ -304,6 +304,8 @@ class _Condition:
             return left is not _MISSING and left == right
         if comparator == "<>":
             return left != right
+        if comparator == "<=":
+            return left is not _MISSING and left <= right
         raise self._unknown()
 
     def _operand(self, token):

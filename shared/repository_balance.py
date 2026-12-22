@@ -11,7 +11,7 @@ that the windowed transaction feed queries.
 from decimal import Decimal
 from typing import Optional
 
-from repository_base import RepositoryBase, db_errors
+from repository_base import RepositoryBase, conditional_write, db_errors
 
 
 def _account_balance_key(account_id: str) -> dict:
@@ -91,38 +91,25 @@ class AccountBalanceRepository(RepositoryBase):
             })
         return out
 
-    def _get_marker(self, name: str) -> Optional[int]:
-        with db_errors(f"read {name} marker"):
-            item = self._get_table().get_item(Key=_marker_key(name)).get("Item")
-        if item is None:
-            return None
-        return int(item["last_fetch_at"])
+    def _claim_marker(self, name: str, now: int, window: int) -> bool:
+        """Stamp the `name` marker with `now` ONLY if it's absent or at least `window` seconds old,
+        in one conditional put. True if this caller claimed it (and so may call the bank), False
+        if a recent or concurrent caller holds it (ABU-89)."""
+        return conditional_write(f"claim {name} marker", lambda: self._get_table().put_item(
+            Item={**_marker_key(name), "last_fetch_at": now},
+            ConditionExpression="attribute_not_exists(pk) OR last_fetch_at <= :cutoff",
+            ExpressionAttributeValues={":cutoff": now - window},
+        ))
 
-    def _set_marker(self, name: str, now: int) -> None:
-        with db_errors(f"write {name} marker"):
-            self._get_table().put_item(Item={**_marker_key(name), "last_fetch_at": now})
+    def claim_refresh(self, now: int, window: int) -> bool:
+        """Claim an on-demand live refresh at epoch `now` unless one ran within `window` seconds.
+        Backs the throttle on POST /accounts/balances/refresh; armed on any attempt."""
+        return self._claim_marker("REFRESH", now, window)
 
-    def get_last_refresh_at(self) -> Optional[int]:
-        """Epoch seconds of the last on-demand live refresh, or None if never refreshed.
-
-        Backs the 60s throttle on POST /accounts/balances/refresh.
-        """
-        return self._get_marker("REFRESH")
-
-    def set_last_refresh_at(self, now: int) -> None:
-        """Record that a live refresh was attempted at epoch `now` (plain put)."""
-        self._set_marker("REFRESH", now)
-
-    def get_last_bank_sync_at(self) -> Optional[int]:
-        """Epoch seconds of the last pull's BankSync sync attempt, or None if never.
-
-        Backs the 2-minute cooldown on POST /transactions/sync (ABU-106).
-        """
-        return self._get_marker("BANKSYNC")
-
-    def set_last_bank_sync_at(self, now: int) -> None:
-        """Record that a pull's BankSync sync was attempted at epoch `now` (plain put)."""
-        self._set_marker("BANKSYNC", now)
+    def claim_bank_sync(self, now: int, window: int) -> bool:
+        """Claim a pull's BankSync sync at epoch `now` unless one ran within `window` seconds.
+        Backs the cooldown on POST /transactions/sync (ABU-106)."""
+        return self._claim_marker("BANKSYNC", now, window)
 
 
 def _feed_watch_key(account_id: str) -> dict:

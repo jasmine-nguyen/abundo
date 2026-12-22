@@ -15,7 +15,7 @@ from _api_event import api_event
 from _balance_fakes import (
     CHECKPOINT_GOAL, CHECKPOINT_PUSH_TITLE, LIVE_PAYLOADS, REFRESH_EVENT, BrokenGoalsRepo, balance_repo,
     fetch_all, fetch_all_but_homeloan, freeze_time, homeloan_row, marker_writes, milestone_spy, spending_row,
-    stub_bank, stub_refresh_side_effects, upserted,
+    stored_marker, stub_bank, stub_refresh_side_effects, upserted,
 )
 from _dynamo_fakes import FakeTable
 from _http_fakes import FakeResponse
@@ -91,7 +91,7 @@ def test_refresh_throttled_returns_stored_without_bank_call(handler, monkeypatch
              "currency": "AUD", "as_of": "d", "account_type": "checking"},
         ]
         assert calls == []
-        assert marker_writes(repo) == []
+        assert stored_marker(repo) == 1000  # a throttled call doesn't extend the window
         return
     assert set(calls) == set(LIVE_PAYLOADS)
     assert marker_writes(repo) == [1000 + seconds_since_last]
@@ -342,3 +342,33 @@ def test_refresh_runs_milestone_and_goal_checks_independently(
 
     assert len(milestone_calls) == expected_milestone_calls
     assert pushes == expected_pushes
+
+
+def test_two_overlapping_refreshes_make_one_round_of_bank_calls(handler, monkeypatch):
+    # ABU-89: two pull-to-refreshes at once (two phones). The second arrives while the first
+    # is still fetching from the bank, before the first has finished. Only the first may call
+    # BankSync; the second gets the stored balances.
+    import threading
+
+    repo = balance_repo(rows=[_STORED_SPENDING], last=None)
+    monkeypatch.setattr(handler, "AccountBalanceRepository", lambda: repo)
+    freeze_time(handler, monkeypatch, 1000)
+    lock = threading.Lock()
+    calls = []
+    second_response = []
+
+    def fetch(bid, aid, key, **kw):
+        with lock:
+            calls.append(aid)
+            first = len(calls) == 1
+        if first:
+            second_response.append(handler.lambda_handler(REFRESH_EVENT, None))
+        return LIVE_PAYLOADS[aid]
+
+    stub_bank(handler, monkeypatch, fetch)
+
+    handler.lambda_handler(REFRESH_EVENT, None)
+
+    assert sorted(calls) == sorted(LIVE_PAYLOADS)
+    assert second_response[0]["statusCode"] == 200
+    assert json.loads(second_response[0]["body"])[0]["amount"] == 96270.59
