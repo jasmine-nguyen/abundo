@@ -45,7 +45,7 @@ async function tick(times = 1) {
 }
 
 beforeEach(() => { queryClient.clear(); jest.useFakeTimers(); resetAuth(); });
-afterEach(() => { jest.useRealTimers(); queryClient.clear(); });
+afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); queryClient.clear(); });
 
 it('starts a job, shows it running, and polls to success — refreshing caches once', async () => {
   const invalidate = jest.spyOn(queryClient, 'invalidateQueries');

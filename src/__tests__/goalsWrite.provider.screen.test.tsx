@@ -175,8 +175,8 @@ it('deleteGoal is a no-op false when the id is not in the cache', async () => {
 // ADVERSARIAL edge coverage the happy-path suite above does not lock: create into an
 // EMPTY/undefined ['goals'] cache (`prev ?? []`), the create reconcile swapping the optimistic
 // row for a DIFFERENT server row, an edit whose id is concurrently REMOVED before the api
-// settles (rollback must NOT resurrect — on failure AND success), delete of the FIRST and LAST
-// element restoring order, and two concurrent successful deletes. Same AppProvider + singleton
+// settles (rollback must NOT resurrect — on failure AND success), and two concurrent successful
+// deletes. Same AppProvider + singleton
 // queryClient; the module-scope beforeEach/afterEach clear the cache between these too.
 
 // [G1] create with NO ['goals'] cache entry yet (hub never opened) — the `prev ?? []` guard.

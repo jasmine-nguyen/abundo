@@ -63,7 +63,7 @@ function seedThreeUncategorizedPages() {
 }
 
 beforeEach(() => { queryClient.clear(); resetAuth(); });
-afterEach(() => { queryClient.clear(); });
+afterEach(() => { queryClient.clear(); jest.restoreAllMocks(); });
 
 describe('now or background job', () => {
   beforeEach(() => { jest.useFakeTimers(); });

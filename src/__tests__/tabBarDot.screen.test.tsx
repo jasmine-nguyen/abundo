@@ -52,9 +52,9 @@ describe('the dot falls back to the local recent-window count when the server co
   // WHIT-203: the dot comes from the tab bar's own recent-transactions read. Reverting the tab bar
   // off that read (or breaking countUncategorized's input) fails these.
   it.each([
-    ['an uncategorized, budget-counting txn', null, true],
-    ['none uncategorized', 'coffee', false],
-  ])('the dot shows when the recent list has %s → %s', async (_case, category, shown) => {
+    ['an uncategorized, budget-counting txn', true, null],
+    ['none uncategorized', false, 'coffee'],
+  ])('the dot shows when the recent list has %s → %s', async (_case, shown, category) => {
     server.seed('/transactions', [txn({ category, counts_to_budget: true })]);
     await renderWithQueries(<TabBar {...singleTab} />);
     expect(screen.queryByTestId('tab-uncat-dot') !== null).toBe(shown);

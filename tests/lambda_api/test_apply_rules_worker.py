@@ -48,7 +48,9 @@ def test_worker_records_progress_as_it_files(apply_rules_worker, monkeypatch):
     # the initial "matched" write. The bar's `filed` rises monotonically and never exceeds matched.
     filed_values = [c["filed"] for c in progress_writes(job_repo) if "filed" in c]
     assert filed_values == sorted(filed_values)
-    assert all(c.get("filed", 0) <= c.get("matched", 120) for c in progress_writes(job_repo))
+    matched = next(c["matched"] for c in progress_writes(job_repo) if "matched" in c)
+    assert matched == 120
+    assert all(filed <= matched for filed in filed_values)
     assert 50 in filed_values and 100 in filed_values
 
 

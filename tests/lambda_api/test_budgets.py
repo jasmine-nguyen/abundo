@@ -13,7 +13,7 @@ shared/repository_budget.py with boto3/botocore already faked.
 """
 
 import json
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from functools import partial
 
@@ -22,6 +22,7 @@ import pytest
 from _api_event import api_event
 from _budget_endpoint_fakes import _FakeCategoryRepo, _FakePayCycleRepo, _SpendCategoryRepo, _put_budget_event, _spend_cat
 from _budget_fakes import recording_budget_repo
+from _frozen_clock import frozen_datetime
 from _transaction_range_fakes import _DateFilteringTransactionRepo, _QueuedTransactionRepo
 
 
@@ -400,20 +401,17 @@ def test_list_budgets_window_counts_only_cycle_start_through_today(handler, monk
     assert txn_repo.calls[0][1:3] == ("2024-01-03", "2024-01-16")  # queried bounds: cycle_start .. today
 
 
+# 2024-06-30T15:30Z is already 2024-07-01 in Melbourne (UTC+10 in June/AEST).
+_LATE_UTC_EVENING = frozen_datetime(datetime(2024, 6, 30, 15, 30, tzinfo=timezone.utc))
+
+
 def test_melbourne_today_maps_utc_instant_to_local_date(handler, monkeypatch):
-    from datetime import datetime, timezone
-    # 2024-06-30T15:30Z is already 2024-07-01 in Melbourne (UTC+10 in June/AEST).
-    class _FrozenDatetime(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return datetime(2024, 6, 30, 15, 30, tzinfo=timezone.utc).astimezone(tz)
     import spend
-    monkeypatch.setattr(spend, "datetime", _FrozenDatetime)
+    monkeypatch.setattr(spend, "datetime", _LATE_UTC_EVENING)
     assert spend.melbourne_today().isoformat() == "2024-07-01"
 
 
 def test_melbourne_today_falls_back_to_utc_when_tzdata_missing(handler, monkeypatch):
-    from datetime import datetime, timezone
     from zoneinfo import ZoneInfoNotFoundError
     # Simulate tzdata missing from the layer: ZoneInfo raises. The budget path must
     # degrade to UTC, not 500.
@@ -421,7 +419,8 @@ def test_melbourne_today_falls_back_to_utc_when_tzdata_missing(handler, monkeypa
     def _boom(name):
         raise ZoneInfoNotFoundError(name)
     monkeypatch.setattr(spend, "ZoneInfo", _boom)
-    assert spend.melbourne_today() == datetime.now(timezone.utc).date()
+    monkeypatch.setattr(spend, "datetime", _LATE_UTC_EVENING)
+    assert spend.melbourne_today() == date(2024, 6, 30)
 
 
 # --- WHIT-220 Step 2: adversarial gap tests for sub-category roll-up ----------

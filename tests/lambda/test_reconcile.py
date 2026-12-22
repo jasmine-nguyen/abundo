@@ -1687,26 +1687,20 @@ def test_posted_resync_preserves_category_via_partial_update(lam, repo):
 def test_settlement_re_reads_twin_with_consistent_read(lam, repo):
     # The first-time settlement path re-reads the twin with ConsistentRead=True to
     # close the race window between pool scan and carry.
-    _seed_pending(repo, lam, txn_id="A", amount=Decimal("-5.50"),
-                  authorized_date="2026-06-29", pending=True, category="coffee")
-
+    pending = _seed_pending(repo, lam, txn_id="A", amount=Decimal("-5.50"),
+                            authorized_date="2026-06-29", pending=True, category="coffee")
     table = repo._table
-    consistent_reads = []
-    orig_get = table.get_item
-
-    def tracking_get(Key, ConsistentRead=False):
-        consistent_reads.append(ConsistentRead)
-        return orig_get(Key, ConsistentRead=ConsistentRead)
-
-    table.get_item = tracking_get
+    table.get_item_keys.clear()
+    table.consistent_reads.clear()
 
     posted = _norm(lam, txn_id="B", amount=Decimal("-5.50"),
                    authorized_date="2026-06-29", pending=False, category="FOOD_AND_DRINK")
     repo.insert_or_reconcile([posted])
 
-    # The first get_item is the resync-check (eventually consistent), the second is
-    # _refresh_carried_fields (must be ConsistentRead=True).
-    assert True in consistent_reads
+    # The resync-check reads the posted id (eventually consistent); _refresh_carried_fields
+    # re-reads the pending twin, which must be ConsistentRead=True.
+    reads = [((k["pk"], k["sk"]), consistent) for k, consistent in zip(table.get_item_keys, table.consistent_reads)]
+    assert ((_acc(pending), "TXN#A"), True) in reads
 
 
 def test_posted_resync_falls_back_to_insert_when_row_vanishes(lam, repo):

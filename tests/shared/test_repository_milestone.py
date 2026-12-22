@@ -83,7 +83,6 @@ def test_stored_empty_list_returns_empty_list_not_none(milestone_repo):
     # return [] so a caller can tell "saved, currently empty" from "unset".
     milestone_repo.set_milestones([])
     assert milestone_repo.get_milestones() == []
-    assert milestone_repo.get_milestones() is not None
 
 
 def test_row_without_milestones_attribute_reads_as_none(milestone_repo):

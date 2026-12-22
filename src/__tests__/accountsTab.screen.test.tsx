@@ -7,7 +7,7 @@
 // `../context` keeps the real selectors with a stubbed useAppContext. Fail-on-revert: dropping
 // `transactions.length === 0` from showError makes the "error with cached cards" case surface
 // the error.
-import { it, expect, jest, beforeEach } from '@jest/globals';
+import { it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import { routerSpies, resetRouter } from './support/routerMock';
 import React from 'react';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react-native';
@@ -62,6 +62,7 @@ beforeEach(() => {
   mockLarge = false;
   server.seed('/categories', [GROCERIES_RECORD]);
 });
+afterEach(() => { jest.useRealTimers(); });
 
 it('derives one card per account_id from the transactions (consistent name)', async () => {
   const anz = { ...ROW, transaction_id: 't1', account_id: 'a1', account_name: 'ANZ' };
@@ -286,9 +287,10 @@ it('every account-type chip icon is a real drawing', () => {
 });
 
 // ABU-66 / ABU-82: the header shows the compact "Updated … · ● 1 account behind ›" line like
-// Transactions (the seeded sync is months before the real clock), and each account card is a
+// Transactions (the seeded sync is two days before the pinned today), and each account card is a
 // labelled button: name and balance, or "balance not loaded yet" before the first poll.
 it('shows the Updated + bank sync line, and each card is a button labelled with name and balance', async () => {
+  pinToday(new Date(2026, 6, 10, 12, 0, 0));
   seedFeedPage(server, '/transactions/feed', [
     { ...ROW, transaction_id: 't1', account_id: 'a1', account_name: 'ANZ' },
     { ...ROW, transaction_id: 't2', account_id: 'a2', account_name: 'Up Spending' },

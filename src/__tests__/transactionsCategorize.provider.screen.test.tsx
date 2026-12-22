@@ -51,6 +51,7 @@ it('applyCategory(one) writes the tx cache AND invalidates budgets/breakdown but
   expect(cachedCategory('t1')).toBe('groceries'); // query cache write
   const keys = invalidatedKeys(invalidateSpy);
   expect(keys).toEqual(expect.arrayContaining(['budgets', 'breakdown'])); // WHIT-193 closure
+  expect(keys).not.toContain('transactions');
   invalidateSpy.mockRestore();
 });
 

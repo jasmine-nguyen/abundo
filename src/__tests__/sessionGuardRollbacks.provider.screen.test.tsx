@@ -251,10 +251,10 @@ it.each(SIGN_OUT_ROWS)(
 // [A21][A22] Guarded BEFORE the try, so a blank name can't reach the request or the throw.
 // Overlays/QuickCreateCategory trim independently of edit.tsx's canSave.
 it.each([
-  ['createCategoryInline({ name: "   " })', (c: Ctx) => c.createCategoryInline({ ...FORM, name: '   ' }, SILENT), null, 'POST', '/categories'],
-  ['saveCategory(null, { name: "" })', (c: Ctx) => c.saveCategory(null, { ...FORM, name: '' }, SILENT), false, 'POST', '/categories'],
-  ['saveCategory("gym", { name: "   " })', (c: Ctx) => c.saveCategory('gym', { ...FORM, name: '   ' }, SILENT), false, 'PATCH', '/categories/gym'],
-] as const)('%s with { silent: true } resolves %s and never calls the API', async (_name, call, expected, method, path) => {
+  ['createCategoryInline({ name: "   " })', null, (c: Ctx) => c.createCategoryInline({ ...FORM, name: '   ' }, SILENT), 'POST', '/categories'],
+  ['saveCategory(null, { name: "" })', false, (c: Ctx) => c.saveCategory(null, { ...FORM, name: '' }, SILENT), 'POST', '/categories'],
+  ['saveCategory("gym", { name: "   " })', false, (c: Ctx) => c.saveCategory('gym', { ...FORM, name: '   ' }, SILENT), 'PATCH', '/categories/gym'],
+] as const)('%s with { silent: true } resolves %s and never calls the API', async (_name, expected, call, method, path) => {
   const { result } = await renderHook(() => useAppContext(), { wrapper });
   let returned: unknown = 'unset';
   await act(async () => {

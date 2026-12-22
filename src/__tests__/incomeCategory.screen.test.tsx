@@ -10,7 +10,8 @@ import { screen, fireEvent } from '@testing-library/react-native';
 import type { AppContext } from '../context';
 // WHIT-459: icon-set invariants (folded from incomeCategoryInteraction) live in the screen project
 // because ../icons pulls in react-native-svg (native), which the headless `logic` project can't load.
-import { ICON, ICON_KEYS } from '../icons';
+import { ICON_KEYS } from '../icons';
+import { readServerSeedIcons } from './serverSeedSlots';
 
 let mockState: AppContext;
 jest.mock('../context', () => require('./support/contextMock').realContextWith(() => mockState));
@@ -142,8 +143,10 @@ describe('WHIT-158 income category interaction (folded)', () => {
   });
 
   describe('icon set (WHIT-158)', () => {
-    it('every ICON_KEYS entry has a real glyph — no silent "q" fallback', () => {
-      expect(ICON_KEYS.filter((k) => !(k in ICON))).toEqual([]);
+    it('every built-in category\'s icon is a real pickable icon (never the "?" placeholder)', () => {
+      const serverIcons = readServerSeedIcons();
+      expect(serverIcons.groceries).toBe('cart');
+      expect(Object.entries(serverIcons).filter(([, icon]) => !ICON_KEYS.includes(icon))).toEqual([]);
     });
   });
 });

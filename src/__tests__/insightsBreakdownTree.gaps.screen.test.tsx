@@ -146,14 +146,16 @@ describe('cycle-independent hero', () => {
   beforeEach(() => {
     server.seed('/breakdown', BREAKDOWN);
     server.seed('/categories', CATS);
-    server.seed('/paycycle', { length: 30, last_pay_date: '2026-07-01' });
   });
 
   it('paints the hero from the breakdown alone', async () => {
+    const held = server.hold('/paycycle');
     await render(React.createElement(QueryClientProvider, { client: makeClient() }, React.createElement(Insights)));
 
     expect(await screen.findByTestId('insights-hero-sub')).toHaveTextContent(/^spent across 1 category\b/); // hero painted from breakdown
     expect(screen.queryByText('Loading…')).toBeNull();
     expect(server.sent('GET', '/breakdown')).toHaveLength(1); // current cycle (WHIT-68); server derives the window
+    expect(server.sent('GET', '/paycycle')).toHaveLength(1); // asked for, still unanswered
+    await act(async () => { held.release(); });
   });
 });

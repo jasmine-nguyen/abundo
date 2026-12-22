@@ -124,6 +124,7 @@ def test_a_tracked_module_missing_from_disk_fails_the_build(tmp_path):
     result = _build(root, cwd=root)
 
     assert result.returncode != 0
+    assert "merchant_groups.py" in result.stderr
 
 
 def test_the_build_works_when_started_from_outside_the_repo(tmp_path):

@@ -50,6 +50,7 @@ describe('transactionView', () => {
   it('renders a categorized row with the category name and colour, not tappable', () => {
     const v = transactionView(state(), txn({ category: 'coffee' }));
     expect(v.categoryLabel).toBe('Cafes & Coffee');
+    expect(v.iconColor).toBe('#E8A87C');
     expect(v.tappable).toBe(false);
   });
 
@@ -61,6 +62,7 @@ describe('transactionView', () => {
     const v = transactionView(s, txn({ category: 'salary', amount: 5000 }));
     expect(v.categoryLabel).toBe('Salary');   // NOT 'Income'
     expect(v.icon).toBe('briefcase');          // NOT the pseudo 'home'
+    expect(v.iconColor).toBe('#35d9a0');       // NOT the grey pseudo colour
   });
 
   it('formats the amount with sign and 2 decimals', () => {

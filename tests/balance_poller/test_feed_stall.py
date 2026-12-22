@@ -99,12 +99,12 @@ def test_an_ongoing_stall_pushes_only_once(wired):
 
 
 def test_unchanged_balance_never_pushes(wired):
-    # A quiet stretch (or an unused card like the ANZ at 0) is not a stall.
+    # A quiet stretch on a watched card is not a stall, however long it lasts.
     handler, wire, pushes = wired
-    wire(rows={"anz-rewards-black-visa": []},
-         watches={"anz-rewards-black-visa": _watch(set(), NOW - 30 * DAY, "0")})
+    wire(rows={WESTPAC: [_row("t1")]},
+         watches={WESTPAC: _watch({"t1"}, NOW - 30 * DAY, "-2992.75")})
 
-    handler.check_feed_stalls([_delta("anz-rewards-black-visa", "0")], NOW)
+    handler.check_feed_stalls([_delta(WESTPAC, "-2992.75")], NOW)
 
     assert pushes == []
 
@@ -176,7 +176,7 @@ def test_every_page_of_recent_ids_is_read(wired):
     assert "t_new" in watch_repo.get_watch(WESTPAC)["seen_dates"]
 
 
-def test_home_loan_and_unpolled_accounts_are_skipped(wired):
+def test_home_loan_is_skipped(wired):
     handler, wire, pushes = wired
     transaction_repo, watch_repo = wire()
 

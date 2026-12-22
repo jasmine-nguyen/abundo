@@ -304,13 +304,10 @@ def test_assemble_input_has_spend_budgets_prior_and_no_loan_data(handler):
     assert "loan" not in blob and "balance" not in blob and "mortgage" not in blob
 
 
-def test_assemble_input_monthly_prior_cycle_steps_from_the_stored_payday(handler, monkeypatch):
+@pytest.mark.usefixtures("pinned_today")
+def test_assemble_input_monthly_prior_cycle_steps_from_the_stored_payday(handler):
     # [A6] (ABU-44) Payday the 31st, today 2026-10-10: this cycle starts on the clamped Sep 30, so
     # the prior cycle is [Aug 31, Sep 29] — stepped from the stored payday, not from Sep 30 (Aug 30).
-    import spend
-    from datetime import date
-    monkeypatch.setattr(spend, "melbourne_today", lambda: date(2026, 10, 10))
-
     model_input, _ = handler.assemble_insight_input(
         FakeCategoryRepo(), _FakeBudgetRepo(), _WindowKeyedTransactionRepo({}),
         _FakePayCycleRepo(length=30, last_pay_date="2026-01-31"))
@@ -638,11 +635,20 @@ class _DictBudgetRepo:
         return {k: dict(v) for k, v in self._b.items()}
 
 
+@pytest.fixture
+def pinned_today(monkeypatch):
+    """One fixed Melbourne day, so the test's window and the handler's are the same cycle."""
+    import spend
+    from datetime import date
+    monkeypatch.setattr(spend, "melbourne_today", lambda: date(2026, 10, 10))
+
+
 def _cur_window(handler):
     cycle = FakePayCycleRepo().get_paycycle()
     return handler.current_cycle_window(cycle["last_pay_date"], cycle["length"])
 
 
+@pytest.mark.usefixtures("pinned_today")
 def test_assemble_input_rolls_up_budgeted_parent(handler):
     # Budgeted parent Car (300) over leaves petrol/tolls -> one rolled-up block row with
     # the summed spend + budget; the leaves keep their own detail in the flat list.
@@ -659,6 +665,7 @@ def test_assemble_input_rolls_up_budgeted_parent(handler):
     assert {row["name"] for row in model_input["categories"]} == {"Petrol", "Tolls"}
 
 
+@pytest.mark.usefixtures("pinned_today")
 def test_no_budgeted_parents_omits_block(handler):
     # A flat budget (groceries, no children) must add NO block -> byte-identical input
     # and the same cache hash, so an existing user never re-pays for an AI call.
@@ -671,6 +678,7 @@ def test_no_budgeted_parents_omits_block(handler):
     assert all("budgeted_parents" not in p for p in model_input["prior_cycles"])
 
 
+@pytest.mark.usefixtures("pinned_today")
 def test_parent_and_child_both_budgeted_no_double_count(handler):
     # With Car AND its leaf Parking both budgeted, the leaf's $30 appears ONCE in the
     # flat categories list (with its own budget) and is rolled into Car's block total —
@@ -691,6 +699,7 @@ def test_parent_and_child_both_budgeted_no_double_count(handler):
     assert bp["Car"] == {"name": "Car", "posted": 30.0, "pending": 0.0, "budget": 300.0}
 
 
+@pytest.mark.usefixtures("pinned_today")
 def test_income_parent_excluded_from_budgeted_parents(handler):
     # An Income-bucket parent is an earn-target, not a spend ceiling -> excluded from the
     # spend rollup block (so the block is omitted entirely here).
@@ -706,6 +715,7 @@ def test_income_parent_excluded_from_budgeted_parents(handler):
     assert "budgeted_parents" not in model_input
 
 
+@pytest.mark.usefixtures("pinned_today")
 def test_budgeted_parent_rolled_up_in_prior_cycle_too(handler):
     # The prior cycle carries the SAME parent rollup (spend only, no budget) so the model
     # can compare a parent's current vs prior at the same aggregation.
@@ -743,6 +753,7 @@ _GRANDCHILD_TREE = [
 ]
 
 
+@pytest.mark.usefixtures("pinned_today")
 def test_budgeted_parent_rolls_up_grandchildren(handler):
     # WHIT-225 — [A6] multi-level: Car -> Transport -> {Petrol, Tolls}. Only Car is
     # budgeted; spend lands two levels down. The rollup must walk the WHOLE subtree
@@ -762,6 +773,7 @@ def test_budgeted_parent_rolls_up_grandchildren(handler):
     assert {row["name"] for row in model_input["categories"]} == {"Petrol", "Tolls"}
 
 
+@pytest.mark.usefixtures("pinned_today")
 def test_budgeted_parent_with_zero_spend_still_emitted(handler):
     # WHIT-225 — [A8] a budgeted parent with NO spend on its subtree still appears in the
     # block, carrying posted=0/pending=0 and its budget (the whole point: show budget vs
@@ -783,6 +795,7 @@ def test_budgeted_parent_with_zero_spend_still_emitted(handler):
     assert {row["name"] for row in model_input["categories"]} == {"Coffee"}
 
 
+@pytest.mark.usefixtures("pinned_today")
 def test_orphan_and_uncategorized_targets_do_not_enter_block(handler):
     # WHIT-225 — [A9] a budget on a DELETED/orphan id (not in the taxonomy, no children)
     # and raw-enum uncategorized spend must NOT create block rows. Only the real parent
@@ -805,6 +818,7 @@ def test_orphan_and_uncategorized_targets_do_not_enter_block(handler):
     assert model_input["uncategorized"] == {"posted": 25.0, "pending": 0.0}
 
 
+@pytest.mark.usefixtures("pinned_today")
 def test_leaf_refund_nets_into_parent_total(handler):
     # WHIT-343 (aggregate-then-clamp) — a refund overshooting one leaf (Tolls net -30 after
     # a +80 refund) now NETS against the parent's other spend before the floor, matching the
@@ -828,6 +842,7 @@ def test_leaf_refund_nets_into_parent_total(handler):
 # in that parent's rolled-up total, so the AI's group view matches /budgets & /breakdown.
 
 
+@pytest.mark.usefixtures("pinned_today")
 def test_budgeted_parent_excludes_cross_bucket_child_from_block(handler):
     # WHIT-229: a Lifestyle child corruptly parented under a Living budgeted parent must not
     # inflate the parent's budgeted_parents rollup total — the same-bucket guard drops it from
@@ -847,6 +862,7 @@ def test_budgeted_parent_excludes_cross_bucket_child_from_block(handler):
     assert bp["Car"]["posted"] == 60.0  # only the same-bucket leaf; the Lifestyle child excluded
 
 
+@pytest.mark.usefixtures("pinned_today")
 def test_budgeted_parent_direct_spend_not_duplicated_as_flat_row(handler):
     # WHIT-228: a budgeted parent with its OWN direct spend must be represented ONCE — as
     # its rolled-up block row — never ALSO as a flat "Car" row. `_window_category_spend`

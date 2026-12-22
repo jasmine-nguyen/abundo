@@ -121,9 +121,9 @@ def test_top_level_sweep_exception_is_swallowed(handler, monkeypatch):
     assert out == _ZERO                          # never raised
 
 
-def test_mixed_outcomes_counts_are_order_independent(handler, monkeypatch):
+def test_mixed_outcomes_counts_are_exact(handler, monkeypatch):
     # One sweep with an ok, a DNR, a hard error, and an unresolved (absent) id — the
-    # summary counts must be exact and independent of dict iteration order.
+    # summary counts must be exact.
     receipt_repo, device_repo = _wire(
         handler, monkeypatch,
         pending=[("ok1", "t-ok"), ("dnr1", "t-dead"), ("err1", "t-err"),

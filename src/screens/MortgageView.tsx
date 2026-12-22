@@ -229,7 +229,7 @@ export function MortgageView({ embedded = false }: { embedded?: boolean }) {
                   let pct = 0;
                   if (r.cleared) pct = 100;
                   else if (r === m.nextMilestone) pct = m.nextSegmentPct;
-                  return <View key={r.sprint} style={{ flex: 1 }}><Bar pct={pct} color={C.good} track={C.progressTrack} height={9} /></View>;
+                  return <View key={r.sprint} testID={`milestone-segment-${r.sprint}`} style={{ flex: 1 }}><Bar pct={pct} color={C.good} track={C.progressTrack} height={9} /></View>;
                 })}
               </View>
               <View style={[styles.cardHead, { marginTop: 12, marginBottom: 0 }]}>

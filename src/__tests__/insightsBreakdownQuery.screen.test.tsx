@@ -12,7 +12,8 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { makeClient, pause } from './support/queryClient';
+import { makeClient } from './support/queryClient';
+import { settle } from './support/renderWithQueries';
 import { installFakeServer } from './support/fakeServer';
 
 jest.mock('../auth', () => require('./support/authMock').authMockModule());
@@ -72,9 +73,10 @@ it('a sustained breakdown failure sends a bounded number of requests (WHIT-668)'
   // The focus refresh used to re-run on every redraw; an errored read with nothing saved is always
   // out of date, so each failure asked again straight away (about 20 requests in 200ms here).
   server.fail('/breakdown', 503);
-  await renderInsights(makeClient());
+  const client = makeClient();
+  await renderInsights(client);
   expect(await screen.findByTestId('insights-error')).toBeTruthy();
-  await pause(200);
+  await settle(client);
   expect(server.sentUnder('GET', '/breakdown')).toHaveLength(1);
 
   server.once('GET', '/breakdown', { body: BREAKDOWN }); // a queued reply goes out ahead of the failure

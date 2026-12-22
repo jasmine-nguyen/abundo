@@ -45,6 +45,16 @@ it('live-updates when the OS reduceMotionChanged event fires', async () => {
   expect(result.current).toBe(false);
 });
 
+it('unsubscribes from reduceMotionChanged on unmount', async () => {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  const { unmount } = await renderHook(() => useReduceMotion());
+  await waitFor(() => expect(changeHandler).toBeDefined());
+  expect(remove).not.toHaveBeenCalled();
+
+  await unmount();
+  expect(remove).toHaveBeenCalledTimes(1);
+});
+
 it('stays false (no crash) when the reduce-motion probe rejects', async () => {
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockRejectedValue(new Error('no native module'));
   const { result } = await renderHook(() => useReduceMotion());
