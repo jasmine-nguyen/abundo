@@ -10,8 +10,8 @@ resource "aws_sns_topic" "alerts" {
   name = "${var.project_name}-alerts"
 }
 
-# Email subscription is created only when an alert_email is configured (count-gated like
-# the Google IdP in cognito.tf). AWS sends a one-time confirmation email to this address
+# Email subscription is created only when an alert_email is configured (count-gated).
+# AWS sends a one-time confirmation email to this address
 # that must be accepted before any alert is delivered.
 resource "aws_sns_topic_subscription" "alerts_email" {
   count     = var.alert_email != "" ? 1 : 0

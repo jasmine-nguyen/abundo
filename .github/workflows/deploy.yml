@@ -34,18 +34,12 @@ permissions:
   contents: read
   pull-requests: write # post the plan comment
 
-# Apply-time inputs, supplied to BOTH jobs so plan and apply agree. Missing values
-# would surface as a DESTROY of the Google IdP / alert subscription (guarded by
-# prevent_destroy in cognito.tf / monitoring.tf, and by the preview check in
-# DEPLOY.md). Set as repository secrets per DEPLOY.md.
+# Apply-time input, supplied to BOTH jobs so plan and apply agree. A missing value
+# would surface as a DESTROY of the alert subscription (guarded by prevent_destroy
+# in monitoring.tf and by the preview check in DEPLOY.md). Set as a repository
+# secret per DEPLOY.md. The sign-in secrets live only in Cognito (ABU-95).
 env:
-  TF_VAR_google_client_id: ${{ secrets.TF_VAR_google_client_id }}
-  TF_VAR_google_client_secret: ${{ secrets.TF_VAR_google_client_secret }}
   TF_VAR_alert_email: ${{ secrets.TF_VAR_alert_email }}
-  TF_VAR_apple_services_id: ${{ secrets.TF_VAR_apple_services_id }}
-  TF_VAR_apple_team_id: ${{ secrets.TF_VAR_apple_team_id }}
-  TF_VAR_apple_key_id: ${{ secrets.TF_VAR_apple_key_id }}
-  TF_VAR_apple_private_key: ${{ secrets.TF_VAR_apple_private_key }}
 
 jobs:
   # Offline guard: the build script stages exactly the git-tracked lambda_api/*.py

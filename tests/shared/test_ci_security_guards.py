@@ -1,5 +1,6 @@
 """ABU-93: the PR preview login can't read secrets, rows or logs; secrets stay out of Terraform
 state; the test workflows get a read-only token; the public API is throttled.
+ABU-95: the Google/Apple sign-in secrets stay out of Terraform state and the PR preview.
 ABU-42: every app route requires a Cognito login."""
 
 import re
@@ -34,7 +35,8 @@ def test_plan_role_has_inline_deny_on_data_reads():
         assert re.search(r'Effect\s*=\s*"Deny"', statement), f"not a Deny: {statement}"
     for action in ("ssm:GetParameter", "dynamodb:Query", "dynamodb:Scan", "dynamodb:GetItem",
                    "logs:GetLogEvents", "logs:FilterLogEvents", "s3:GetObjectVersion",
-                   "cognito-idp:ListUsers"):
+                   "cognito-idp:ListUsers", "cognito-idp:DescribeIdentityProvider",
+                   "cognito-idp:GetIdentityProviderByIdentifier"):
         assert f'"{action}"' in block, f"{action} is not denied to the PR plan role"
 
 
@@ -45,13 +47,39 @@ def test_plan_role_table_deny_spares_the_state_lock():
         "the table deny must use NotResource on the tflock table so terraform can still lock state"
 
 
+def _assert_forgotten_not_destroyed(text, address):
+    match = re.search(rf"removed\s*\{{\s*from\s*=\s*{re.escape(address)}\b(.*?)\n\}}", text, re.S)
+    assert match, f"no removed block for {address}"
+    assert re.search(r"destroy\s*=\s*false", match.group(1)), f"{address} removed block must keep the resource"
+
+
 def test_ssm_secrets_are_not_managed_in_terraform_state():
     text = (TERRAFORM_DIR / "ssm.tf").read_text()
     assert 'resource "aws_ssm_parameter"' not in text, "SSM secret values still land in Terraform state"
     for name in SSM_PARAMETERS:
-        match = re.search(rf"removed\s*\{{\s*from\s*=\s*aws_ssm_parameter\.{name}\b(.*?)\n\}}", text, re.S)
-        assert match, f"no removed block for aws_ssm_parameter.{name}"
-        assert re.search(r"destroy\s*=\s*false", match.group(1)), f"{name} removed block must keep the parameter"
+        _assert_forgotten_not_destroyed(text, f"aws_ssm_parameter.{name}")
+
+
+def test_sign_in_providers_are_not_managed_in_terraform_state():
+    # ABU-95: AWS returns the Google client_secret on every refresh, so a managed provider puts it in state.
+    for path in TERRAFORM_DIR.glob("*.tf"):
+        assert 'resource "aws_cognito_identity_provider"' not in path.read_text(), \
+            f"{path.name} manages a sign-in provider, so its secret lands in Terraform state"
+    text = (TERRAFORM_DIR / "cognito.tf").read_text()
+    for address in ("aws_cognito_identity_provider.google", "aws_cognito_identity_provider.apple"):
+        _assert_forgotten_not_destroyed(text, address)
+
+
+def test_deploy_workflow_passes_no_sign_in_secrets():
+    text = (WORKFLOWS_DIR / "deploy.yml").read_text()
+    for prefix in ("TF_VAR_google", "TF_VAR_apple"):
+        assert prefix not in text, f"deploy.yml hands {prefix}* to the PR preview"
+
+
+def test_app_client_still_offers_google_sign_in():
+    # Dropping Google here removes the sign-in button's backend and locks the user out.
+    block = tf_block((TERRAFORM_DIR / "cognito.tf").read_text(), "aws_cognito_user_pool_client", "app")
+    assert tf_attr(block, "supported_identity_providers") == '["COGNITO", "Google"]'
 
 
 def test_iam_references_ssm_by_arn_locals_with_the_old_names():

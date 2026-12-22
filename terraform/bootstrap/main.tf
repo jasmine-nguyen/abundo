@@ -202,8 +202,8 @@ resource "aws_iam_role_policy_attachment" "plan_state" {
 
 # ABU-93: a PR run executes the workflow file from the PR branch, so anything this role
 # can read, a branch can print to the build log. ReadOnlyAccess includes secret values,
-# table rows, log lines, old state versions and the user list; terraform plan needs none
-# of them. An explicit Deny wins over the Allow. The lock table is spared so plan can
+# table rows, log lines, old state versions, the user list and the sign-in provider
+# secrets (ABU-95); terraform plan needs none of them. An explicit Deny wins over the Allow. The lock table is spared so plan can
 # still take the state lock.
 resource "aws_iam_role_policy" "plan_deny_data_reads" {
   name = "${var.project_name}-plan-deny-data-reads"
@@ -261,6 +261,15 @@ resource "aws_iam_role_policy" "plan_deny_data_reads" {
           "cognito-idp:ListUsers",
           "cognito-idp:ListUsersInGroup",
           "cognito-idp:AdminGetUser",
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "DenySignInSecretReads"
+        Effect = "Deny"
+        Action = [
+          "cognito-idp:DescribeIdentityProvider",
+          "cognito-idp:GetIdentityProviderByIdentifier",
         ]
         Resource = "*"
       },
