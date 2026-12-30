@@ -131,7 +131,7 @@ def _resolve_plan(milestone_repo, scope=None):
         return [], _NO_LIVE_MARKERS
     if stored is None:
         return [], _NO_LIVE_MARKERS
-    # Distinct alarm token so a corrupt whole-plan write is visible, not silently eaten (WHIT-387).
+    # Distinct log token so a corrupt whole-plan write is visible, not silently eaten (WHIT-387).
     if not is_plan_list(stored):
         logger.error("MILESTONE_PLAN_MALFORMED stored milestone plan is not a list, treating as empty: %r", stored)
         return [], _NO_LIVE_MARKERS
