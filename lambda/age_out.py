@@ -199,8 +199,8 @@ def age_out_stale_pendings(repo, category_repo, today: date | None = None, dry_r
         )
         # A live run that found stale ghosts but reaped NONE (every delete failed) is a
         # systemic failure — escalate to ERROR as a high-signal, human-readable summary
-        # instead of hiding behind a 200. (The delete-failures alarm itself keys on the
-        # per-row "delete FAILED" WARN lines, which are always present when failed > 0.)
+        # instead of hiding behind a 200. (Each failed row also logs its own "delete FAILED"
+        # WARN line, so failed > 0 is always visible in the logs.)
         if total["failed"] > 0 and total["reaped"] == 0:
             logger.error(
                 "age_out LIVE run reaped 0 of %d stale pendings — ALL deletes failed "

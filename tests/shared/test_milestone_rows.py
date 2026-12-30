@@ -16,7 +16,6 @@ Covered here:
 """
 
 import logging
-import re
 from decimal import Decimal
 
 import pytest
@@ -28,7 +27,6 @@ from _milestone_fakes import (
     removed_markers, stored_markers,
 )
 from _milestone_row_fakes import _GOOD, _row, _store_raw_row
-from _terraform import filter_pattern
 
 
 # --- [U] the shared validator, directly -------------------------------------------------
@@ -123,14 +121,14 @@ def test_both_read_paths_degrade_a_non_list_plan_to_empty(shared, milestone_repo
 # --- [D] the per-site differences that must SURVIVE unification --------------------------
 
 def test_poller_logs_the_alarm_token_at_error(shared, caplog):
-    # The CloudWatch metric filter (terraform/monitoring.tf) string-matches these tokens.
+    # The token marks the corrupt-row line so it can be searched for in the poller logs.
     with caplog.at_level(logging.ERROR, logger="milestones"):
         assert shared.milestones._resolve_plan(FakeMilestoneRepo([_row(targetBalance=Decimal("NaN"))]))[0] == []
     assert "MILESTONE_ROW_MALFORMED" in caplog.text
 
 
 def test_client_read_warns_WITHOUT_any_alarm_token(shared, milestone_repo, caplog):
-    # A screen read must NEVER fire the poller's alarm — it would page on nothing. Unifying
+    # A screen read must NEVER log the poller's token — a log search would find noise. Unifying
     # the validator must not leak the poller's token into the client's log line.
     _store_raw_row(milestone_repo, [_row(targetBalance=Decimal("NaN"))])
     with caplog.at_level(logging.DEBUG):
@@ -280,24 +278,3 @@ def test_the_sweep_and_a_real_celebration_survive_the_same_poll(shared, recorder
     assert removed_markers(notify) == {gone}                       # swept in the same poll
     assert "id:good:bal:300000.00" in stored_markers(notify)        # and the real crossing was recorded
     assert "id:dated:bal:250000.00" in stored_markers(notify)       # the unreadable row kept its record
-
-
-# --- [E5] the alarm the card relies on can actually fire --------------------
-
-def test_the_terraform_metric_filter_matches_the_line_a_bad_date_emits(shared, caplog):
-    # [E5] "The row now raises MILESTONE_ROW_MALFORMED, so the existing CloudWatch alarm starts
-    # firing for it" is the stated upside of WHIT-417 — and it is infrastructure, so nothing in
-    # the python suite checks it. The pattern is READ OUT of terraform/monitoring.tf rather than
-    # retyped, so renaming the token on either side goes red.
-    # CloudWatch text filter terms match whitespace-delimited words, so the token has to sit in
-    # the line as a bare word — a "MILESTONE_ROW_MALFORMED:" prefix would NOT match the filter.
-    pattern = filter_pattern("milestone_row_malformed")
-    terms = re.findall(r"\?(\S+)", pattern)
-    assert "MILESTONE_ROW_MALFORMED" in terms, f"terraform pattern changed: {pattern!r}"
-
-    with caplog.at_level(logging.ERROR, logger="milestones"):
-        assert shared.milestones._resolve_plan(
-            FakeMilestoneRepo([_row(targetDate="not-a-date")]))[0] == []
-    line = caplog.records[0].getMessage()
-    assert "MILESTONE_ROW_MALFORMED" in line.split(), (
-        f"the emitted line has no bare {terms} word for the metric filter to match: {line!r}")

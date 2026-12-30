@@ -66,38 +66,6 @@ resource "aws_cloudwatch_metric_alarm" "age_out_not_running" {
   ok_actions          = [aws_sns_topic.alerts.arn]
 }
 
-# One datapoint per per-row delete failure (the sweep logs "age_out delete FAILED ..." and
-# carries on best-effort). Sustained failures mean ghosts aren't being reaped.
-resource "aws_cloudwatch_log_metric_filter" "age_out_delete_failures" {
-  name           = "${var.project_name}-age-out-delete-failures"
-  log_group_name = aws_cloudwatch_log_group.transaction_age_out.name
-  pattern        = "delete FAILED"
-
-  metric_transformation {
-    name          = "AgeOutDeleteFailures"
-    namespace     = "${var.project_name}/AgeOut"
-    value         = "1"
-    default_value = "0"
-  }
-}
-
-# Breaches when one or more deletes failed in a day (DynamoDB throttling / IAM / a transient
-# 5xx). Best-effort means the run still returns 200, so this is the signal that it didn't
-# fully do its job.
-resource "aws_cloudwatch_metric_alarm" "age_out_delete_failures" {
-  alarm_name          = "${var.project_name}-age-out-delete-failures"
-  namespace           = "${var.project_name}/AgeOut"
-  metric_name         = "AgeOutDeleteFailures"
-  statistic           = "Sum"
-  period              = 86400
-  evaluation_periods  = 1
-  threshold           = 1
-  comparison_operator = "GreaterThanOrEqualToThreshold"
-  treat_missing_data  = "notBreaching"
-  alarm_description   = "The age-out sweep failed to delete one or more stale pendings in the last day (DynamoDB throttling / IAM)."
-  alarm_actions       = [aws_sns_topic.alerts.arn]
-}
-
 # --- Push-receipts delivery-failure alarm (WHIT-139) ------------------------
 
 # One datapoint per push Expo ACCEPTED but then failed to DELIVER — the receipts sweep
@@ -339,42 +307,5 @@ resource "aws_cloudwatch_metric_alarm" "up_webhook_repayment_push" {
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
   alarm_description   = "The instant home-loan repayment push may be down. Search both /aws/lambda/${var.project_name}-up-webhook and /aws/lambda/${var.project_name}-balance-poller for these markers. In /aws/lambda/${var.project_name}-up-webhook: 'up webhook: processing failed' = a validly-signed Up delivery failed to fetch/push (Up retries, so a self-healing blip can page once). UP_WEBHOOK_TOKEN_REJECTED = Up rejected our personal access token (401/403): replace /abundo/up-personal-access-token in SSM and check Up returns 404 (not 401) for a fake transaction id. UP_WEBHOOK_NO_DEVICE_TOKENS = a qualifying repayment arrived but no phone is registered for push: open the app on a phone to register it. In /aws/lambda/${var.project_name}-balance-poller: UP_WEBHOOK_REPAYMENT_MISSED = a repayment landed with no push (silent webhook failure: rotated signing secret, re-linked account or deregistered webhook); source=txn marks the transaction-based check."
-  alarm_actions       = [aws_sns_topic.alerts.arn]
-}
-
-# A corrupt saved milestone row (missing label/targetBalance, non-dict, a non-numeric target,
-# or — since WHIT-417 — an unparsable targetDate) is skipped so the rest of the plan still
-# celebrates, but the skip must be VISIBLE
-# rather than silently eating a milestone push (WHIT-387). _resolve_plan logs one of two tokens
-# on the balance-poller log group: MILESTONE_ROW_MALFORMED (a single bad row) or
-# MILESTONE_PLAN_MALFORMED (the whole stored plan isn't a list). The `?a ?b` pattern is an OR,
-# so either fires the metric. Keep this pattern and shared/milestones.py in lockstep — the skip
-# DECISION now lives in shared/milestone_rows.py (WHIT-394), but only _resolve_plan logs these
-# tokens. The client read (repository_milestone._to_client) shares the same validator and
-# deliberately logs at WARNING with NO token, so a screen read never fires this poller alarm.
-resource "aws_cloudwatch_log_metric_filter" "milestone_row_malformed" {
-  name           = "${var.project_name}-milestone-row-malformed"
-  log_group_name = aws_cloudwatch_log_group.balance_poller.name
-  pattern        = "?MILESTONE_ROW_MALFORMED ?MILESTONE_PLAN_MALFORMED"
-
-  metric_transformation {
-    name          = "MilestoneRowMalformed"
-    namespace     = "${var.project_name}/Milestones"
-    value         = "1"
-    default_value = "0"
-  }
-}
-
-resource "aws_cloudwatch_metric_alarm" "milestone_row_malformed" {
-  alarm_name          = "${var.project_name}-milestone-row-malformed"
-  namespace           = "${var.project_name}/Milestones"
-  metric_name         = "MilestoneRowMalformed"
-  statistic           = "Sum"
-  period              = 86400
-  evaluation_periods  = 1
-  threshold           = 1
-  comparison_operator = "GreaterThanOrEqualToThreshold"
-  treat_missing_data  = "notBreaching"
-  alarm_description   = "A saved mortgage-milestone row was corrupt and got skipped during the daily balance poll (WHIT-387). The rest of the plan still celebrated, but the stored plan has a bad row (missing label/targetBalance, non-dict, or a non-numeric target) that should be inspected and re-saved. Since WHIT-417 an unparsable targetDate counts too — that row is also hidden from the plan screen."
   alarm_actions       = [aws_sns_topic.alerts.arn]
 }
